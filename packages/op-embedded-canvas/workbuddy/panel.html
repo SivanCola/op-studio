@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OpenPencil</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #18191e;
+        color: #efeff6;
+        font: 13px system-ui;
+        height: 100%;
+        overflow: hidden;
+      }
+      iframe {
+        width: 100%;
+        border: 0;
+        display: block;
+        height: 100%;
+      }
+      footer {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 36px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: flex-end;
+        padding: 0 10px;
+      }
+      span {
+        margin-right: auto;
+      }
+      a,
+      button {
+        font: inherit;
+        border: 0;
+        color: #d5e7ff;
+        cursor: pointer;
+        text-decoration: none;
+        background: transparent;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body {
+        background: #f7f7f7;
+        color: #3c3c3c;
+      }
+      html[data-theme='light'] a,
+      html[data-theme='light'] button {
+        color: #2652b8;
+      }
+      #info {
+        position: absolute;
+        inset: 0 0 36px;
+        display: grid;
+        align-content: center;
+        justify-items: center;
+        gap: 12px;
+        text-align: center;
+        padding: 20px;
+        background: inherit;
+      }
+      footer[hidden],
+      #info[hidden],
+      a[hidden] {
+        display: none;
+      }
+      #info strong {
+        font-size: 19px;
+      }
+      #info button {
+        background: #1966e8;
+        color: white;
+        padding: 8px 16px;
+        border-radius: 7px;
+      }
+      body {
+        position: relative;
+      }
+    </style>
+  </head>
+  <body>
+    <iframe
+      src="__CANVAS_ORIGIN__/canvas/"
+      allow="clipboard-write; fullscreen"
+      allowfullscreen
+      title="OpenPencil 设计画布"
+    ></iframe>
+    <section id="info">
+      <strong>OpenPencil</strong><span id="status">正在连接本地画布…</span
+      ><button id="retry" hidden>重新连接</button>
+    </section>
+    <footer hidden>
+      <span>OpenPencil · 本机画布</span>
+      <button id="expand">全屏</button>
+      <a href="__CANVAS_ORIGIN__/canvas/" target="_blank" rel="noreferrer">在浏览器打开</a>
+    </footer>
+    <script>
+      // This resource can outlive a chat. A session URL belongs only to the current tool result.
+      const origin = '__CANVAS_ORIGIN__';
+      const frame = document.querySelector('iframe');
+      const link = document.querySelector('a');
+      const info = document.getElementById('info');
+      const statusText = document.getElementById('status');
+      const retry = document.getElementById('retry');
+      const os = matchMedia('(prefers-color-scheme: dark)');
+      let override,
+        opening = true,
+        ready = false,
+        requestId = 10,
+        timer;
+      function theme(value) {
+        if (value === 'light' || value === 'dark') override = value;
+        const colorScheme = override || (os.matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = colorScheme;
+        document.documentElement.style.colorScheme = colorScheme;
+        if (opening)
+          frame.contentWindow?.postMessage(
+            { type: 'openpencil-canvas/theme', colorScheme },
+            origin,
+          );
+      }
+      const notify = (method, params = {}, id) =>
+        window.parent.postMessage({ jsonrpc: '2.0', id, method, params }, '*');
+      function fail(text) {
+        if (ready) return;
+        statusText.textContent = text;
+        retry.hidden = false;
+        document.querySelector('footer').hidden = false;
+      }
+      function arm(ms) {
+        clearTimeout(timer);
+        timer = setTimeout(() => fail('画布尚未连接，请重新连接或在浏览器打开。'), ms);
+      }
+      let studio;
+      function bindStudio() {
+        if (ready && studio)
+          frame.contentWindow.postMessage({ type: 'openpencil-canvas/studio', studio }, origin);
+      }
+      function show(result) {
+        if (!result) return;
+        let url = result.structuredContent?.panelUrl;
+        if (!url)
+          try {
+            url = JSON.parse(result.content?.find((x) => x.type === 'text')?.text).panelUrl;
+          } catch {}
+        if (!url) return;
+        try {
+          const address = new URL(url);
+          if (
+            address.origin !== origin ||
+            address.username ||
+            address.password ||
+            !/^\/session\/[a-f0-9]{48}\/$/.test(address.pathname)
+          )
+            return;
+          const id = result._meta?.openPencilStudio;
+          if (/^[a-f0-9]{48}$/.test(id)) {
+            studio = id;
+            bindStudio();
+          }
+          link.href = address.href;
+          // Never navigate away from a user's already-mounted editor.
+          if (ready || frame.src === address.href || !result.structuredContent?.proposalId) return;
+          opening = true;
+          statusText.textContent = '正在载入编辑器…';
+          retry.hidden = true;
+          link.href = frame.src = address.href;
+          link.hidden = false;
+          arm(18000);
+        } catch {
+          fail('无法连接这份设计。');
+        }
+      }
+      function requestCanvas() {
+        if (ready) return;
+        statusText.textContent = '正在请求新会话…';
+        retry.hidden = true;
+        notify('tools/call', { name: 'open_canvas', arguments: {} }, ++requestId);
+        arm(10000);
+      }
+      os.addEventListener('change', () => theme());
+      theme();
+      retry.onclick = () => {
+        statusText.textContent = '正在重新载入画布…';
+        retry.hidden = true;
+        frame.src = link.href;
+        arm(18000);
+      };
+      window.addEventListener('message', (event) => {
+        const msg = event.data;
+        if (
+          event.source === frame.contentWindow &&
+          (event.origin === origin || event.origin === 'null')
+        ) {
+          if (msg?.type === 'openpencil-canvas/ready') theme();
+          if (msg?.type === 'openpencil-canvas/expand')
+            notify('ui/request-display-mode', { mode: 'fullscreen' }, ++requestId);
+          if (msg?.type === 'openpencil-canvas/mounted') {
+            ready = true;
+            bindStudio();
+            info.hidden = true;
+            document.querySelector('footer').hidden = true;
+            notify('ui/notifications/size-changed', { height: 760 });
+            clearTimeout(timer);
+            theme();
+          }
+          if (msg?.type === 'openpencil-canvas/error') fail('内嵌编辑器加载失败，请在浏览器打开。');
+          return;
+        }
+        if (event.source !== window.parent || msg?.jsonrpc !== '2.0') return;
+        if (msg.method === 'ui/notifications/host-context-changed') theme(msg.params?.theme);
+        if (msg.method === 'ui/notifications/tool-result') show(msg.params);
+        if (msg.id === requestId && msg.result) show(msg.result);
+        if (msg.id === 1 && msg.result) {
+          if (!override) theme(msg.result.hostContext?.theme);
+          notify('ui/notifications/initialized');
+          notify('ui/notifications/size-changed', { height: 760 });
+          if (msg.result.hostCapabilities?.serverTools)
+            setTimeout(() => {
+              if (!opening) requestCanvas();
+            }, 900);
+        }
+        if (msg.method === 'ui/resource-teardown' || msg.method === 'ping')
+          window.parent.postMessage({ jsonrpc: '2.0', id: msg.id, result: {} }, '*');
+      });
+      document.getElementById('expand').onclick = () =>
+        notify('ui/request-display-mode', { mode: 'fullscreen' }, 2);
+      arm(18000);
+      notify(
+        'ui/initialize',
+        {
+          protocolVersion: '2026-01-26',
+          appInfo: { name: 'OpenPencil', version: '0.4.0' },
+          appCapabilities: { availableDisplayModes: ['inline', 'fullscreen'] },
+        },
+        1,
+      );
+    </script>
+  </body>
+</html>

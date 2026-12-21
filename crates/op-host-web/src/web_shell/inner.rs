@@ -25,6 +25,7 @@ pub(super) fn display_dpr(native_dpr: f32) -> f32 {
 
 /// Live shell state for the pure-Rust `wgpu` web host.
 pub(super) struct ShellInner {
+    pub(super) portable: bool,
     pub(super) backend: WgpuWebBackend,
     /// Active web renderer resolved at mount time (`WebRendererKind::Wgpu`).
     #[allow(dead_code)]
@@ -114,7 +115,9 @@ impl ShellInner {
             }
             ime.sync_focus(ime_focus);
         }
-        let _ = crate::web_settings::theme::save_if_changed(self.host.editor_state());
+        if !self.portable {
+            let _ = crate::web_settings::theme::save_if_changed(self.host.editor_state());
+        }
         if !crate::web_settings::credential_migration_pending(&self.credential_fingerprint) {
             if let Some(settings_fingerprint) = self.settings_fingerprint.as_mut() {
                 let _ = crate::web_settings::save_if_changed(
@@ -212,6 +215,14 @@ impl ShellInner {
             .unwrap_or_else(|| self.canvas.client_height().max(1) as f64)
             .round()
             .max(1.0) as u32;
+        // Portable hosts reserve a toolbar above the editor.
+        let css_h = if self.portable {
+            css_h
+                .saturating_sub(self.canvas.offset_top().max(0) as u32)
+                .max(1)
+        } else {
+            css_h
+        };
         let dpr = display_dpr(window.device_pixel_ratio() as f32);
         let dev_w = ((css_w as f32) * dpr).round().max(1.0) as u32;
         let dev_h = ((css_h as f32) * dpr).round().max(1.0) as u32;

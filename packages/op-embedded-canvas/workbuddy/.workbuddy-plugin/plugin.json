@@ -1,0 +1,13 @@
+{
+  "name": "openpencil",
+  "version": "0.4.0",
+  "description": "直接打开可编辑的 OpenPencil 矢量画布，支持本地 .op 设计稿、选区编辑和导出。",
+  "author": { "name": "ZSeven-W", "url": "https://github.com/ZSeven-W/openpencil" },
+  "homepage": "https://op.zseven.tech/",
+  "license": "MIT",
+  "category": "mcp-app",
+  "icon": "./icon.png",
+  "mcpServers": "./.mcp.json",
+  "commands": "./commands/",
+  "workbuddy": { "welcomeModes": ["design"], "runtimeOwner": "agent-cli" }
+}

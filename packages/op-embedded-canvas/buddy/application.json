@@ -1,0 +1,72 @@
+{
+  "name": "OpenPencil 设计画布",
+  "nameEn": "OpenPencil Canvas",
+  "version": "0.4.0",
+  "description": "在 WorkBuddy 里直接设计网页、手机界面和数据看板。用对话生成初稿，在画布上调整图层、文字和配色，再另存为可编辑的 .op 文件。无需另装 OpenPencil 桌面客户端。",
+  "descriptionEn": "Design websites, mobile screens and dashboards in WorkBuddy. Refine editable layers, text and colors on a canvas, then save an .op file. No separate OpenPencil desktop app is required.",
+  "homepage": "https://op.zseven.tech/",
+  "home": {
+    "title": "今天想设计什么？",
+    "titleEn": "What would you like to design?",
+    "placeholder": "描述要设计的页面，或打开已有的 .op 设计稿",
+    "placeholderEn": "Describe a screen or open an existing .op design",
+    "capsules": [
+      {
+        "title": "打开画布",
+        "mode": "画布编辑",
+        "prompt": "打开 OpenPencil 可编辑画布，让我新建或选择本地 .op 文件。"
+      },
+      {
+        "title": "手机界面",
+        "mode": "界面设计",
+        "prompt": "设计一个 390 × 844 的习惯打卡首页，包含每周进度、今日清单和添加习惯按钮。"
+      },
+      {
+        "title": "数据看板",
+        "mode": "数据可视化",
+        "prompt": "用示例数据制作 1200 × 740 的每周任务看板，包含整体进度、每日完成量和重点任务。"
+      },
+      {
+        "title": "产品官网",
+        "mode": "界面设计",
+        "prompt": "设计一个 1200 × 740 的笔记产品官网首屏，包含导航、价值主张、主要操作和产品预览。"
+      }
+    ]
+  },
+  "instructions": "使用内置 OpenPencil 连接器的 open_canvas。直接打开画布时只调用一次，不带参数。生成新设计时，把具备 version 和 children 的完整 .op 文档序列化成 document 字符串，并传入 name。每个图层需要唯一 ID。优先在 WorkBuddy 的右侧产物预览打开本次返回的 artifactPath，宿主不支持自动打开时展示该文件卡片。用户要继续编辑时复用已有画布。仅在未连接时提示点击分栏。不要打开浏览器、显示会话地址、执行终端命令、读取无关文件或要求安装 OpenPencil。工具调用成功不代表画布已经显示或保存。设计完成后提醒用户另存 .op。",
+  "modes": [
+    {
+      "name": "画布编辑",
+      "instruction": "直接进入可编辑画布。用户打开本地文件时由其亲自选择。不要用其他设计覆盖用户未保存的内容。"
+    },
+    {
+      "name": "界面设计",
+      "instruction": "根据使用场景、平台和尺寸制作可编辑的界面。分组命名，保留独立文字和组件图层，不用整张图片代替界面。"
+    },
+    {
+      "name": "数据可视化",
+      "instruction": "先核实数值和统计口径。缺失数据时清晰标注示例，确保图表、百分比、合计一致。每个标签和图形都需可编辑。"
+    }
+  ],
+  "connector": {
+    "name": "OpenPencil",
+    "tool": "open_canvas",
+    "statusTool": "canvas_status",
+    "transport": "MCP Apps"
+  },
+  "market": {
+    "category": "设计",
+    "keywords": ["UI 设计", "原型", "数据看板", "可编辑画布"],
+    "skills": [],
+    "experts": []
+  },
+  "authorization": {
+    "requestedScopes": ["user.task.invokable"],
+    "callback": "https://op.zseven.cn/api/v1/workbuddy/oauth/callback",
+    "redirects": [
+      "https://op.zseven.cn/api/v1/workbuddy/oauth/callback",
+      "https://op.zseven.tech/api/v1/workbuddy/oauth/callback"
+    ],
+    "trustedOrigin": null
+  }
+}

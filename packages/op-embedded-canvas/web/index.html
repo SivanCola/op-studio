@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>OpenPencil 设计画布</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header>
+      <img id="logo" alt="OpenPencil" width="26" height="26" />
+      <b>OpenPencil</b><span id="title">新设计</span>
+      <span id="state" role="status">正在载入</span>
+      <button id="wb-agent" title="让 WorkBuddy Agent 设计或修改选区" hidden disabled>
+        <svg
+          aria-hidden="true"
+          width="15"
+          height="15"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-linejoin="round"
+          stroke-width="1.4"
+        >
+          <path d="m6.5 2 1.4 4.3L12 8l-4.1 1.6L6.5 14 5 9.6 1 8l4-1.7zM13 1v4m-2-2h4" /></svg
+        >Agent
+      </button>
+      <button id="library" hidden disabled>模板</button>
+      <button id="new" disabled>新建</button>
+      <button id="pick" disabled>打开</button>
+      <button id="wide" title="放大至可用宽度，按住空格拖动画布" hidden disabled>适宽</button>
+      <button id="fit" disabled>适应窗口</button>
+      <span id="live" role="status" hidden></span>
+      <button id="split" title="在 WorkBuddy 右侧编辑同一份设计" hidden disabled>分栏</button>
+      <button id="expand" title="在宿主中全屏编辑" hidden disabled>全屏</button>
+      <button id="save" disabled>另存 .op</button>
+      <input type="file" id="file" accept=".op,.json" hidden />
+    </header>
+    <main>
+      <canvas id="op" aria-label="OpenPencil 可编辑画布"></canvas>
+      <section id="boot">
+        <strong>OpenPencil</strong><progress></progress><span id="phase">正在启动本地编辑器…</span>
+        <button id="start-solo" hidden>单独打开示例</button>
+      </section>
+    </main>
+    <aside id="offer" hidden>
+      <span id="offer-text"></span><button id="accept">打开设计</button
+      ><button id="dismiss">忽略</button>
+    </aside>
+    <aside id="large-window" hidden>
+      <strong>在右侧打开同一份设计</strong>
+      <button id="close-link" aria-label="关闭分栏提示">关闭</button>
+      <span>在右侧面板点「＋」→「打开浏览器」，将地址粘贴到地址栏。</span>
+      <input id="panel-address" aria-label="本机分栏地址" readonly />
+      <button id="copy-address">复制地址</button>
+      <small>两个窗口同步编辑。地址仅限本机使用，2 分钟内有效一次，请勿分享。</small>
+      <a id="window-link" target="_blank" rel="noreferrer">在浏览器中同步编辑</a>
+    </aside>
+    <aside id="notice" role="alert" hidden></aside>
+    <dialog id="wb-dialog" aria-labelledby="wb-title">
+      <div class="wb-head">
+        <strong id="wb-title">WorkBuddy Agent</strong><span id="wb-badge"></span>
+        <button id="wb-disconnect" hidden>断开</button
+        ><button id="wb-close" aria-label="关闭 Agent">×</button>
+      </div>
+      <div id="wb-compose">
+        <label for="wb-prompt">设计需求</label>
+        <textarea
+          id="wb-prompt"
+          maxlength="2000"
+          rows="4"
+          placeholder="例如，设计一个带有每日进度和任务清单的手机首页"
+        ></textarea>
+        <label class="wb-select"
+          ><input type="checkbox" id="wb-share" /><span id="wb-label"></span
+        ></label>
+        <pre id="wb-details" hidden></pre>
+        <p>
+          发送后将在 WorkBuddy
+          创建云端任务，可能消耗积分。仅发送你的需求和上方列出的选区数据。结果经你确认后才写入画布。
+        </p>
+        <div class="wb-actions">
+          <a id="wb-login" hidden target="_blank" rel="noopener noreferrer">连接 WorkBuddy</a
+          ><button id="wb-send" disabled>生成新画板</button>
+        </div>
+        <div id="wb-pair" hidden>
+          <input
+            id="wb-code"
+            autocomplete="off"
+            aria-label="一次性连接码"
+            type="password"
+            placeholder="授权页面显示的连接码"
+          /><button id="wb-link">完成连接</button>
+        </div>
+      </div>
+      <div id="wb-preview" hidden>
+        <strong>检查设计方案</strong>
+        <pre id="wb-summary"></pre>
+        <div class="wb-actions">
+          <button id="wb-back">返回修改</button><button id="wb-apply">添加到当前页</button>
+        </div>
+      </div>
+      <div role="status" id="wb-note"></div>
+    </dialog>
+    <dialog id="templates">
+      <form method="dialog">
+        <strong>从模板开始</strong><button aria-label="关闭模板">关闭</button>
+      </form>
+      <div id="gallery"></div>
+    </dialog>
+    <dialog id="conflict">
+      <strong>两个窗口都修改了设计</strong>
+      <p>同步已暂停。选择要保留的版本，另一份将被替换。可以先另存本窗口的稿件。</p>
+      <form method="dialog">
+        <button id="backup" type="button">先另存</button>
+        <button value="remote">采用另一窗口</button>
+        <button value="local">保留本窗口</button>
+      </form>
+    </dialog>
+    <dialog id="confirm">
+      <strong>保留当前编辑？</strong>
+      <p>当前画布有未导出的更改。请先另存设计稿，或确认放弃这些更改。</p>
+      <form method="dialog">
+        <button value="cancel">取消</button><button value="discard">放弃并打开</button>
+      </form>
+    </dialog>
+    <script type="module" src="./ui.js"></script>
+  </body>
+</html>

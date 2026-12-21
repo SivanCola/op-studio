@@ -114,6 +114,8 @@ features = [
 ]
 
 [features]
+# Local, single-document editor embedded by desktop application packages.
+portable-editor = ["web", "wgpu-backend"]
 # Production pure-Rust WebGPU/WebGL2 web editor shell (ZERO Skia, ZERO CanvasKit).
 default = ["web", "wgpu-backend"]
 # Lightweight pure-Rust WebGPU/WebGL2 rendering backend (`WgpuWebBackend`).

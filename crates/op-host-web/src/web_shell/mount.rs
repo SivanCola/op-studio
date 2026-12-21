@@ -15,6 +15,13 @@ use super::inner::{
 
 /// See [`super::mount_web`] — the `#[wasm_bindgen]` export delegates here.
 pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
+    mount_editor(canvas_id, false).await.map(drop)
+}
+
+pub(super) async fn mount_editor(
+    canvas_id: String,
+    portable: bool,
+) -> Result<std::rc::Rc<std::cell::RefCell<ShellInner>>, JsValue> {
     use crate::listener::{add_listener, now_ms_perf, now_unix_secs, Listener};
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -26,7 +33,9 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
     crate::wgpu_backend::install_browser_aware_layout_measure();
 
     let window = web_sys::window().ok_or_else(|| JsValue::from_str("mount_web: no window"))?;
-    crate::vscode_bridge::install_early();
+    if !portable {
+        crate::vscode_bridge::install_early();
+    }
     let document = window
         .document()
         .ok_or_else(|| JsValue::from_str("mount_web: no document"))?;
@@ -45,7 +54,11 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
 
     let mut host = crate::widget_host::WidgetHost::new();
     host.editor_state_mut().chat.minimize();
-    let search = window.location().search().unwrap_or_default();
+    let search = if portable {
+        "?embed=vscode&chat=host&locale=zh-CN".to_owned()
+    } else {
+        window.location().search().unwrap_or_default()
+    };
     let renderer_resolution = crate::renderer_kind::WebRendererKind::from_query_string(&search);
     if let Some(reason) = renderer_resolution.fallback_reason.as_ref() {
         web_sys::console::warn_1(&JsValue::from_str(&format!("[op-renderer] {reason}")));
@@ -53,13 +66,20 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
     host.editor_state_mut().editor_ui.embed = op_editor_core::EmbedHost::from_query(&search);
     host.editor_state_mut().editor_ui.host_owns_chat =
         crate::web_settings::host_owns_chat_from_query(&search);
-    let credential_load = crate::web_settings::load_into(host.editor_state_mut());
-    crate::studio_web::probe_bound_file(host.editor_state().editor_ui.embed);
-    crate::web_generator_runner::probe_capability();
-    crate::web_settings::theme::apply_after_load(
-        host.editor_state_mut(),
-        credential_load.payload_theme(),
-    );
+    let credential_load = if portable {
+        crate::web_settings::CredentialLoad::isolated()
+    } else {
+        let load = crate::web_settings::load_into(host.editor_state_mut());
+        crate::studio_web::probe_bound_file(host.editor_state().editor_ui.embed);
+        crate::web_generator_runner::probe_capability();
+        load
+    };
+    if !portable {
+        crate::web_settings::theme::apply_after_load(
+            host.editor_state_mut(),
+            credential_load.payload_theme(),
+        );
+    }
     if let Some(theme) = crate::web_settings::theme::host_theme_from_query(&search) {
         crate::web_settings::theme::set_host_override(host.editor_state_mut(), theme);
     }
@@ -94,6 +114,7 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
     let video_overlay = crate::video_overlay::VideoOverlayLayer::create(&canvas)
         .ok_or_else(|| JsValue::from_str("mount_web: document unavailable for video preview"))?;
     let inner = Rc::new(RefCell::new(ShellInner {
+        portable,
         backend,
         renderer_kind: renderer_resolution.active,
         host,
@@ -105,7 +126,9 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
         video_overlay,
     }));
     crate::web_credential_sync::reset();
-    crate::studio_web::adopt_bound_file_answer(&inner);
+    if !portable {
+        crate::studio_web::adopt_bound_file_answer(&inner);
+    }
     {
         let mut b = inner.borrow_mut();
         let _ = b.resize_to_window(&window)?;
@@ -146,55 +169,9 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
     crate::web_fonts::drain_font_requests(&inner);
     crate::web_fonts::drain_missing_fonts_detection(&inner);
     crate::bundled_fonts_web::load_bundled_fonts_at_mount(&inner);
-    crate::web_fonts::load_imported_fonts_at_mount(&inner);
-
-    // ---- daemon bootstrap: startup sequence ----
-    let sync_controller: crate::live_sync_glue::SharedSync =
-        Rc::new(RefCell::new(crate::live_sync_glue::SyncController::new()));
-    crate::vscode_bridge::install(&inner, sync_controller.clone());
-    let is_iframe = crate::vscode_bridge::in_iframe(&window);
-    if is_iframe {
-        crate::vscode_bridge::await_init(&window, 2000).await;
-    }
-    crate::web_credential_sync::start();
-    if let Some(json) = initial_credential_json {
-        crate::web_credential_sync::credential_changed(json);
-    }
-    crate::web_chat::fetch_models(&inner);
-    crate::iconify_web::fetch_brand_catalog(&inner);
-    crate::agent_indicator_sync::start(&inner);
-    crate::web_auth_sync::start(&inner);
-    crate::collab_sync::start(&inner);
-    {
-        let base = crate::daemon_base::daemon_base();
-        let managed = crate::live_sync::bridge_token().is_some();
-        let inner_for_sync = inner.clone();
-        let inner_for_ready = inner.clone();
-        let inner_for_hook = inner.clone();
-        let base_for_recovery = base.clone();
-        let sync_for_start = sync_controller.clone();
-        let done = std::rc::Rc::new(std::cell::Cell::new(false));
-        let complete: std::rc::Rc<dyn Fn()> = {
-            let done = done.clone();
-            std::rc::Rc::new(move || {
-                if done.replace(true) {
-                    return;
-                }
-                crate::live_sync_glue::start(&inner_for_sync, sync_for_start.clone());
-                if managed {
-                    crate::vscode_bridge::emit_ready(&inner_for_ready);
-                } else if crate::live_sync::bridge_token().is_some() {
-                    run_late_init_recovery(base_for_recovery.clone(), inner_for_ready.clone());
-                } else if is_iframe {
-                    let inner_hook = inner_for_hook.clone();
-                    let base_hook = base_for_recovery.clone();
-                    crate::vscode_bridge::register_late_init_hook(move || {
-                        run_late_init_recovery(base_hook.clone(), inner_hook.clone());
-                    });
-                }
-            })
-        };
-        start_bootstrap_reset(base, complete, BOOTSTRAP_RESET_RETRIES);
+    if !portable {
+        crate::web_fonts::load_imported_fonts_at_mount(&inner);
+        start_daemon(&window, &inner, initial_credential_json).await;
     }
 
     let mut listeners: Vec<Listener> = Vec::new();
@@ -392,10 +369,69 @@ pub(super) async fn mount_web(canvas_id: String) -> Result<(), JsValue> {
         })?;
     }
 
-    crate::dom_io::register_io_listeners(&inner, &canvas, &win_target, &mut listeners)?;
+    if !portable {
+        crate::dom_io::register_io_listeners(&inner, &canvas, &win_target, &mut listeners)?;
+    }
 
     // Retain the shell + listeners for the page lifetime.
-    std::mem::forget(inner);
     std::mem::forget(listeners);
-    Ok(())
+    Ok(inner)
+}
+
+async fn start_daemon(
+    window: &web_sys::Window,
+    inner: &std::rc::Rc<std::cell::RefCell<ShellInner>>,
+    initial_credential_json: Option<String>,
+) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    // ---- daemon bootstrap: startup sequence ----
+    let sync_controller: crate::live_sync_glue::SharedSync =
+        Rc::new(RefCell::new(crate::live_sync_glue::SyncController::new()));
+    crate::vscode_bridge::install(inner, sync_controller.clone());
+    let is_iframe = crate::vscode_bridge::in_iframe(window);
+    if is_iframe {
+        crate::vscode_bridge::await_init(window, 2000).await;
+    }
+    crate::web_credential_sync::start();
+    if let Some(json) = initial_credential_json {
+        crate::web_credential_sync::credential_changed(json);
+    }
+    crate::web_chat::fetch_models(inner);
+    crate::iconify_web::fetch_brand_catalog(inner);
+    crate::agent_indicator_sync::start(inner);
+    crate::web_auth_sync::start(inner);
+    crate::collab_sync::start(inner);
+    {
+        let base = crate::daemon_base::daemon_base();
+        let managed = crate::live_sync::bridge_token().is_some();
+        let inner_for_sync = inner.clone();
+        let inner_for_ready = inner.clone();
+        let inner_for_hook = inner.clone();
+        let base_for_recovery = base.clone();
+        let sync_for_start = sync_controller.clone();
+        let done = std::rc::Rc::new(std::cell::Cell::new(false));
+        let complete: std::rc::Rc<dyn Fn()> = {
+            let done = done.clone();
+            std::rc::Rc::new(move || {
+                if done.replace(true) {
+                    return;
+                }
+                crate::live_sync_glue::start(&inner_for_sync, sync_for_start.clone());
+                if managed {
+                    crate::vscode_bridge::emit_ready(&inner_for_ready);
+                } else if crate::live_sync::bridge_token().is_some() {
+                    run_late_init_recovery(base_for_recovery.clone(), inner_for_ready.clone());
+                } else if is_iframe {
+                    let inner_hook = inner_for_hook.clone();
+                    let base_hook = base_for_recovery.clone();
+                    crate::vscode_bridge::register_late_init_hook(move || {
+                        run_late_init_recovery(base_hook.clone(), inner_hook.clone());
+                    });
+                }
+            })
+        };
+        start_bootstrap_reset(base, complete, BOOTSTRAP_RESET_RETRIES);
+    }
 }

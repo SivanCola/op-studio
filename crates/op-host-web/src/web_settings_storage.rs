@@ -24,6 +24,20 @@ pub(crate) struct CredentialLoad {
 }
 
 impl CredentialLoad {
+    /// Embedded local documents never share account settings or credentials.
+    pub(crate) fn isolated() -> Self {
+        Self {
+            loaded: false,
+            write_pending: false,
+            unsupported_version: false,
+            payload_theme: None,
+            settings_write_disabled: true,
+            credential_write_disabled: true,
+            pending_credential_json: None,
+            pending_settings_json: None,
+        }
+    }
+
     /// See the field docs: the migration source, and nothing else.
     pub(crate) fn payload_theme(&self) -> Option<ThemeMode> {
         self.payload_theme

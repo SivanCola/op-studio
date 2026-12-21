@@ -376,6 +376,11 @@ fn fetch_bytes_with_timeout(
     timeout_ms: u32,
     on_done: impl FnOnce(Result<Vec<u8>, WebAssetFetchError>) + 'static,
 ) -> Option<web_sys::XmlHttpRequest> {
+    #[cfg(feature = "portable-editor")]
+    if let Some(bytes) = crate::web_shell::portable::read_asset(url) {
+        on_done(bytes.ok_or(WebAssetFetchError::Http(404)));
+        return None;
+    }
     let slot: Rc<RefCell<Option<DoneFn>>> = Rc::new(RefCell::new(Some(Box::new(on_done))));
     let resolve = |slot: &Rc<RefCell<Option<DoneFn>>>, result| {
         if let Some(done) = slot.borrow_mut().take() {

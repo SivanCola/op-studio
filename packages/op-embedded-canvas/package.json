@@ -1,0 +1,14 @@
+{
+  "name": "@zseven-w/op-embedded-canvas",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "qwenwork-open-sdk": "0.2.2"
+  }
+}

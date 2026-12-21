@@ -22,6 +22,10 @@ mod inner;
 mod mount;
 mod mount_keyboard;
 mod mount_pointer;
+#[cfg(feature = "portable-editor")]
+mod panel_fit;
+#[cfg(feature = "portable-editor")]
+pub(crate) mod portable;
 
 /// Mount the full OpenPencil web editor on `canvas_id`, rendered purely via
 /// `wgpu` (WebGPU primary + WebGL2 fallback, zero CanvasKit / zero Skia).
