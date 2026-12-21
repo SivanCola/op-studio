@@ -102,6 +102,7 @@ pub fn apply_image_generate_toggle(
         panel.generate_phase = ImageGeneratePhase::Idle;
         panel.generate_preview = None;
         panel.generate_error.clear();
+        crate::image_generation_receipts::restore(state);
     }
 }
 
@@ -162,14 +163,12 @@ pub fn run_image_generate(state: &mut EditorState) {
     {
         return;
     }
-    panel.generate_phase = ImageGeneratePhase::Loading;
-    panel.generate_error.clear();
-    panel.generate_preview = None;
-    panel.generate_epoch = panel.generate_epoch.wrapping_add(1);
+    crate::image_generation_receipts::submit(state);
 }
 
 /// Back to the generate popover's idle view.
 pub fn retry_image_generate(state: &mut EditorState) {
+    crate::image_generation_receipts::forget(state);
     let panel = &mut state.editor_ui.image_panel;
     panel.generate_phase = ImageGeneratePhase::Idle;
     panel.generate_preview = None;
@@ -188,7 +187,14 @@ pub fn open_image_gen_settings(state: &mut EditorState) {
 /// `true` when the write ran, i.e. the host should mark dirty.
 pub fn write_selected_image_src(state: &mut EditorState, src: &str) -> bool {
     let id = state.selection.anchor.clone();
-    if !id.is_real() || src.is_empty() {
+    if !id.is_real()
+        || src.is_empty()
+        || !state.is_editable(&id)
+        || !matches!(
+            crate::walkers::find_node(state.active_children(), &id),
+            Some(PenNode::Image(_))
+        )
+    {
         return false;
     }
     state.commit_history();

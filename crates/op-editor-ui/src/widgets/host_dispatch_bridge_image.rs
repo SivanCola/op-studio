@@ -100,13 +100,11 @@ pub trait ImagePanelHostExt: ImagePanelHostSurface {
     }
 
     fn apply_generated_image(&mut self) {
-        if let Some(url) = image_ops::generated_preview_url(self.host_editor_state()) {
-            self.write_selected_image_src(&url);
+        if self.img_collab_allows_external_assets()
+            && op_editor_core::image_generation_receipts::apply(self.host_editor_state_mut())
+        {
             self.clear_image_input_selection_drag();
-            self.host_editor_state_mut()
-                .editor_ui
-                .image_panel
-                .close_popovers();
+            self.host_mark_dirty();
         }
     }
 

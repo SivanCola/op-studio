@@ -16,10 +16,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use jian_ops_schema::node::PenNode;
-use jian_ops_schema::sizing::SizingBehavior;
 use op_editor_core::agent_settings::{ImageGenProfile, ImageGenProvider};
-use op_editor_core::image_panel_state::{ImageGeneratePhase, ImageSearchHit, ImageSearchSource};
+use op_editor_core::image_generation_receipts as receipts;
+use op_editor_core::image_panel_state::{ImageSearchHit, ImageSearchSource};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
@@ -34,10 +33,8 @@ const SEARCH_TIMEOUT_MS: u32 = 180_000;
 const GENERATE_TIMEOUT_MS: u32 = 300_000;
 
 thread_local! {
-    /// Epochs whose jobs have already been spawned (desktop
-    /// `ImagePanelJobs::{search_spawned, generate_spawned}`).
+    /// Search requests use a local epoch. Generation uses per-document receipts.
     static SEARCH_SPAWNED: Cell<u64> = const { Cell::new(0) };
-    static GENERATE_SPAWNED: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Drain both image-panel jobs. Called from the DOM listeners after their
@@ -174,27 +171,16 @@ pub(crate) fn parse_search_reply(
 }
 
 fn drain_generate<C: RepaintContext + 'static>(inner: &Rc<RefCell<C>>) {
-    let request = {
-        let Ok(b) = inner.try_borrow() else {
+    let (epoch, body) = {
+        let Ok(mut b) = inner.try_borrow_mut() else {
             return;
         };
-        let state = b.host().editor_state();
-        let panel = &state.editor_ui.image_panel;
-        if panel.generate_phase != ImageGeneratePhase::Loading
-            || panel.generate_epoch == GENERATE_SPAWNED.with(Cell::get)
-        {
-            None
-        } else {
-            Some((
-                panel.generate_epoch,
-                generate_body(state, panel.generate_prompt.text()),
-            ))
-        }
+        let state = b.host_mut().editor_state_mut();
+        let Some(request) = receipts::claim(state) else {
+            return;
+        };
+        (request.epoch, generate_body(state, &request))
     };
-    let Some((epoch, body)) = request else {
-        return;
-    };
-    GENERATE_SPAWNED.with(|slot| slot.set(epoch));
     let Some(body) = body else {
         // Dispatch guards `configured`, but settings can change between the
         // press and this drain — surface the same error the desktop does.
@@ -221,12 +207,20 @@ fn drain_generate<C: RepaintContext + 'static>(inner: &Rc<RefCell<C>>) {
 
 /// Build the generate request body from the browser-held profile. `None`
 /// when no configured profile exists.
-fn generate_body(state: &op_editor_core::EditorState, prompt: &str) -> Option<String> {
+fn generate_body(
+    state: &op_editor_core::EditorState,
+    request: &receipts::GenerationRequest,
+) -> Option<String> {
     let settings = &state.editor_ui.agent_settings;
     let profile = settings
         .active_image_gen_profile()
         .filter(|p| !p.api_key.trim().is_empty())?;
-    let (width, height) = selected_image_dimensions(state);
+    let receipts::GenerationRequest {
+        width,
+        height,
+        prompt,
+        ..
+    } = request;
     let mut body = serde_json::json!({
         "prompt": prompt,
         "profile": profile_json(profile),
@@ -258,19 +252,6 @@ fn profile_json(profile: &ImageGenProfile) -> serde_json::Value {
         json["base_url"] = serde_json::json!(base);
     }
     json
-}
-
-fn selected_image_dimensions(state: &op_editor_core::EditorState) -> (Option<f64>, Option<f64>) {
-    match state.selected_node() {
-        Some(PenNode::Image(image)) => {
-            let num = |s: &Option<SizingBehavior>| match s {
-                Some(SizingBehavior::Number(px)) => Some(*px),
-                _ => None,
-            };
-            (num(&image.width), num(&image.height))
-        }
-        _ => (None, None),
-    }
 }
 
 /// A failed image-generation turn.
@@ -339,26 +320,12 @@ fn settle_generate<C: RepaintContext + 'static>(
     let Ok(mut b) = inner.try_borrow_mut() else {
         return;
     };
-    let panel = &mut b.host_mut().editor_state_mut().editor_ui.image_panel;
-    if panel.generate_epoch != epoch {
+    if !receipts::complete(
+        b.host_mut().editor_state_mut(),
+        epoch,
+        outcome.map_err(|e| e.to_string()),
+    ) {
         return;
-    }
-    if panel.generate_open && panel.generate_phase == ImageGeneratePhase::Loading {
-        match outcome {
-            Ok(url) => {
-                panel.generate_preview = Some(Arc::new(url));
-                panel.generate_phase = ImageGeneratePhase::Preview;
-            }
-            Err(error) => {
-                // TS truncates the surfaced message to 200 chars.
-                panel.generate_error = error.to_string().chars().take(200).collect();
-                panel.generate_phase = ImageGeneratePhase::Error;
-            }
-        }
-    } else if panel.generate_phase == ImageGeneratePhase::Loading {
-        // Popover dismissed mid-flight: release the phase so a reopen
-        // doesn't look stuck.
-        panel.generate_phase = ImageGeneratePhase::Idle;
     }
     b.host_mut().mark_editor_state_dirty();
     drop(b);

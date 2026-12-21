@@ -99,8 +99,8 @@ pub struct ImagePanelState {
     /// Prompt draft (seeded from `imagePrompt ?? name` on open).
     pub generate_prompt: TextInputState,
     pub generate_phase: ImageGeneratePhase,
-    /// Bumped on every generate submit (same epoch contract as
-    /// `search_epoch`).
+    /// Unique generation associated with the visible popover.
+    pub receipts: crate::image_generation_receipts::GenerationReceipts,
     pub generate_epoch: u64,
     /// Generated image as a `data:` URL while in `Preview`.
     pub generate_preview: Option<Arc<String>>,
@@ -122,6 +122,7 @@ impl ImagePanelState {
         self.search_source = None;
         self.search_has_searched = false;
         self.generate_open = false;
+        self.generate_epoch = 0;
         self.generate_phase = ImageGeneratePhase::Idle;
         self.generate_preview = None;
         self.generate_error.clear();

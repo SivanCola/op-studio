@@ -128,6 +128,7 @@ pub mod image_aspect;
 pub mod image_crop;
 pub mod image_drop;
 mod image_fill_upload;
+pub mod image_generation_receipts;
 pub mod image_node_props;
 pub mod image_panel_state;
 pub mod ime_state;
