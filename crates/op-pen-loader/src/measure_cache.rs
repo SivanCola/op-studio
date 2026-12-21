@@ -156,6 +156,9 @@ mod tests {
 
     #[test]
     fn identical_requests_hit_the_cache() {
+        // Installing a process-wide test font factory changes the cache
+        // generation, even between consecutive calls on this thread.
+        let _guard = crate::measure_backend::seam_test_lock();
         let counter = Rc::new(CountingBackend {
             calls: Cell::new(0),
         });
@@ -185,6 +188,9 @@ mod tests {
 
     #[test]
     fn distinct_inputs_each_measure_once() {
+        // Installing a process-wide test font factory changes the cache
+        // generation, even between consecutive calls on this thread.
+        let _guard = crate::measure_backend::seam_test_lock();
         let counter = Rc::new(CountingBackend {
             calls: Cell::new(0),
         });
