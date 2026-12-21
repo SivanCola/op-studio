@@ -89,7 +89,7 @@ impl StageLayout {
         (if self.shapes { SHAPES_H } else { 0. }) + if self.sculpt.is_some() { 36. } else { 0. }
     }
     pub fn height(self) -> f32 {
-        780. + self.extra() + if self.material { 214. } else { 0. }
+        780. + self.extra() + if self.material { 245. } else { 0. }
     }
     fn disabled(self, cell: Cell) -> bool {
         match cell {
@@ -245,13 +245,13 @@ fn walk(x: f32, y: f32, width: f32, stage: Option<StageLayout>, mut visit: impl 
                 Cell::Value(f),
                 r(
                     (half + GAP) * (i % 2) as f32,
-                    dy + 539. + (i / 2) as f32 * 36.,
+                    dy + 570. + (i / 2) as f32 * 36.,
                     half,
                     30.,
                 ),
             );
         }
-        dy += 214.;
+        dy += 245.;
     }
     dy += 40.;
     visit(Cell::Divider, div(dy + 442.));
@@ -463,6 +463,7 @@ fn input(
                 Field::Metallic => (dual(zh, "Metal", "金属"), p.metallic, ""),
                 Field::Roughness => (dual(zh, "Rough", "粗糙"), p.roughness, ""),
                 Field::TileSize => (dual(zh, "Tile", "纹距"), p.tile_size, ""),
+                Field::Bump if p.finish == Finish::Fur => (dual(zh, "Fur", "毛长"), p.bump, "×"),
                 Field::Bump => (dual(zh, "Bump", "凹凸"), p.bump, ""),
                 Field::Smooth => (dual(zh, "Angle", "平滑"), p.smooth, "°"),
                 Field::Emission => (dual(zh, "Glow", "发光"), p.emission, ""),

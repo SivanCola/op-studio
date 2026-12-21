@@ -11,9 +11,13 @@ pub enum Finish {
     Glaze,
     Snow,
     Silk,
+    Fur,
+    Satin,
+    Pearl,
+    Lace,
 }
 impl Finish {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
         Self::Plain,
         Self::Stone,
         Self::Gold,
@@ -22,6 +26,10 @@ impl Finish {
         Self::Glaze,
         Self::Snow,
         Self::Silk,
+        Self::Fur,
+        Self::Satin,
+        Self::Pearl,
+        Self::Lace,
     ];
     pub fn label(self, zh: bool) -> &'static str {
         let pair = [
@@ -33,6 +41,10 @@ impl Finish {
             ("Glaze", "釉面"),
             ("Snow", "积雪"),
             ("Silk", "丝绸"),
+            ("Fur", "绒毛"),
+            ("Satin", "绸缎"),
+            ("Pearl", "珍珠"),
+            ("Lace", "蕾丝"),
         ][self as usize];
         if zh {
             pair.1
@@ -49,6 +61,10 @@ impl Finish {
             Self::Timber => [0., 0.58, 0.7, 14.],
             Self::Glaze => [0.08, 0.24, 0.48, 7.],
             Self::Snow => [0., 0.84, 0.62, 12.],
+            Self::Fur => [0., 0.83, 1., 8.],
+            Self::Satin => [0.12, 0.235, 0.28, 13.],
+            Self::Pearl => [0.15, 0.18, 0.05, 12.],
+            Self::Lace => [0., 0.61, 0.67, 6.],
             Self::Silk => [0., 0.49, 0.28, 4.],
         }
     }

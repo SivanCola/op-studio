@@ -72,11 +72,32 @@ fn pattern(f: Finish, x: f32, y: f32) -> (f32, f32) {
                 weave * 0.14 + stones * 0.22,
             )
         }
-        Finish::Plain => (1., 0.),
+        Finish::Fur => {
+            let h = n(103, 6) * 0.46 + n(186, 12) * 0.35 + grit * 0.12;
+            (0.92 + h * 0.32, h)
+        }
+        Finish::Satin => {
+            let bias = (std::f32::consts::TAU * (x * 3. + y + 0.18 * n(4, 3))).sin();
+            (
+                0.95 + 0.047 * bias + 0.06 * grit,
+                bias * 0.21 + n(5, 155) * 0.19,
+            )
+        }
+        Finish::Lace => {
+            let (u, v) = (x - 0.5, y - 0.5);
+            let rosette =
+                ((u.hypot(v) - 0.266 - 0.092 * (u.atan2(v) * 6.).cos()).abs() * 31.).min(1.);
+            let thread =
+                (x * std::f32::consts::TAU * 16.).cos() * (y * std::f32::consts::TAU * 16.).cos();
+            let h = 1. - rosette + thread * 0.12;
+            (0.74 + h * 0.26, h)
+        }
+        Finish::Plain | Finish::Pearl => (1., 0.),
     }
 }
 fn maps(f: Finish) -> (Texture3d, Texture3d) {
-    static MAPS: [OnceLock<(Texture3d, Texture3d)>; 8] = [const { OnceLock::new() }; 8];
+    static MAPS: [OnceLock<(Texture3d, Texture3d)>; Finish::ALL.len()] =
+        [const { OnceLock::new() }; Finish::ALL.len()];
     MAPS[f as usize]
         .get_or_init(|| {
             let mut rgb = Vec::with_capacity(N * N * 4);
@@ -270,6 +291,7 @@ struct Key {
     tile: f32,
     smooth: f32,
     textured: bool,
+    fur_length: f32,
 }
 struct Cached {
     key: Key,
@@ -278,7 +300,7 @@ struct Cached {
 }
 thread_local! {static CACHE:RefCell<VecDeque<Cached>>=const{RefCell::new(VecDeque::new())};}
 fn prepared(p: &Part, base: Mesh3d) -> Mesh3d {
-    let textured = p.finish != Finish::Plain || p.openwork > 0.;
+    let textured = !matches!(p.finish, Finish::Plain | Finish::Pearl) || p.openwork > 0.;
     if !textured && p.smooth == 0. {
         return base;
     }
@@ -288,6 +310,7 @@ fn prepared(p: &Part, base: Mesh3d) -> Mesh3d {
         tile: p.tile_size,
         smooth: p.smooth,
         textured,
+        fur_length: if p.finish == Finish::Fur { p.bump } else { 0. },
     };
     CACHE.with(|cache| {
         let mut queue = cache.borrow_mut();
@@ -310,6 +333,20 @@ fn prepared(p: &Part, base: Mesh3d) -> Mesh3d {
             mesh = mesh.with_normals(normals).unwrap();
         }
         mesh = weld(&mesh);
+        if key.fur_length > 0. {
+            let span = Vec3::from(p.size).min_element();
+            let count = ((span / p.tile_size).powi(2) * 160.).clamp(1200., 16000.) as usize;
+            let coat = jian_widgets::scene3d::FiberCoat {
+                count,
+                length: span * 0.075 * key.fur_length,
+                width: span * 0.0025,
+                scale: p.size,
+                ..Default::default()
+            };
+            if let Ok(grown) = mesh.with_fibers(coat) {
+                mesh = grown;
+            }
+        }
         let mut total = base.positions().len()
             + queue
                 .iter()
@@ -336,7 +373,7 @@ pub(super) fn material_mesh(p: &Part) -> Mesh3d {
         .as_ref()
         .map_or_else(|| super::model3d::mesh(p.kind), |s| s.mesh.clone());
     let mut mesh = prepared(p, base);
-    let normal_map = if p.finish == Finish::Plain {
+    let normal_map = if matches!(p.finish, Finish::Plain | Finish::Pearl) {
         None
     } else {
         let (albedo, normal) = maps(p.finish);
@@ -362,6 +399,26 @@ pub(super) fn material_mesh(p: &Part) -> Mesh3d {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model3d_fiber_cache_tracks_length_and_keeps_other_finishes_clean() {
+        let mut scene = op_editor_core::model3d::Model3d::default();
+        let p = &mut scene.parts[0];
+        p.finish = Finish::Satin;
+        let base = material_mesh(p);
+        p.finish = Finish::Fur;
+        let fine = material_mesh(p);
+        assert!(fine.indices().len() > base.indices().len());
+        assert_eq!(
+            fine.positions().as_ptr(),
+            material_mesh(p).positions().as_ptr()
+        );
+        p.bump = 2.;
+        assert_ne!(fine.positions(), material_mesh(p).positions());
+        p.finish = Finish::Lace;
+        assert_eq!(base.positions(), material_mesh(p).positions());
+        p.finish = Finish::Pearl;
+        assert_eq!(material_mesh(p).indices().len(), base.indices().len());
+    }
     #[test]
     fn model3d_mask_has_controllable_open_area() {
         for ratio in [0.15_f32, 0.50, 0.86, 1.0] {
