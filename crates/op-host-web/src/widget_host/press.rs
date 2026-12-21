@@ -140,6 +140,10 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
+        if op_editor_ui::widgets::document_find::press(self, x, y, viewport_width, viewport_height)
+        {
+            return true;
+        }
         self.editor_state.editor_ui.control_hint = None;
         self.editor_state.editor_ui.hint_pointer_down = true;
         // Cache the viewport dims so `apply_cursor_move(x, y)` (no

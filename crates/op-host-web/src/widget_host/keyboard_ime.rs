@@ -16,6 +16,9 @@ impl WidgetHost {
     /// owns the keyboard, while a touch shell's software keyboard follows
     /// the composer's own focus or it could never be dismissed.
     pub(crate) fn text_input_focus_active(&self) -> bool {
+        if self.editor_state.find.is_some() {
+            return true;
+        }
         if self.editor_state.editor_ui.home.visible {
             if !self.editor_state.editor_ui.home_composer_owns_keyboard() {
                 return self.editor_state.active_text_input().is_some()
@@ -43,6 +46,9 @@ impl WidgetHost {
     /// and chat expose exact geometry; older fields fall back to the last
     /// pointer position so browser candidates never anchor at viewport (0, 0).
     pub(crate) fn ime_anchor_rect(&self) -> Option<Rect> {
+        if self.editor_state.find.is_some() {
+            return Some(Rect::xywh(28., 95., 240., 32.));
+        }
         if self.home_composer_owns_keyboard() {
             return self.home_ime_anchor_rect();
         }
@@ -115,6 +121,9 @@ impl WidgetHost {
     /// list preserves normalized newlines; all other fields retain their
     /// existing single-line and per-character filters.
     pub fn apply_paste_text(&mut self, text: &str) -> bool {
+        if self.editor_state.find.is_some() {
+            return op_editor_ui::widgets::document_find::input(self, text);
+        }
         use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
         if let Some(handled) = self.apply_settings_or_home_paste_shared(text) {
             return handled;

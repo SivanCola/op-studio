@@ -415,6 +415,7 @@ pub mod design_md_markdown;
 pub mod design_md_panel;
 #[cfg(test)]
 mod design_md_panel_tests;
+pub mod document_find;
 pub mod editor_toast;
 pub mod editor_toast_flow;
 #[cfg(test)]

@@ -156,6 +156,12 @@ Design together over authenticated peer-to-peer sessions with a public relay and
 brew install --cask op-studio
 ```
 
+The [official cask](https://formulae.brew.sh/cask/op-studio) includes the CLI inside the app. If 1Password already uses `op`, use a one-command PATH override. Your normal shell keeps using 1Password after the command finishes.
+
+```bash
+PATH="/Applications/OP Studio.app/Contents/MacOS:$PATH" op --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -554,6 +560,8 @@ op-studio/
 ```
 
 ## Keyboard Shortcuts
+
+Use **Cmd+F** on macOS or **Ctrl+F** on Windows and Linux to search text, pages, boards and layers in this file. Type to filter, use ↑ or ↓ to choose a result and press Enter to jump. Esc keeps the new location. **Return to origin** restores the previous page, selection and viewport.
 
 | Key         | Action            |     | Key           | Action                    |
 | ----------- | ----------------- | --- | ------------- | ------------------------- |

@@ -145,6 +145,16 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
+        if op_editor_ui::widgets::document_find::wheel(
+            self,
+            x,
+            y,
+            delta_y,
+            viewport_width,
+            viewport_height,
+        ) {
+            return true;
+        }
         self.last_viewport_w = viewport_width;
         // Studio Home is a takeover: its overlays and page own every wheel.
         if let Some(scrolled) = self.wheel_home(x, y, delta_y, viewport_width, viewport_height) {

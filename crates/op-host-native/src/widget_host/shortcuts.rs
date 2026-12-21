@@ -582,6 +582,14 @@ impl WidgetHostNative {
     /// Public proxy for the keyboard router so it can gate single-
     /// letter shortcuts on whether any text-input surface owns the
     /// keyboard.
+    pub fn document_find_key(&mut self, key: &str, shortcut: bool, shift: bool) -> bool {
+        if self.preview.is_some() {
+            return false;
+        }
+        let (w, h) = (self.last_viewport_w, self.last_viewport_h);
+        op_editor_ui::widgets::document_find::key(self, key, shortcut, shift, w, h)
+    }
+
     pub fn input_active_pub(&self) -> bool {
         self.input_active()
     }

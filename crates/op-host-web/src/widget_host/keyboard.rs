@@ -15,9 +15,17 @@ use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHost {
+    pub(crate) fn document_find_key(&mut self, key: &str, shortcut: bool, shift: bool) -> bool {
+        let (w, h) = (self.last_viewport_w, self.last_viewport_h);
+        op_editor_ui::widgets::document_find::key(self, key, shortcut, shift, w, h)
+    }
+
     /// Push a typed character into the focused chat / settings input.
     /// Returns true if anything changed.
     pub fn apply_text(&mut self, c: char) -> bool {
+        if self.editor_state.find.is_some() && !c.is_control() {
+            return op_editor_ui::widgets::document_find::input(self, &c.to_string());
+        }
         // Studio Home IS the composer while it is up (the settings modal
         // over it keeps its own fields — `home_text` declines then).
         if let Some(consumed) = self.home_text(c) {

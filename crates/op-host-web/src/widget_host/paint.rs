@@ -565,6 +565,13 @@ impl WidgetHost {
         // method purely to keep this file under the repo's 800-line cap;
         // the call sits exactly where the moved block used to run.
         self.paint_menu_modal_and_panel_layers(&mut *backend, viewport_width, viewport_height);
+        op_editor_ui::widgets::document_find::paint(
+            &self.editor_state,
+            &self.theme,
+            backend,
+            viewport_width,
+            viewport_height,
+        );
         op_editor_ui::widgets::control_tooltip::paint(
             &mut PaintCx { backend },
             &self.editor_state.editor_ui,

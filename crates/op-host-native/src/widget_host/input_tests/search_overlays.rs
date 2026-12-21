@@ -291,3 +291,37 @@ fn icon_picker_header_drag_moves_the_panel() {
     assert_eq!(moved.origin.y, start.origin.y + 44.0);
     assert!(host.apply_release_with_viewport(viewport_w, viewport_h));
 }
+
+#[test]
+fn document_find_ime_navigation_and_return_preserve_canvas_content() {
+    let mut host = WidgetHostNative::new();
+    let state = host.editor_state_mut();
+    state.replace_document(serde_json::from_value(serde_json::json!({
+        "version":"1.0", "pages":[
+            {"id":"p1","name":"酒店","children":[{"type":"rectangle","id":"item","width":12,"height":40}]},
+            {"id":"p2","name":"机票","children":[{"type":"text","id":"copy","content":"退款需五日","x":2300,"y":2000,"width":180,"height":20}]}]
+    })).unwrap());
+    state.editor_ui.home.visible = false;
+    state.set_single_selection(op_editor_core::NodeId::new("item"));
+    let origin = state.viewport;
+    let doc = state.doc.clone();
+    assert!(host.document_find_key("f", true, false));
+    assert!(host.text_input_focus_active());
+    assert!(host.apply_ime_preedit("tui", Some((3, 3))));
+    assert!(host.apply_ime_commit("退款"));
+    assert_eq!(host.editor_state().viewport, origin);
+    assert_eq!(host.editor_state().ui.active_page_index, 0);
+    assert!(host.apply_press(124., 152., 1200., 800.));
+    assert_eq!(host.editor_state().selection.anchor.as_str(), "copy");
+    assert_ne!(host.editor_state().viewport, origin);
+    assert!(host.apply_press(65., 593., 1200., 800.));
+    assert_eq!(host.editor_state().selection.anchor.as_str(), "item");
+    assert_eq!(host.editor_state().viewport, origin);
+    assert!(host.document_find_key("f", true, false));
+    assert!(host.apply_ime_commit("机票"));
+    assert!(host.document_find_key("Enter", false, false));
+    assert!(host.document_find_key("Escape", false, false));
+    assert_eq!(host.editor_state().ui.active_page_index, 1);
+    assert!(!host.text_input_focus_active());
+    assert_eq!(host.editor_state().doc, doc);
+}

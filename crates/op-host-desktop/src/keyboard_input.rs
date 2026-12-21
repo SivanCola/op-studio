@@ -22,6 +22,45 @@ impl DesktopApp {
             self.request_redraw(true);
             return;
         }
+        if !self.alt_modifier && (self.host.editor_state().find.is_some() || self.zoom_modifier) {
+            let key = match logical_key {
+                Key::Named(NamedKey::Escape) => "Escape",
+                Key::Named(NamedKey::Enter) => "Enter",
+                Key::Named(NamedKey::ArrowDown) => "ArrowDown",
+                Key::Named(NamedKey::ArrowUp) => "ArrowUp",
+                Key::Named(NamedKey::ArrowLeft) => "ArrowLeft",
+                Key::Named(NamedKey::ArrowRight) => "ArrowRight",
+                Key::Named(NamedKey::PageUp) => "PageUp",
+                Key::Named(NamedKey::PageDown) => "PageDown",
+                Key::Named(NamedKey::Home) => "Home",
+                Key::Named(NamedKey::End) => "End",
+                Key::Named(NamedKey::Backspace) => "Backspace",
+                Key::Named(NamedKey::Delete) => "Delete",
+                Key::Character(k) => k.as_str(),
+                _ => "",
+            };
+            if self
+                .host
+                .document_find_key(key, self.zoom_modifier, self.shift_modifier)
+            {
+                self.request_redraw(true);
+                return;
+            }
+            if self.host.editor_state().find.is_some()
+                && (self.zoom_modifier || matches!(logical_key, Key::Named(NamedKey::Space)))
+            {
+                if self.zoom_modifier && key.eq_ignore_ascii_case("v") {
+                    if let Some(value) = crate::clipboard::get_text() {
+                        self.host.apply_ime_commit(&value);
+                        self.request_redraw(true);
+                    }
+                } else if !self.zoom_modifier {
+                    self.host.apply_text(' ');
+                    self.request_redraw(true);
+                }
+                return;
+            }
+        }
         let mut consumed = false;
         let nudge = if self.shift_modifier { 10.0 } else { 1.0 };
         // Settings and Git inputs retain text, navigation, and clipboard

@@ -60,6 +60,9 @@ impl WidgetHostNative {
     /// desktop Home composer accepts typing without a prior click; touch
     /// Home follows its field's explicit focus.
     pub fn text_input_focus_active(&self) -> bool {
+        if self.editor_state.find.is_some() {
+            return true;
+        }
         if self.editor_state.editor_ui.home.visible {
             if !self.editor_state.editor_ui.home_composer_owns_keyboard() {
                 return self.editor_state.active_text_input().is_some()
@@ -98,6 +101,12 @@ impl WidgetHostNative {
     /// `Ime::Preedit` — canvas text edit and chat paint inline composition;
     /// other inputs keep the legacy no-floating-overlay behavior.
     pub fn apply_ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) -> bool {
+        if let Some(f) = self.editor_state.find.as_mut() {
+            f.input
+                .set_composition(text, cursor.map_or(text.len(), |p| p.0), self.now_ms);
+            self.mark_dirty();
+            return true;
+        }
         let had = self.editor_state.editor_ui.ime_preedit.take().is_some();
         if self.editor_state.editor_ui.home_composer_owns_keyboard() {
             return self.home_ime_preedit(text, cursor) || had;
@@ -190,6 +199,9 @@ impl WidgetHostNative {
     /// `Ime::Commit` — clear the preedit and land the candidate
     /// string into whichever input owns the keyboard.
     pub fn apply_ime_commit(&mut self, text: &str) -> bool {
+        if self.editor_state.find.is_some() {
+            return op_editor_ui::widgets::document_find::input(self, text);
+        }
         if self.editor_state.editor_ui.ime_preedit.take().is_some() {
             self.mark_dirty();
         }
@@ -304,6 +316,9 @@ impl WidgetHostNative {
     /// Focused-input caret rect for candidate-window anchoring. Persistent
     /// image-popover inputs take priority over a stale chat-focus bit.
     pub fn ime_anchor_rect(&mut self, viewport_w: f32, viewport_h: f32) -> Option<Rect> {
+        if self.editor_state.find.is_some() {
+            return Some(Rect::xywh(28., 95., 240., 32.));
+        }
         if self.editor_state.editor_ui.home_composer_owns_keyboard() {
             let home =
                 op_editor_ui::widgets::HomeSurface::for_editor_at(&self.editor_state, self.now_ms)?;

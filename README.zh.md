@@ -156,6 +156,12 @@ Web 应用 + macOS、Windows 和 Linux 原生桌面端 — 单一 Rust 核心，
 brew install --cask op-studio
 ```
 
+[官方 Cask](https://formulae.brew.sh/cask/op-studio) 已随应用附带 CLI。如果 1Password 正在使用 `op`，可只为本次命令指定 PATH。执行完后，原来的 `op` 仍指向 1Password。
+
+```bash
+PATH="/Applications/OP Studio.app/Contents/MacOS:$PATH" op --version
+```
+
 **Windows（Scoop）：**
 
 ```powershell
@@ -521,6 +527,8 @@ op-studio/
 ```
 
 ## 键盘快捷键
+
+按 **Cmd+F**（macOS）或 **Ctrl+F**（Windows 和 Linux）跨页查找文案、页面、画板和图层名。输入时画布保持不动，用上下键选择结果，按 Enter 或点击结果定位。Esc 留在当前位置，点「返回原位置」恢复原页面、选区和视图。
 
 | 按键        | 操作         |     | 按键          | 操作                    |
 | ----------- | ------------ | --- | ------------- | ----------------------- |

@@ -212,6 +212,10 @@ impl WidgetHostNative {
         viewport_height: f32,
         allow_touch_panel_defer: bool,
     ) -> bool {
+        if op_editor_ui::widgets::document_find::press(self, x, y, viewport_width, viewport_height)
+        {
+            return true;
+        }
         self.editor_state.editor_ui.control_hint = None;
         self.editor_state.editor_ui.hint_pointer_down = true;
         self.last_viewport_w = viewport_width;

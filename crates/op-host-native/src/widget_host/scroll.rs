@@ -293,6 +293,16 @@ impl WidgetHostNative {
         viewport_height: f32,
     ) -> bool {
         let cancelled = self.cancel_native_touch_gestures();
+        if op_editor_ui::widgets::document_find::wheel(
+            self,
+            x,
+            y,
+            delta_y,
+            viewport_width,
+            viewport_height,
+        ) {
+            return true;
+        }
         let handled = self.apply_wheel_inner(x, y, delta_y, viewport_width, viewport_height, false);
         handled || cancelled
     }

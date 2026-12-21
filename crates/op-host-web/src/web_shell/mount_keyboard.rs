@@ -40,8 +40,20 @@ pub(super) fn register_keyboard_listeners(
             };
             let prompt_center_open = b.host.editor_state().editor_ui.prompt_center.open;
             let preview_active = b.host.is_preview_active();
+            if !preview_active && !evt.alt_key() && b.host.document_find_key(&key, is_mod, shift) {
+                evt.prevent_default();
+                crate::repaint_coalescer::request();
+                return;
+            }
+            if b.host.editor_state().find.is_some()
+                && is_mod
+                && !matches!(key.as_str(), "v" | "c" | "x")
+            {
+                evt.prevent_default();
+                return;
+            }
             let mut consumed = false;
-            if starts_space_pan && b.host.can_space_pan() {
+            if starts_space_pan && b.host.editor_state().find.is_none() && b.host.can_space_pan() {
                 b.host.set_space_pan(true);
                 evt.prevent_default();
                 if preview_active {
