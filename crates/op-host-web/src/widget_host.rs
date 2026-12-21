@@ -219,6 +219,8 @@ mod studio_home_input;
 mod studio_home_send;
 pub use studio_home_send::HomeReplaceIntent;
 mod comments;
+#[cfg(feature = "portable-editor")]
+mod panel_fit;
 mod studio_home_site_import;
 #[cfg(test)]
 mod studio_home_tests;

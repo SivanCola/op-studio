@@ -4,7 +4,6 @@
 use std::{cell::RefCell, rc::Rc};
 
 use js_sys::{Object, Reflect, Uint8Array};
-use op_editor_ui::widgets::host_surface_bridge::EditorHostSurface;
 use wasm_bindgen::prelude::*;
 
 use super::{inner::ShellInner, mount};
@@ -176,24 +175,9 @@ impl PortableCanvas {
     /// Explicitly requested by the compact host. Selecting a layer can
     /// introduce a right rail that did not exist at the initial fit.
     pub fn fit_panel(&self, width_only: bool, collapse_layers: bool) -> Result<(), JsValue> {
-        use op_editor_ui::widgets::{host_canvas_geometry::canvas_rect, missing_fonts_notice};
         let mut b = self.inner.try_borrow_mut().map_err(|_| busy())?;
         let (w, h) = b.viewport_size();
-        if collapse_layers {
-            b.host.editor_state_mut().editor_ui.sidebar_open = false;
-        }
-        b.host.host_refresh_layout_scene();
-        let (state, scene) = b.host.host_state_and_scene_mut();
-        if let Some(bounds) = scene.content_bounds() {
-            let fit = missing_fonts_notice::fit_canvas_rect(state, w, h);
-            if let Some(mut view) =
-                super::panel_fit::frame_panel(bounds, fit.size.x, fit.size.y, width_only)
-            {
-                view.pan_y += fit.origin.y - canvas_rect(state, w, h).origin.y;
-                state.viewport = view;
-            }
-        }
-        b.host.host_mark_dirty();
+        b.host.fit_embedded_panel(w, h, width_only, collapse_layers);
         b.repaint();
         Ok(())
     }
