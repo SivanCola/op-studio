@@ -455,3 +455,20 @@ where
         before.pending_credential_json.is_some() || before.pending_settings_json.is_some();
     true
 }
+
+#[cfg(test)]
+mod isolated_tests {
+    use super::*;
+    #[test]
+    fn portable_mount_does_not_read_or_schedule_local_credential_writes() {
+        let state = EditorState::new();
+        let loaded = CredentialLoad::isolated();
+        assert!(!loaded.loaded);
+        assert!(loaded.initial_settings_fingerprint(&state).is_none());
+        let fingerprint = loaded.initial_fingerprint(&state);
+        assert!(fingerprint.write_disabled);
+        assert!(!fingerprint.write_pending);
+        assert!(fingerprint.pending_credential_json.is_none());
+        assert!(fingerprint.pending_settings_json.is_none());
+    }
+}

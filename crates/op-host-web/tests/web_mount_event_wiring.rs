@@ -215,23 +215,24 @@ fn web_shell_repaint_persists_local_settings_and_syncs_only_credential_changes()
 #[test]
 fn web_shell_mount_queues_an_initial_snapshot_only_when_local_credentials_exist() {
     let source = web_shell_source();
-    let load = source
-        .find("let credential_load = crate::web_settings::load_into")
-        .expect("mount records whether an independent credential snapshot loaded");
-    let conditional = source[load..]
-        .find("let initial_credential_json = credential_load")
-        .map(|index| load + index)
-        .expect("credential snapshot presence gates the initial server sync");
-    let policy = source[conditional..]
-        .find("web_credential_sync::start")
-        .map(|index| conditional + index)
-        .expect("policy discovery resets state before the initial snapshot is queued");
-    let changed = source[policy..]
-        .find("web_credential_sync::credential_changed")
-        .map(|index| policy + index)
-        .expect("an existing credential snapshot queues after policy discovery starts");
-
-    assert!(load < conditional && conditional < policy && policy < changed);
+    // Verify both bootstrap branches. Ignore formatting differences while
+    // checking which branch owns storage and when the daemon is allowed to run.
+    let compact: String = source.split_whitespace().collect();
+    let (_, branches) = compact
+        .split_once("letcredential_load=ifportable{")
+        .expect("isolated mount");
+    let (local, normal) = branches.split_once("}else{").expect("daemon-backed mount");
+    assert_eq!(local, "crate::web_settings::CredentialLoad::isolated()");
+    let (load, rest) = normal.split_once("};").expect("credential load block");
+    assert!(load.contains("crate::web_settings::load_into(host.editor_state_mut())"));
+    let (_,after_gate)=rest.split_once("letinitial_credential_json=credential_load.loaded.then(||crate::web_settings::server_credentials_json(host.editor_state()))")
+        .expect("only a loaded snapshot may be sent");
+    let (mount, daemon) = after_gate
+        .split_once("asyncfnstart_daemon(")
+        .expect("daemon setup");
+    assert!(mount.contains("if!portable{crate::web_fonts::load_imported_fonts_at_mount(&inner);start_daemon(&window,&inner,initial_credential_json).await;}"));
+    assert_eq!(mount.matches("start_daemon(").count(), 1);
+    assert!(daemon.contains("web_credential_sync::start();ifletSome(json)=initial_credential_json{crate::web_credential_sync::credential_changed(json);"));
 }
 
 #[test]
