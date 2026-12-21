@@ -566,16 +566,16 @@ fn connect_codex_cli(locale: Locale) -> ProbeOutcome {
 }
 
 /// TS `buildCodexConnectionInfo` (connect-agent.ts:312-354) —
-/// `OPENAI_API_KEY` first, then the `auth.json` JWT.
+/// Prefer an explicit environment key, then the saved CLI login.
 fn build_codex_connection_info(locale: Locale) -> (String, String) {
     let hint = config_path("~/.codex/config.toml", "%USERPROFILE%\\.codex\\config.toml");
     if let Ok(key) = std::env::var("OPENAI_API_KEY") {
-        if !key.is_empty() {
+        if !key.trim().is_empty() {
             return (
                 tw(
                     locale,
                     "providerProbe.connectedViaApiKey",
-                    &[("key", &mask_key(&key))],
+                    &[("key", &mask_key(key.trim()))],
                 ),
                 hint,
             );
@@ -598,6 +598,13 @@ fn codex_connection_info_from_auth(locale: Locale, auth_raw: Option<&str>) -> St
     let Ok(auth) = serde_json::from_str::<serde_json::Value>(raw) else {
         return fallback;
     };
+    if let Some(key) = codex_file_key(&auth) {
+        return tw(
+            locale,
+            "providerProbe.connectedViaApiKey",
+            &[("key", &mask_key(key))],
+        );
+    }
     let auth_mode = auth.get("auth_mode").and_then(|v| v.as_str());
     if let Some(id_token) = auth
         .get("tokens")
@@ -639,15 +646,26 @@ fn codex_has_auth() -> bool {
     codex_auth_present(auth_raw.as_deref())
 }
 
+// API-key-only CLI logins have no JWT or auth_mode. A GUI launch may
+// not inherit the shell environment, so check the CLI's own file too.
+fn codex_file_key(auth: &serde_json::Value) -> Option<&str> {
+    auth.get("OPENAI_API_KEY")?
+        .as_str()
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+}
+
 fn codex_auth_present(auth_raw: Option<&str>) -> bool {
     let Some(raw) = auth_raw else { return false };
     let Ok(auth) = serde_json::from_str::<serde_json::Value>(raw) else {
         return false;
     };
-    auth.get("tokens")
-        .and_then(|t| t.get("id_token"))
-        .and_then(|v| v.as_str())
-        .is_some_and(|token| !token.trim().is_empty())
+    codex_file_key(&auth).is_some()
+        || auth
+            .get("tokens")
+            .and_then(|t| t.get("id_token"))
+            .and_then(|v| v.as_str())
+            .is_some_and(|token| !token.trim().is_empty())
         || auth
             .get("auth_mode")
             .and_then(|v| v.as_str())

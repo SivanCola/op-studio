@@ -398,3 +398,24 @@ exec sleep 30
         "output printed before the kill must survive, got {tail:?}"
     );
 }
+
+#[test]
+fn codex_key_only_file_works_without_shell_environment() {
+    let raw = r#"{"OPENAI_API_KEY":"   fake-key-1234567890   "}"#;
+    assert!(codex_auth_present(Some(raw)));
+    let info = codex_connection_info_from_auth(Locale::EnUs, Some(raw));
+    assert!(info.contains("fake-key..."));
+    assert!(!info.contains("1234567890"));
+    for input in [
+        r#"{"OPENAI_API_KEY":null}"#,
+        r#"{"OPENAI_API_KEY":"   "}"#,
+        r#"{"OPENAI_API_KEY":true}"#,
+        "{}",
+        "not json",
+    ] {
+        assert!(!codex_auth_present(Some(input)));
+    }
+    assert!(codex_auth_present(Some(
+        r#"{"OPENAI_API_KEY":null,"tokens":{"id_token":"already-signed-in"}}"#
+    )));
+}
