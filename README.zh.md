@@ -43,6 +43,8 @@ OpenPencil 现已更名为 OP Studio，已有的 `.op` 文件可以继续打开�
 
 舞台由我们自研的 [Jian](https://github.com/ZSeven-W/jian) 框架渲染。[建模指南](./docs/3d-stage.md) 包含 AI 提示词、编辑流程和导出说明。
 
+给支持看图的模型附上参考图，就能用[内置 image-to-3d 工作流](./docs/3d-stage.md#用图片建模)拆分部件、建立截面、调整光泽。也可用 [MCP 或 CLI](./docs/NATIVE_3D.md#from-references-to-a-native-model) 创建、修改和导出模型。
+
 ## 为什么选择 OP Studio
 
 <table>

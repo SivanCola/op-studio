@@ -1,7 +1,7 @@
 //! In-memory, file-free 3D creation shared by chat and the full MCP catalog.
 use crate::{McpTool, ToolErrorCode, ToolOutcome};
 use op_editor_core::{
-    model3d::{Model3d, Part, MAX_PARTS},
+    model3d::{Model3d, Part, Solid, MAX_PARTS},
     walkers, EditorCommand, EditorState, NodeId,
 };
 use serde_json::{json, Value};
@@ -30,6 +30,55 @@ impl McpTool for SceneTool {
         self.run(args)
             .unwrap_or_else(|err| ToolOutcome::Err(ToolErrorCode::InvalidArgument, err))
     }
+}
+
+// Presets authored via tools should match the inspector. Do this only on
+// creation or an explicit finish change, never while reopening a document.
+fn seed_finish(data: &mut Value) -> Result<(), String> {
+    let Some(value) = data.get("finish") else {
+        return Ok(());
+    };
+    let finish = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+    let mut preset = Part::new(String::new(), Solid::Box);
+    preset.apply_finish(finish);
+    for (name, value) in [
+        ("roughness", preset.roughness),
+        ("metallic", preset.metallic),
+        ("tile_size", preset.tile_size),
+        ("bump", preset.bump),
+        ("specular", preset.specular),
+        ("clearcoat", preset.clearcoat),
+        ("coat_roughness", preset.coat_roughness),
+        ("sheen", preset.sheen),
+        ("sheen_roughness", preset.sheen_roughness),
+        ("anisotropy", preset.anisotropy),
+    ] {
+        if data.get(name).is_none() {
+            data[name] = json!(value);
+        }
+    }
+    Ok(())
+}
+
+fn authored(raw: &str) -> Result<Model3d, String> {
+    if !raw.contains("\"finish\"") {
+        return Model3d::parse(raw);
+    }
+    if raw.len() > 24 * 1024 * 1024 {
+        return Err("3D scene exceeds 24 MiB".into());
+    }
+    let mut input: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+    if let Some(parts) = input.get_mut("parts").and_then(Value::as_array_mut) {
+        if parts.len() > MAX_PARTS {
+            return Err("too many parts".into());
+        }
+        for part in parts {
+            seed_finish(part)?;
+        }
+    }
+    let model: Model3d = serde_json::from_value(input).map_err(|e| e.to_string())?;
+    model.validate()?;
+    Ok(model)
 }
 
 fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
@@ -80,7 +129,7 @@ fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
         changed = true;
     }
     if let Some(raw) = args.get("part") {
-        let data: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+        let mut data: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
         let key = data
             .get("id")
             .and_then(Value::as_str)
@@ -95,6 +144,9 @@ fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
                 return Err("unlock this part first".into());
             }
             let mut original = json!(spec.parts[index]);
+            if data.get("finish").is_some_and(|v| *v != original["finish"]) {
+                seed_finish(&mut data)?;
+            }
             if data.get("kind").is_some() {
                 original["surface"] = Value::Null;
             }
@@ -107,6 +159,7 @@ fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
             if spec.parts.len() >= MAX_PARTS {
                 return Err("too many parts".into());
             }
+            seed_finish(&mut data)?;
             let new: Part = serde_json::from_value(data).map_err(|e| e.to_string())?;
             spec.active = spec.parts.len();
             spec.parts.push(new);
@@ -121,7 +174,7 @@ fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
 impl SceneTool {
     fn run(&self, args: &Args) -> Result<ToolOutcome, String> {
         if self.name == "create_3d_scene" {
-            let spec = Model3d::parse(args.get("scene").map_or("{}", String::as_str))?;
+            let spec = authored(args.get("scene").map_or("{}", String::as_str))?;
             let field = |name: &str, default: i32| {
                 args.get(name).map_or(Ok(default), |s| {
                     s.parse::<i32>().map_err(|_| format!("invalid {name}"))

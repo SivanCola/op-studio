@@ -39,6 +39,47 @@ composer at the lower left to work with an agent.
 - To open a stage directly on desktop, pass `--3d-stage file.op`. A separate
   single-instance port lets it coexist with the regular 2D editor.
 
+## From references to a native model
+
+Attach a drawing or consistent views to a vision-capable agent. Ask it to **build an editable 3D model**. The embedded [image-to-3d skill](../crates/op-ai-skills/skills/knowledge/image-to-3d.md) guides the agent through shape measurement, part construction, material tuning and comparison. The model interprets the image. The native tools accept structured geometry. A single view leaves unseen depth uncertain.
+
+The full MCP catalog exposes `get_guidelines` with `{"topic":"image-to-3d"}`, `create_3d_scene`, `get_3d_scene`, `update_3d_scene` and the two export tools. The lean catalog omits the modeling tools. In OP Studio use the full catalog for this workflow. An external agent can also load the exported skill without connecting to an editor.
+
+```sh
+op skill:export image-to-3d --out ./skills
+op tools
+op 3d create @docs/examples/pendant.json
+```
+
+The CLI uses the editor's HTTP MCP endpoint. If no editor is running, start a dedicated local document with `op start --headless --file study.op`. Check the connected document before writing. Replace NODE below with the returned nodeId. Create accepts either a bare scene with parts or the full MCP envelope. Create and update accept inline JSON, `@file` or stdin via `-`.
+
+```sh
+op 3d get NODE --part drop
+op 3d update NODE '{"part":{"id":"drop","clearcoat":0.65,"coat_roughness":0.18},"view":{"yaw":45,"spin":false}}'
+op export --item NODE --format png --output oblique.png
+op 3d update NODE '{"view":{"yaw":0}}'
+op 3d export NODE --output pendant.glb
+```
+
+The last command is equivalent to `op export --item NODE --format glb --output pendant.glb`. On MCP, `export_item` returns `bytes_base64` for one stage. Omit itemId to use the selection. The batch tool `export_nodes` returns one result per node. Check each entry for errors. Save the editable source, too.
+
+### Cross sections
+
+Use `surface.loft` for shapes measured from front and side silhouettes. Each row is `[y, centerX, centerZ, radiusX, radiusZ]` in normalized part space. Supply 2–128 rows in increasing Y order with a spacing of at least 0.00001. Radii must stay positive. Keep each entire ring inside the centered unit cube after the thickness multiplier. The stage interpolates the four outline edges, builds elliptical rings and closes both ends. Choose sides from 3 to 40. See the [pendant example](examples/pendant.json) for a tapered pearl and a separate swept loop. Send the full modified recipe when updating surface.
+
+### Reflection controls
+
+Every value below is in the range 0–1. For each material, move the light while keeping the camera still to distinguish reflections from the base color.
+
+| Field | What changes |
+| --- | --- |
+| `specular` | Strength of the nonmetal reflection |
+| `clearcoat`, `coat_roughness` | Intensity and blur of a second glossy top layer |
+| `sheen`, `sheen_roughness` | Strength and width of the edge reflection on fabric |
+| `anisotropy` | Stretch of a highlight along the UV tangent |
+
+The GLB writer records active effects using [specular](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_specular), [clearcoat](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_clearcoat), [sheen](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_sheen) and [anisotropy](https://github.com/KhronosGroup/glTF/tree/main/extensions/2.0/Khronos/KHR_materials_anisotropy) extensions. Viewers with limited extension support can use the base metallic and roughness values. Lighting and tone mapping depend on the viewer.
+
 ## Model authoring tools
 
 Use the full MCP catalog or a connected chat/design agent. The same native
@@ -118,9 +159,9 @@ carved plaque with a curved ridge above it.
 
 ## Surface and lighting
 
-Expand **Material** for plain color, stone, gold, iron, timber, glaze, snow or
-silk. A preset seeds the numeric settings. When using the API, specify the
-parameters directly. `finish` selects the procedural maps. `roughness`,
+Expand **Material** for plain color, stone, gold, iron, timber, glaze, snow,
+silk, fur, satin, pearl or lace. The inspector and modeling tools seed the
+numeric settings when you select a new finish. Explicit values override presets. `finish` selects the procedural maps. `roughness`,
 `metallic` and `emission` range from 0 to 1. `bump` sets normal strength
 (0–4), `tile_size` sets one repeat in model units (0.1–1000) and `smooth`
 sets the normal crease angle for custom surfaces in degrees (0–180).

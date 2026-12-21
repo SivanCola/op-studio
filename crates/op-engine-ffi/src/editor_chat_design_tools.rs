@@ -62,10 +62,31 @@ fn search_descriptor(tool: ChatToolDef) -> String {
         .expect("design tool schemas are validated JSON");
     strip_parameter_help(&mut schema);
     let summary = match tool.name.as_str() {
-        "batch_design" => "Build new UI trees with a JavaScript script or edit existing nodes with operations.",
-        "annotate_image" => "Circle a screenshot control using normalized source image bounds (x, y, width, height).",
-        "update_3d_scene" => "Add, edit or remove a named 3D part, or adjust camera and lighting.",
-        _ => tool.description.split_inclusive(". ").next().unwrap_or_default().trim_end(),
+        // Keep discovery compact, preserving the complete parameter schemas.
+        "get_editor_state" => "Inspect page and selection.",
+        "get_guidelines" => "Read a task or style guide.",
+        "get_style_guide_tags" => "List style tags.",
+        "get_style_guide" => "Find a style by tags or name.",
+        "get_variables" => "Read tokens and themes.",
+        "set_variables" => "Merge or replace tokens.",
+        "apply_design_system" => "Apply a design preset.",
+        "batch_get" => "Find and read nodes.",
+        "snapshot_layout" => "Check bounds and overlaps.",
+        "find_empty_space" => "Locate free canvas space.",
+        "batch_design" => "Build with JS or edit nodes.",
+        "annotate_image" => "Mark normalized image bounds.",
+        "get_motion" => "Read node motion.",
+        "apply_motion_preset" => "Apply a motion preset.",
+        "create_3d_scene" => "Build a native 3D layer.",
+        "get_3d_scene" => "Read parts or a recipe.",
+        "update_3d_scene" => "Edit parts or camera.",
+        "ToolSearch" => "Find tools by name.",
+        _ => tool
+            .description
+            .split_inclusive(". ")
+            .next()
+            .unwrap_or_default()
+            .trim_end(),
     };
     // Keep name first for the streaming field extractor used by ToolSearch.
     let name = serde_json::Value::String(tool.name);

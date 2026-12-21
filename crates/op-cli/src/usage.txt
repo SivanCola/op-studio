@@ -20,7 +20,12 @@ COMMON COMMANDS:
   op uninstall [--target T]                uninstall openpencil-skill
   op skill:export <skill> [--out DIR]       export embedded skill as DIR/<skill>/SKILL.md
   op status                               check whether MCP HTTP is reachable
-  op export [--item ID|--selection] --output PATH [--format png] [--scale N]
+  op 3d create [<json|@file|->]           create a native layer from scene or MCP create JSON
+  op 3d get <nodeId> [--part ID]         inspect named parts or one sculpt recipe
+  op 3d update <nodeId> <json|@file|->    patch part, removePart or view on that layer
+  op 3d export <nodeId> --output M.glb   export visible named 3D meshes
+  op skill:export image-to-3d --out DIR   write the built-in modeling workflow locally
+  op export [--item ID|--selection] --output PATH [--format png|glb] [--scale N]
                                           export a page, arbitrary node, or the
                                           current Live Canvas selection; omitting
                                           --item is equivalent to --selection

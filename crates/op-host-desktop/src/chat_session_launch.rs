@@ -17,7 +17,7 @@ use op_editor_host_core::design::DesignSession;
 use op_host_services::chat_canvas_tools::chat_tool_channel;
 use op_host_services::chat_provider_llm::ChatProviderLlmClient;
 use op_host_services::chat_system_prompt::{
-    build_agent_system_prompt, build_chat_system_prompt, chat_history_from_transcript,
+    build_agent_system_prompt_for, build_chat_system_prompt, chat_history_from_transcript,
 };
 
 use super::ChatSession;
@@ -145,7 +145,10 @@ fn launch_if_pending_inner(
             return true;
         }
     }
-    if launch_route == op_editor_core::LaunchRoute::Auto
+    let modeling = launch_route == op_editor_core::LaunchRoute::Auto
+        && op_ai_skills::modeling_skill(&effective_user_text).is_some();
+    if !modeling
+        && launch_route == op_editor_core::LaunchRoute::Auto
         && launch_workspace::launch_workspace_edit(
             host,
             &effective_user_text,
@@ -169,12 +172,15 @@ fn launch_if_pending_inner(
         })
         .unwrap_or(false);
     if !is_builtin_or_acp {
-        if launch_cli_standard_turn(host, &effective_user_text, current_chat, current_design) {
+        // Native modeling needs the attached references and the 3D tool protocol.
+        if !modeling
+            && launch_cli_standard_turn(host, &effective_user_text, current_chat, current_design)
+        {
             return true;
         }
         // CLI transport construction failed — fall through to the
         // honest-error path below.
-    } else if should_launch_direct_modify(host.editor_state(), &effective_user_text) {
+    } else if !modeling && should_launch_direct_modify(host.editor_state(), &effective_user_text) {
         if launch_direct_modify_turn(
             host,
             &effective_user_text,
@@ -189,7 +195,8 @@ fn launch_if_pending_inner(
             host.editor_state(),
             &effective_user_text,
         )
-        && (launch_route.implies_design_intent()
+        && (modeling
+            || launch_route.implies_design_intent()
             || matches!(classify_intent(&effective_user_text), Intent::Design))
     {
         // Record what this turn establishes the document to be BEFORE either
@@ -215,7 +222,10 @@ fn launch_if_pending_inner(
         // Orchestrator path — unchanged when flag is OFF or no built-in
         // design provider is available. The append context the TS tool path
         // detects (agent-tool-executor.ts:234) rides the request here.
-        if let Some(provider) = provider_for_selected_model(host) {
+        if let Some(provider) = (!modeling)
+            .then(|| provider_for_selected_model(host))
+            .flatten()
+        {
             let hosted_session_epoch = provider.hosted_session_epoch();
             super::finalize_design_session_if_needed(host, current_chat, "teardown-backstop");
             *current_chat = None;
@@ -291,7 +301,8 @@ fn launch_if_pending_inner(
     // (GAP #32): canvas tool defs ride the request and the UI thread
     // executes each call via the session's tool channel.
     if let Some((provider, tool_rx)) = builtin_provider_with_tools(host) {
-        let system_prompt = build_agent_system_prompt(host.editor_state());
+        let system_prompt =
+            build_agent_system_prompt_for(host.editor_state(), &effective_user_text);
         // This builtin agent loop carries the full canvas toolset (`batch_design`
         // included), so a design request runs *here* for an API-key model like
         // glm-5.2 (experimental flag off → no design-agent loop, builtin → no CLI

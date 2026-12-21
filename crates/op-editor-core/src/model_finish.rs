@@ -69,3 +69,28 @@ impl Finish {
         }
     }
 }
+
+impl super::Part {
+    /// Select a complete finish while keeping geometry, base color and opacity.
+    pub fn apply_finish(&mut self, f: Finish) {
+        self.finish = f;
+        [self.metallic, self.roughness, self.bump, self.tile_size] = f.preset();
+        self.specular = 1.;
+        [
+            self.clearcoat,
+            self.coat_roughness,
+            self.sheen,
+            self.sheen_roughness,
+            self.anisotropy,
+        ] = match f {
+            Finish::Glaze => [0.78, 0.13, 0., 0.45, 0.],
+            Finish::Pearl => [0.61, 0.20, 0.24, 0.28, 0.],
+            Finish::Satin => [0., 0.15, 0.41, 0.24, 0.80],
+            Finish::Silk => [0., 0.15, 0.32, 0.38, 0.52],
+            Finish::Lace => [0., 0.15, 0.29, 0.66, 0.12],
+            Finish::Fur => [0., 0.15, 0.37, 0.74, 0.],
+            Finish::Iron => [0., 0.15, 0., 0.45, 0.46],
+            _ => [0., 0.15, 0., 0.45, 0.],
+        };
+    }
+}

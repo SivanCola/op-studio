@@ -24,6 +24,14 @@ Give the agent a copy of your document and the example below. Attach front, side
 3. 调整材质和光照。可以暂时隐藏遮挡视线的部件，也可以锁定已完成的部分。
 4. 用 `.op` 保存可编辑的源文件。「导出 GLB」会把可见几何体和材质导出成静态 glTF 2.0 模型。舞台相机、选框和轴柄留在编辑器里。
 
+### 用图片建模
+
+给能看图的模型附上参考图，输入「按这张图建模，在 3D 舞台生成分组可编辑的部件。用正侧面确定截面，转到 45° 检查厚度。调好材质后保留 .op，并导出 GLB」。只有单张图时，背面的形状需要推断。先看轮廓，再看配饰和材质。
+
+[内置 image-to-3d 工作流](../crates/op-ai-skills/skills/knowledge/image-to-3d.md) 也能通过完整 MCP 的 `get_guidelines` 读取，主题为 `image-to-3d`。[命令行示例](NATIVE_3D.md#from-references-to-a-native-model) 演示如何用 `op 3d create` 创建吊坠、修改部件、输出预览图和 GLB。
+
+在「材质」中，先用粗糙度调整亮斑宽度，用高光调整反射强度。清漆适合釉面，绒光适合布料，拉丝控制亮带的方向感。固定相机、改变灯位可以检查高光是否自然移动。
+
 ### 给 GPT 或编程助手的提示词
 
 提供文档副本和下面的示例。如果有正、侧、背、顶四张等比例参考图，可以一并附上。逐个角度核对，再决定是否替换原稿。

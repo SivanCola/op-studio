@@ -30,7 +30,7 @@ impl McpTool for ExportItem {
             _ => {
                 return ToolOutcome::Err(
                     ToolErrorCode::MissingArgument,
-                    "format is required (png|jpeg|webp|pdf|gif|apng|png-seq|mp4|lottie)".into(),
+                    "format is required (png|jpeg|webp|pdf|glb|gif|apng|png-seq|mp4|lottie)".into(),
                 );
             }
         };
@@ -58,6 +58,19 @@ impl McpTool for ExportItem {
             .and_then(|value| value.trim().parse::<f32>().ok())
             .unwrap_or(1.0);
 
+        if format == "glb" {
+            let node = self.scene.pages.iter().find_map(|page| page.find(item_id));
+            return match super::export_tool::encode_glb(node) {
+                Ok(bytes) => ToolOutcome::OkJson(
+                    serde_json::json!({
+                        "itemId":item_id, "itemType":"node", "format":"glb",
+                        "bytes_base64":base64::engine::general_purpose::STANDARD.encode(bytes),
+                    })
+                    .to_string(),
+                ),
+                Err(message) => ToolOutcome::Err(ToolErrorCode::InvalidArgument, message),
+            };
+        }
         if let Some(motion) = parse_motion_format(format) {
             return self.motion_export_response(args, item_id, format, motion, scale);
         }
@@ -280,7 +293,7 @@ fn unsupported_format(format: &str) -> ToolOutcome {
     ToolOutcome::Err(
         ToolErrorCode::InvalidArgument,
         format!(
-            "unknown format {format:?}: must be one of png, jpeg, webp, pdf, gif, apng, png-seq, mp4, lottie"
+            "unknown format {format:?}: must be one of png, jpeg, webp, pdf, glb, gif, apng, png-seq, mp4, lottie"
         ),
     )
 }
@@ -422,6 +435,54 @@ mod tests {
         base64::engine::general_purpose::STANDARD
             .decode(json["bytes_base64"].as_str().expect("bytes_base64"))
             .expect("valid base64")
+    }
+
+    #[test]
+    fn model3d_export_item_glb_uses_selection_and_names_and_rejects_flat_nodes() {
+        let mut state = EditorState::starter();
+        let mut model = op_editor_core::model3d::Model3d::default();
+        let p = &mut model.parts[0];
+        p.id = "specimen".into();
+        p.specular = 0.55;
+        p.clearcoat = 0.63;
+        p.coat_roughness = 0.18;
+        p.sheen = 0.31;
+        p.sheen_roughness = 0.43;
+        p.anisotropy = 0.47;
+        let node = state.create_model_3d(model, (190., 210.)).unwrap();
+        let tool = export_item_snapshot(&state);
+        for id in [None, Some(node.as_str())] {
+            let reply = expect_ok_json(call(&tool, id, Some("glb"), None));
+            assert_eq!(reply["itemId"], node.as_str());
+            let glb = decoded_bytes(&reply);
+            assert_eq!(&glb[..4], b"glTF");
+            let n = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+            let doc: serde_json::Value = serde_json::from_slice(&glb[20..20 + n]).unwrap();
+            assert_eq!(doc["nodes"][0]["name"], "specimen");
+            assert_eq!(doc["extensionsUsed"].as_array().unwrap().len(), 4);
+            let ext = &doc["materials"][0]["extensions"];
+            assert_eq!(
+                ext["KHR_materials_clearcoat"]["clearcoatFactor"],
+                serde_json::json!(0.63_f32)
+            );
+            assert_eq!(
+                ext["KHR_materials_specular"]["specularFactor"],
+                serde_json::json!(0.55_f32)
+            );
+            assert_eq!(
+                ext["KHR_materials_sheen"]["sheenRoughnessFactor"],
+                serde_json::json!(0.43_f32)
+            );
+            assert_eq!(
+                ext["KHR_materials_anisotropy"]["anisotropyStrength"],
+                serde_json::json!(0.47_f32)
+            );
+        }
+        let flat = tool_from_scene(two_page_scene(), Some("selected-node".into()));
+        assert!(matches!(
+            call(&flat, None, Some("glb"), None),
+            ToolOutcome::Err(ToolErrorCode::InvalidArgument, _)
+        ));
     }
 
     #[test]

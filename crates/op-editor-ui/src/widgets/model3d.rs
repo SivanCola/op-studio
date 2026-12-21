@@ -8,6 +8,7 @@ use op_editor_core::model3d::{Model3d, Solid};
 use std::f32::consts::{PI, TAU};
 use std::sync::{Arc, OnceLock};
 
+pub(super) const MERIDIANS: usize = 56;
 fn grid(n: usize, m: usize, f: impl Fn(f32, f32) -> (Vec3, Vec3)) -> Mesh3d {
     let (mut pos, mut normals, mut triangles) = (Vec::new(), Vec::new(), Vec::new());
     for j in 0..=m {
@@ -73,8 +74,8 @@ fn build_mesh(kind: Solid) -> Mesh3d {
         Solid::Capsule => 33,
         _ => 32,
     };
-    grid(56, rows, |u, v| {
-        let (s, c) = (TAU * u).sin_cos();
+    grid(MERIDIANS, rows, |u, v| {
+        let (s, c) = (TAU * (u - 0.5)).sin_cos();
         let radial = Vec3::new(s, 0., c);
         match kind {
             Solid::Box => unreachable!(),

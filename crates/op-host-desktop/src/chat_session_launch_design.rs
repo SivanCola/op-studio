@@ -143,7 +143,10 @@ pub fn loop_enabled(
     if let Some(force_loop) = parse_loop_env(env) {
         return force_loop;
     }
-    existing_mobile_root || root_seed_prompt_is_mobile(prompt) || prompt_is_landing(prompt)
+    op_ai_skills::modeling_skill(prompt).is_some()
+        || existing_mobile_root
+        || root_seed_prompt_is_mobile(prompt)
+        || prompt_is_landing(prompt)
 }
 
 /// Returns true when the design-agent loop should run for this turn.
@@ -275,7 +278,8 @@ pub(super) fn launch_design_loop_turn(
     crate::chat_session::finalize_design_session_if_needed(host, current_chat, "teardown-backstop");
     *current_chat = None;
     *current_design = None;
-    if super::super::allow_ai_bulk_write(host)
+    if op_ai_skills::modeling_skill(&user_text).is_none()
+        && super::super::allow_ai_bulk_write(host)
         && clear_fresh_starter_frame_for_design(host.editor_state_mut())
     {
         host.mark_editor_state_dirty();
@@ -289,7 +293,8 @@ pub(super) fn launch_design_loop_turn(
     // empty design (see `design_turn_thinking_mode`). Resolved before the
     // `&mut` borrow below.
     let thinking = design_turn_thinking_mode(host);
-    let root_seed_mobile = root_seed_mobile_for_turn(host.editor_state(), &user_text);
+    let root_seed_mobile = op_ai_skills::modeling_skill(&user_text).is_none()
+        && root_seed_mobile_for_turn(host.editor_state(), &user_text);
     // Only a request that promises sibling screens may make later roots
     // inherit the live screen's artboard; see `root_seed_prompt_is_continuation`.
     let root_seed_continuation = root_seed_prompt_is_continuation(&user_text);
@@ -532,6 +537,13 @@ mod tests {
         // An explicit force-off wins even when the canvas already has a
         // mobile screen root — explicit settings always take precedence.
         assert!(!loop_enabled(false, Some("0"), mobile, true));
+    }
+
+    #[test]
+    fn loop_enabled_for_modeling_respects_explicit_override() {
+        let message = "根据参考图做成 3D 模型";
+        assert!(loop_enabled(false, None, message, false));
+        assert!(!loop_enabled(false, Some("off"), message, false));
     }
 
     #[test]

@@ -89,7 +89,7 @@ impl StageLayout {
         (if self.shapes { SHAPES_H } else { 0. }) + if self.sculpt.is_some() { 36. } else { 0. }
     }
     pub fn height(self) -> f32 {
-        780. + self.extra() + if self.material { 245. } else { 0. }
+        780. + self.extra() + if self.material { 353. } else { 0. }
     }
     fn disabled(self, cell: Cell) -> bool {
         match cell {
@@ -233,6 +233,12 @@ fn walk(x: f32, y: f32, width: f32, stage: Option<StageLayout>, mut visit: impl 
             Field::Openwork,
             Field::Metallic,
             Field::Roughness,
+            Field::Specular,
+            Field::Clearcoat,
+            Field::CoatRoughness,
+            Field::Sheen,
+            Field::SheenRoughness,
+            Field::Anisotropy,
             Field::TileSize,
             Field::Bump,
             Field::Smooth,
@@ -251,7 +257,7 @@ fn walk(x: f32, y: f32, width: f32, stage: Option<StageLayout>, mut visit: impl 
                 ),
             );
         }
-        dy += 245.;
+        dy += 353.;
     }
     dy += 40.;
     visit(Cell::Divider, div(dy + 442.));
@@ -461,6 +467,12 @@ fn input(
                 Field::Opacity => (dual(zh, "Opacity", "不透明度"), p.opacity * 100., "%"),
                 Field::Openwork => (dual(zh, "Holes", "镂空率"), p.openwork * 100., "%"),
                 Field::Metallic => (dual(zh, "Metal", "金属"), p.metallic, ""),
+                Field::Specular => (dual(zh, "Specular", "高光"), p.specular, ""),
+                Field::Clearcoat => (dual(zh, "Coat", "清漆"), p.clearcoat, ""),
+                Field::CoatRoughness => (dual(zh, "Coat blur", "漆粗糙"), p.coat_roughness, ""),
+                Field::Sheen => (dual(zh, "Sheen", "绒光"), p.sheen, ""),
+                Field::SheenRoughness => (dual(zh, "Nap blur", "绒粗糙"), p.sheen_roughness, ""),
+                Field::Anisotropy => (dual(zh, "Aniso", "拉丝"), p.anisotropy, ""),
                 Field::Roughness => (dual(zh, "Rough", "粗糙"), p.roughness, ""),
                 Field::TileSize => (dual(zh, "Tile", "纹距"), p.tile_size, ""),
                 Field::Bump if p.finish == Finish::Fur => (dual(zh, "Fur", "毛长"), p.bump, "×"),

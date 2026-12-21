@@ -43,6 +43,8 @@ Choose the cube in the toolbar and enter the **3D Stage**. Add a primitive, sele
 
 The stage uses our [Jian](https://github.com/ZSeven-W/jian) rendering framework. See the [3D guide](./docs/3d-stage.md) for a prompt, the editing workflow and export notes.
 
+Attach a reference to a vision-capable agent and ask for an editable 3D model. The [built-in image-to-3d skill and CLI examples](./docs/NATIVE_3D.md#from-references-to-a-native-model) cover modeling, material controls and GLB export.
+
 ## Why OP Studio
 
 <table>

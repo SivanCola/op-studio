@@ -27,6 +27,8 @@ pub mod compose;
 mod deck_corpus_tests;
 pub mod design_systems;
 pub mod frontmatter;
+mod image_to_3d;
+pub use image_to_3d::{modeling_skill, IMAGE_TO_3D};
 pub mod loader;
 #[cfg(test)]
 mod logo_corpus_tests;
@@ -88,6 +90,7 @@ const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
     ),
     ("mobile", &["mobile-app"], &["mobile-app"]),
     ("code-to-design", &[], &["code-to-design"]),
+    (IMAGE_TO_3D, &[], &[IMAGE_TO_3D]),
     (
         "landing-page",
         &["landing"],
@@ -175,6 +178,9 @@ pub fn guideline_for(topic: &str) -> Option<String> {
     let (_, _, skill_names) = GUIDELINE_TOPICS
         .iter()
         .find(|(name, aliases, _)| *name == topic || aliases.contains(&topic))?;
+    if topic == IMAGE_TO_3D {
+        return compose_skills(skill_names);
+    }
     compose_skills(skill_names).map(|mut guideline| {
         guideline.push_str("\n\nWhen you are done, call finalize_design once — it runs the same repair passes the built-in pipeline applies.");
         guideline
@@ -341,6 +347,9 @@ pub fn design_agent_system_prompt_with_skills_for(
     user_message: &str,
     verify: DesignVerifyProtocol,
 ) -> String {
+    if let Some(guide) = modeling_skill(user_message) {
+        return image_to_3d::modeling_prompt(guide, verify);
+    }
     let base = design_agent_system_prompt_for(verify);
     let ctx = resolve::resolve_skills(
         types::Phase::Generation,

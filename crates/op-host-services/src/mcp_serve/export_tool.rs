@@ -2,7 +2,7 @@
 //! image bytes (PNG / JPEG / WEBP) or PDF / GLB bytes, returning one entry per
 //! requested node.
 //!
-//! Input: `{ "nodeIds": [String], "format": "png"|"jpeg"|"webp"|"pdf",
+//! Input: `{ "nodeIds": [String], "format": "png"|"jpeg"|"webp"|"pdf"|"glb",
 //!           "scale"?: number }`
 //!
 //! Output: `{ "files": [ { "nodeId": String, "bytes_base64": String,
@@ -27,6 +27,18 @@ use op_mcp::{McpTool, ToolErrorCode, ToolOutcome};
 
 use crate::export::{render_node_raster_bytes, RasterFormat};
 use crate::export_pdf::render_nodes_pdf_bytes;
+
+/// Both GLB endpoints use the authored stage, independent of its view.
+pub(super) fn encode_glb(
+    node: Option<&op_editor_ui::layout_scene::SceneNode>,
+) -> Result<Vec<u8>, String> {
+    let source = node
+        .and_then(|n| n.widget.as_ref())
+        .filter(|w| w.kind == "model3d")
+        .and_then(|w| w.value_str.as_deref())
+        .ok_or("expected a native 3D layer")?;
+    op_editor_ui::glb_export::encode(&op_editor_core::model3d::Model3d::parse(source)?)
+}
 
 /// MCP tool struct — stores the layout-resolved scene snapshot derived
 /// at registration time from the live `EditorState`.
@@ -83,10 +95,7 @@ impl McpTool for ExportNodes {
         match format_str {
             "glb" => {
                 let files:Vec<_>=node_ids.iter().map(|id|{
-                    let model=self.scene.active_page().and_then(|p|p.find(id)).and_then(|n|n.widget.as_ref()).filter(|w|w.kind=="model3d")
-                        .and_then(|w|w.value_str.as_deref()).ok_or_else(||"expected a native 3D layer".to_owned())
-                        .and_then(op_editor_core::model3d::Model3d::parse);
-                    match model.and_then(|m|op_editor_ui::glb_export::encode(&m)){
+                    match encode_glb(self.scene.active_page().and_then(|page|page.find(id))) {
                         Ok(bytes)=>serde_json::json!({"nodeId":id,"format":"glb","bytes_base64":base64::engine::general_purpose::STANDARD.encode(bytes)}),
                         Err(e)=>serde_json::json!({"nodeId":id,"format":"glb","error":e})
                     }

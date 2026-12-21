@@ -14,6 +14,7 @@ mod export_cli;
 mod figma_cli;
 mod html_cli;
 mod mcp_http_cli;
+mod model3d_cli;
 mod page_theme_cli;
 mod path_args;
 mod skill_export_cli;
@@ -87,6 +88,7 @@ fn run(args: &[String]) -> Result<String, CliError> {
             host,
         } => app_control_cli::run_start(
             port,
+            port_explicit,
             document_path.as_deref(),
             headless,
             web,
@@ -399,6 +401,7 @@ fn command_from_positionals(positionals: &[String], flags: &Flags) -> Result<Com
         "help" | "-h" | "--help" => Ok(Command::Help),
         "version" => Ok(Command::Version),
         "tools" => Ok(Command::ToolsList),
+        "3d" => model3d_cli::map(&positionals[1..], flags),
         "status" => Ok(Command::Status),
         "start" => {
             let headless = flags.contains_key("headless");

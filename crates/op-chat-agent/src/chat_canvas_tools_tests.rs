@@ -327,3 +327,42 @@ fn model3d_chat_creates_edits_and_rolls_back_only_the_intended_part() {
     )
     .is_some());
 }
+
+#[test]
+fn model3d_agent_materials_apply_presets_and_keep_explicit_overrides() {
+    let mut state = EditorState::new();
+    let (made, changed) = execute_chat_tool(
+        &mut state,
+        "create_3d_scene",
+        r#"{"scene":{"parts":[{"kind":"sphere","id":"dome","finish":"pearl","roughness":0.4}]}}"#,
+    );
+    assert!(changed, "{}", made.content);
+    let node =
+        serde_json::from_str::<serde_json::Value>(&made.content).unwrap()["data"]["nodeId"].clone();
+    let get = serde_json::json!({"nodeId":node,"partId":"dome"});
+    let part = |s: &mut EditorState| {
+        let (result, _) = execute_chat_tool(s, "get_3d_scene", &get.to_string());
+        serde_json::from_str::<serde_json::Value>(&result.content).unwrap()["data"]["part"].clone()
+    };
+    assert!(part(&mut state)["clearcoat"].as_f64().unwrap() > 0.5);
+    assert!((part(&mut state)["roughness"].as_f64().unwrap() - 0.4).abs() < 1e-6);
+    let edit = |s: &mut EditorState, p| {
+        execute_chat_tool(
+            s,
+            "update_3d_scene",
+            &serde_json::json!({"nodeId":node,"part":p}).to_string(),
+        )
+    };
+    assert!(
+        edit(
+            &mut state,
+            serde_json::json!({"id":"dome","finish":"satin","sheen":0.125})
+        )
+        .1
+    );
+    let satin = part(&mut state);
+    assert_eq!(satin["sheen"], 0.125);
+    assert!(satin["anisotropy"].as_f64().unwrap() > 0.7);
+    assert!(!edit(&mut state, serde_json::json!({"id":"dome","specular":1.1})).1);
+    assert_eq!(part(&mut state), satin);
+}

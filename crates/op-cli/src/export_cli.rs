@@ -136,7 +136,17 @@ pub(crate) fn map_export(flags: &Flags) -> Result<Command, CliError> {
     let format = format_flag.or(formats_flag).unwrap_or_else(|| "png".into());
     if !matches!(
         format.as_str(),
-        "png" | "jpeg" | "jpg" | "webp" | "pdf" | "gif" | "apng" | "png-seq" | "mp4" | "lottie"
+        "png"
+            | "jpeg"
+            | "jpg"
+            | "webp"
+            | "pdf"
+            | "glb"
+            | "gif"
+            | "apng"
+            | "png-seq"
+            | "mp4"
+            | "lottie"
     ) {
         return Err(CliError::Usage(format!(
             "unsupported export format {format:?}"

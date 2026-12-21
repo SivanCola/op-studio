@@ -1,7 +1,7 @@
 //! Periodic procedural maps shared by the real-time renderer and GLB writer.
 //! Detail stays in object space. Material edits do not rebuild the base surface.
 use jian_widgets::scene3d::{Finish3d, Mesh3d, Texture3d, Vec3};
-use op_editor_core::model3d::{Finish, Part};
+use op_editor_core::model3d::{Finish, Part, Solid};
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
@@ -212,6 +212,41 @@ fn smooth_normals(mesh: &Mesh3d, size: Vec3, degrees: f32) -> Vec<[f32; 3]> {
         .collect()
 }
 
+// A dominant-axis projection changes tangent abruptly on rounded surfaces.
+// Grid primitives have a duplicate seam on the back. Lay out their U by
+// longitude and V by the physical arc of the meridian, including the bevels.
+fn rotational_uv(mesh: &Mesh3d, p: &Part) -> Vec<[f32; 2]> {
+    use super::model3d::MERIDIANS;
+    let size = Vec3::from(p.size);
+    let rings = mesh
+        .positions()
+        .chunks_exact(MERIDIANS + 1)
+        .collect::<Vec<_>>();
+    let circum = std::f32::consts::PI * (size.x + size.z) * 0.5;
+    let repeats = (circum / p.tile_size).round().max(1.);
+    let mut arc = vec![0.];
+    for pair in rings.windows(2) {
+        let step = (Vec3::from(pair[1][0]) - Vec3::from(pair[0][0])) * size;
+        arc.push(arc.last().unwrap() + step.length());
+    }
+    let length = arc.last().copied().unwrap().max(1e-6);
+    let vertical = if p.kind == Solid::Torus {
+        (length / p.tile_size).round().max(1.) / length
+    } else {
+        1. / p.tile_size
+    };
+    let mut coords = Vec::with_capacity(mesh.positions().len());
+    for distance in arc {
+        for i in 0..=MERIDIANS {
+            coords.push([
+                i as f32 / MERIDIANS as f32 * repeats,
+                (length - distance) * vertical,
+            ]);
+        }
+    }
+    coords
+}
+
 fn project_uv(mesh: &Mesh3d, size: Vec3, repeat: f32) -> Vec<[f32; 2]> {
     let mut uv = vec![[0.; 2]; mesh.positions().len()];
     for tri in mesh.indices().chunks_exact(3) {
@@ -300,7 +335,8 @@ struct Cached {
 }
 thread_local! {static CACHE:RefCell<VecDeque<Cached>>=const{RefCell::new(VecDeque::new())};}
 fn prepared(p: &Part, base: Mesh3d) -> Mesh3d {
-    let textured = !matches!(p.finish, Finish::Plain | Finish::Pearl) || p.openwork > 0.;
+    let textured =
+        p.anisotropy > 0. || !matches!(p.finish, Finish::Plain | Finish::Pearl) || p.openwork > 0.;
     if !textured && p.smooth == 0. {
         return base;
     }
@@ -323,6 +359,8 @@ fn prepared(p: &Part, base: Mesh3d) -> Mesh3d {
                 uv.iter()
                     .map(|pair| pair.map(|v| v / p.tile_size))
                     .collect()
+            } else if p.surface.is_none() && p.kind != Solid::Box {
+                rotational_uv(&mesh, p)
             } else {
                 project_uv(&mesh, p.size.into(), p.tile_size)
             };
@@ -385,7 +423,16 @@ pub(super) fn material_mesh(p: &Part) -> Mesh3d {
             .with_texture(openwork_map(p.finish, p.openwork))
             .unwrap();
     }
-    mesh.with_finish(Finish3d {
+    mesh.with_reflectance(jian_widgets::scene3d::Reflectance3d {
+        specular: p.specular,
+        clearcoat: p.clearcoat,
+        coat_roughness: p.coat_roughness,
+        sheen: p.sheen,
+        sheen_roughness: p.sheen_roughness,
+        anisotropy: p.anisotropy,
+    })
+    .expect("validated material")
+    .with_finish(Finish3d {
         opacity: p.opacity,
         metallic: p.metallic,
         roughness: p.roughness,
@@ -399,6 +446,30 @@ pub(super) fn material_mesh(p: &Part) -> Mesh3d {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model3d_curved_materials_have_continuous_uv_and_an_integer_seam() {
+        for kind in [
+            Solid::Sphere,
+            Solid::Cylinder,
+            Solid::Torus,
+            Solid::Capsule,
+            Solid::Cone,
+        ] {
+            let mut p = Part::new("study".into(), kind);
+            p.apply_finish(Finish::Satin);
+            let m = material_mesh(&p);
+            let uv = m.uvs().unwrap();
+            let n = super::super::model3d::MERIDIANS;
+            let repeats = (std::f32::consts::PI * p.size[0] / p.tile_size).round();
+            for tri in m.indices().chunks_exact(3) {
+                let a = uv[tri[0] as usize];
+                for &idx in tri {
+                    assert!((uv[idx as usize][0] - a[0]).abs() <= repeats / n as f32 + 1e-4);
+                }
+            }
+        }
+    }
+
     #[test]
     fn model3d_fiber_cache_tracks_length_and_keeps_other_finishes_clean() {
         let mut scene = op_editor_core::model3d::Model3d::default();

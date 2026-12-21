@@ -211,6 +211,7 @@ pub fn encode(model: &Model3d) -> Result<Vec<u8>, String> {
     let mut nodes: Vec<Value> = Vec::new();
     let mut meshes = Vec::new();
     let mut materials = Vec::new();
+    let mut extensions = std::collections::BTreeSet::new();
     let mut groups = HashMap::<&str, usize>::new();
     let mut geometry = HashMap::<_, Value>::new();
     for obj in &stage.objects {
@@ -232,6 +233,35 @@ pub fn encode(model: &Model3d) -> Result<Vec<u8>, String> {
         prim["material"] = json!(materials.len());
         materials.push(json!({"name":p.id,"doubleSided":true,"emissiveFactor":[r*p.emission,g*p.emission,b*p.emission],"pbrMetallicRoughness":{"baseColorFactor":[r,g,b,p.opacity],"roughnessFactor":p.roughness,"metallicFactor":p.metallic}}));
         let mat = materials.last_mut().unwrap();
+        let mut add = |key: &'static str, value: Value| {
+            extensions.insert(key);
+            mat["extensions"][key] = value;
+        };
+        if p.specular != 1. {
+            add(
+                "KHR_materials_specular",
+                json!({"specularFactor":p.specular}),
+            );
+        }
+        if p.clearcoat > 0. {
+            add(
+                "KHR_materials_clearcoat",
+                json!({"clearcoatFactor":p.clearcoat,"clearcoatRoughnessFactor":p.coat_roughness}),
+            );
+        }
+        if p.sheen > 0. {
+            let tint = [r, g, b].map(|c| p.sheen * (0.32 + 0.68 * c.sqrt()));
+            add(
+                "KHR_materials_sheen",
+                json!({"sheenColorFactor":tint,"sheenRoughnessFactor":p.sheen_roughness}),
+            );
+        }
+        if p.anisotropy > 0. {
+            add(
+                "KHR_materials_anisotropy",
+                json!({"anisotropyStrength":p.anisotropy}),
+            );
+        }
         if p.opacity < 1. {
             mat["alphaMode"] = json!("BLEND");
         } else if p.openwork > 0. {
@@ -264,10 +294,12 @@ pub fn encode(model: &Model3d) -> Result<Vec<u8>, String> {
                 .push(json!(node));
         }
     }
-    Ok(bin.finish(
-        json!({"asset":{"version":"2.0","generator":"OP Studio"},"scene":0,
-      "scenes":[{"nodes":roots}],"nodes":nodes,"meshes":meshes,"materials":materials}),
-    ))
+    let mut doc = json!({"asset":{"version":"2.0","generator":"OP Studio"},"scene":0,
+      "scenes":[{"nodes":roots}],"nodes":nodes,"meshes":meshes,"materials":materials});
+    if !extensions.is_empty() {
+        doc["extensionsUsed"] = json!(extensions);
+    }
+    Ok(bin.finish(doc))
 }
 
 #[cfg(test)]

@@ -210,6 +210,40 @@ mod tests {
     use crate::model3d::{Control3d, Finish, Model3d};
     use serde_json::json;
     #[test]
+    fn model3d_loft_tracks_shifted_sections_and_round_trips() {
+        let scene = |profile: serde_json::Value| {
+            json!({"parts":[{"id":"vase","kind":"box","surface":{"sides":16,"loft":profile}}]})
+                .to_string()
+        };
+        let src = scene(json!([
+            [-0.5, 0., 0., 0.23, 0.18],
+            [0., 0.1, 0., 0.38, 0.29],
+            [0.5, 0., 0., 0.24, 0.14]
+        ]));
+        let model = Model3d::parse(&src).unwrap();
+        let model = Model3d::parse(&model.encode().unwrap()[6..]).unwrap();
+        let part = model.parts[0].surface.as_ref().unwrap();
+        assert_eq!(part.recipe().unwrap()["loft"].as_array().unwrap().len(), 3);
+        assert_eq!(part.mesh.indices().len() / 3, 16 * 2 * 9);
+        assert!(part
+            .mesh
+            .positions()
+            .iter()
+            .any(|p| (p[0] - 0.48).abs() < 1e-5 && p[1].abs() < 1e-5));
+        let normals = part.mesh.normals().unwrap();
+        assert!(
+            normals[0][1] < -0.99 && normals.last().unwrap()[1] > 0.99 && normals[16 * 3][0] > 0.
+        );
+        assert!(part.adjust(false, 1.5).is_none());
+        for rows in [
+            json!([[0, 0, 0, 0.1, 0.2]]),
+            json!([[0, 0, 0, 0.1, 0.2], [0, 0, 0, 0.1, 0.2]]),
+            json!([[0, 0, 0, 0.1, 0.2], [0.2, 0.4, 0, 0.2, 0.1]]),
+        ] {
+            assert!(Model3d::parse(&scene(rows)).is_err());
+        }
+    }
+    #[test]
     fn model3d_sculpt_reopens_with_paths_relief_depth_and_ao() {
         let recipe = json!({
          "sides":8,

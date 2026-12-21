@@ -72,6 +72,9 @@ Focus on the specific operation the user requested."##;
 /// TS `buildChatSystemPrompt` port: core prompt + generation-phase
 /// skills resolved against the live document's design.md / variables.
 pub fn build_chat_system_prompt(state: &EditorState, user_message: &str) -> String {
+    if let Some(guide) = op_ai_skills::modeling_skill(user_message) {
+        return format!("You are an OP Studio modeling assistant. Use connected 3D tools if available. Without tools, return the proposed create_3d_scene JSON arguments for the user to run, clearly marked as unapplied. Never claim a write or verification without a tool result.\n\n{guide}{}",canvas_context_string(state));
+    }
     let design_md = state.doc.design_md.as_ref();
     let has_variables = state
         .doc
@@ -109,6 +112,13 @@ pub fn build_chat_system_prompt(state: &EditorState, user_message: &str) -> Stri
 /// pipeline in this shell, so the CRUD instructions are the only
 /// agent prompt the chat tool loop needs.)
 pub fn build_agent_system_prompt(state: &EditorState) -> String {
+    build_agent_system_prompt_for(state, "")
+}
+
+pub fn build_agent_system_prompt_for(state: &EditorState, message: &str) -> String {
+    if let Some(guide) = op_ai_skills::modeling_skill(message) {
+        return format!("Use batch_get before an edit and get_3d_scene to verify. This tool set supports authoring but has no file export or rendering tools.\n\n{guide}{}",canvas_context_string(state));
+    }
     format!(
         "{AGENT_TOOL_INSTRUCTIONS_CRUD}{}",
         canvas_context_string(state)

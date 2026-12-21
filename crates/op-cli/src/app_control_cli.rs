@@ -44,6 +44,7 @@ struct RunningMcp {
 /// (TS `startWeb` parity).
 pub(crate) fn run_start(
     port: u16,
+    port_explicit: bool,
     document_path: Option<&str>,
     headless: bool,
     web: bool,
@@ -55,6 +56,9 @@ pub(crate) fn run_start(
     if headless {
         // Reuse an already-running headless server; otherwise launch one.
         if let Some(existing) = reachable_headless_server() {
+            if port_explicit && existing.port != port {
+                return Err(CliError::Daemon(format!("a managed headless server is already on port {}, cannot reuse it on port {port}",existing.port)));
+            }
             return Ok(start_json(existing.pid, existing.port, None));
         }
         run_start_headless(port, document_path)
@@ -311,7 +315,7 @@ fn run_start_headless(port: u16, document_path: Option<&str>) -> Result<String, 
     // Confirm the MCP server actually answers WITH our token (not just
     // an open port), so we never report success for a child that failed
     // to bind or for an unrelated service on the port.
-    match wait_for_child_or(&mut child, 30, Duration::from_millis(100), || {
+    match wait_for_child_or(&mut child, 150, Duration::from_millis(100), || {
         crate::mcp_http_cli::mcp_ping_headless(port, &token).then_some(())
     })
     .map_err(|e| CliError::Daemon(format!("wait for {} --mcp-http: {e}", binary.display())))?
@@ -328,8 +332,13 @@ fn run_start_headless(port: u16, document_path: Option<&str>) -> Result<String, 
         WaitOutcome::TimedOut => {}
     }
 
+    // Reap only the process we just spawned. A late cold start must not
+    // be reused as the next modeling session's document.
+    let _ = child.kill();
+    let _ = child.wait();
+    remove_manager_files();
     Err(CliError::Daemon(format!(
-        "OP Studio MCP server did not respond on 127.0.0.1:{port} within 3s"
+        "OP Studio MCP server did not respond on 127.0.0.1:{port} within 15s"
     )))
 }
 

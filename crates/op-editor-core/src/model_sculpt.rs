@@ -7,6 +7,8 @@ use std::f32::consts::TAU;
 #[derive(Serialize, Deserialize, Debug, Default)]
 #[serde(default, deny_unknown_fields)]
 pub(super) struct Sculpt {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub loft: Vec<[f32; 5]>,
     pub sweeps: Vec<Vec<[f32; 4]>>,
     pub sides: Option<usize>,
     pub relief: Vec<Panel>,
@@ -37,6 +39,84 @@ impl Triangles {
                 .flat_map(f32::to_le_bytes),
         );
         self.0.extend(visibility);
+        Ok(())
+    }
+    // Front and side landmarks become closed horizontal rings. Interpolate
+    // the four silhouette edges independently with monotone cubic Hermite
+    // slopes, avoiding overshoot at a shoulder or a narrow neck.
+    fn loft(&mut self, rows: &[[f32; 5]], sides: usize, scale: f32) -> Result<(), &'static str> {
+        if !(2..=128).contains(&rows.len()) || rows.windows(2).any(|p| p[1][0] - p[0][0] < 1e-5) {
+            return Err("loft needs 2..128 rows in strictly increasing Y order");
+        }
+        let mut edges = Vec::with_capacity(rows.len());
+        for &[y, x, z, rx, rz] in rows {
+            let (w, d) = (rx * scale, rz * scale);
+            if !(y.abs() <= 0.5 && w > 0. && d > 0. && x.abs() + w <= 0.5 && z.abs() + d <= 0.5) {
+                return Err("loft rows need positive radii inside the centered unit cube");
+            }
+            edges.push([x - w, x + w, z - d, z + d]);
+        }
+        let slope = |k: usize, col: usize| {
+            let secant =
+                |i: usize| (edges[i + 1][col] - edges[i][col]) / (rows[i + 1][0] - rows[i][0]);
+            if k == 0 {
+                return secant(0);
+            }
+            if k + 1 == rows.len() {
+                return secant(k - 1);
+            }
+            let (a, b) = (secant(k - 1), secant(k));
+            if a * b <= 0. {
+                0.
+            } else {
+                2. * a * b / (a + b)
+            }
+        };
+        let ring = |y: f32, [lx, hx, lz, hz]: [f32; 4]| {
+            (0..sides)
+                .map(|i| {
+                    let (sn, cs) = (TAU * i as f32 / sides as f32).sin_cos();
+                    Vec3::new(
+                        (lx + hx + cs * (hx - lx)) * 0.5,
+                        y,
+                        (lz + hz + sn * (hz - lz)) * 0.5,
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut low = ring(rows[0][0], edges[0]);
+        let center = |r: [f32; 5]| Vec3::new(r[1], r[0], r[2]);
+        for j in 0..sides {
+            self.face([center(rows[0]), low[j], low[(j + 1) % sides]], [255; 3])?;
+        }
+        for k in 0..rows.len() - 1 {
+            let height = rows[k + 1][0] - rows[k][0];
+            for step in 1..=4 {
+                let t = step as f32 / 4.;
+                let s = t * t * (3. - 2. * t);
+                let cross: [f32; 4] = std::array::from_fn(|c| {
+                    edges[k][c] * (1. - s)
+                        + edges[k + 1][c] * s
+                        + height * t * (1. - t) * ((1. - t) * slope(k, c) - t * slope(k + 1, c))
+                });
+                if cross[0] >= cross[1] || cross[2] >= cross[3] {
+                    return Err("loft section crossed itself, add an intermediate row");
+                }
+                let high = ring(rows[k][0] + height * t, cross);
+                for j in 0..sides {
+                    let next = (j + 1) % sides;
+                    self.face([low[j], high[j], low[next]], [255; 3])?;
+                    self.face([low[next], high[j], high[next]], [255; 3])?;
+                }
+                low = high;
+            }
+        }
+        for j in 0..sides {
+            self.face(
+                [center(rows[rows.len() - 1]), low[(j + 1) % sides], low[j]],
+                [255; 3],
+            )?;
+        }
         Ok(())
     }
     fn sweep(&mut self, path: &[[f32; 4]], n: usize) -> Result<(), &'static str> {
@@ -214,6 +294,9 @@ impl Sculpt {
             return Err("sweep sides must be in 3..40");
         }
         let mut faces = Triangles::default();
+        if !self.loft.is_empty() {
+            faces.loft(&self.loft, sides, scale)?;
+        }
         let mut budget = 4_000_000;
         for patch in &self.relief {
             faces.relief(patch, &mut budget)?;
