@@ -344,6 +344,7 @@ fn paint_node_inner<'a>(
                         strength: g.refraction * zoom,
                         width: g.width.map_or(short / 3.0, |w| w * zoom),
                         dispersion: g.dispersion,
+                        merge: None,
                     },
                 );
             }

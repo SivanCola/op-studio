@@ -7,4 +7,4 @@
 [submodule "vendor/casement"]
 	path = vendor/casement
 	url = https://github.com/ZSeven-W/casement.git
-	branch = op-file-open
+	branch = main
