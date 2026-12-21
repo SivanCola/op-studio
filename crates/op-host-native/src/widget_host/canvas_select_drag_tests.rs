@@ -9,7 +9,7 @@ use super::{CursorHint, NodeDragState, WidgetHostNative};
 use op_editor_core::{NodeId, PenNodeExt, Tool};
 
 mod cursor_feedback;
-
+mod deep_select;
 const VIEWPORT_W: f32 = 1440.0;
 const VIEWPORT_H: f32 = 900.0;
 

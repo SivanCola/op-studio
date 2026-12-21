@@ -229,14 +229,12 @@ impl WidgetHostNative {
             // only ever bypasses the WALK; leaving the canvas (the
             // else branch) always clears, threshold or not.
             if let Some((hx, hy)) = self.last_hover_probe {
-                if (x - hx).abs() < 3.0 && (y - hy).abs() < 3.0 {
+                if !self.deep_select_held && (x - hx).abs() < 3.0 && (y - hy).abs() < 3.0 {
                     return ctx.cleared || ctx.upper_hover_changed;
                 }
             }
             self.last_hover_probe = Some((x, y));
-            use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
-            let region = self.canvas_region(self.last_viewport_w, self.last_viewport_h);
-            self.canvas_hover_target_at_shared(x, y, region)
+            self.selection_hover_at(x, y)
         } else {
             self.last_hover_probe = None;
             None

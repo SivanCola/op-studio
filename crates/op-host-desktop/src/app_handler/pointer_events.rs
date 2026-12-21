@@ -458,6 +458,7 @@ impl DesktopApp {
     /// so leaving it open would starve a queued action (an admission approval,
     /// for example) until some later unrelated click happened to close it.
     pub(super) fn on_focus_lost(&mut self) {
+        self.host.set_deep_select(false);
         self.host.set_space_pan(false);
         if self.host.is_panning_canvas() {
             self.host

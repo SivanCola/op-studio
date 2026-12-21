@@ -48,6 +48,14 @@ impl DesktopApp {
         // multi-select.
         self.host.set_modifier_shift(self.shift_modifier);
         self.host.set_modifier_alt(self.alt_modifier);
+        let deep_select = if cfg!(target_os = "macos") {
+            state.super_key()
+        } else {
+            state.control_key()
+        };
+        if self.host.set_deep_select(deep_select) {
+            self.request_redraw(true);
+        }
     }
 
     pub(super) fn on_space_released(&mut self) {

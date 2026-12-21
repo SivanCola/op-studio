@@ -78,6 +78,7 @@ impl WidgetHostNative {
             pan_cache_builds: 0,
             last_gesture_was_zoom: false,
             shift_held: false,
+            deep_select_held: false,
             alt_held: false,
             toast_rect: None,
             last_viewport_w: 0.0,

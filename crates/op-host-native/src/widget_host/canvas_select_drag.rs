@@ -33,6 +33,66 @@ pub(in crate::widget_host) fn drop_index_build_count() -> usize {
 }
 
 impl WidgetHostNative {
+    pub fn set_deep_select(&mut self, held: bool) -> bool {
+        if self.deep_select_held == held {
+            return false;
+        }
+        self.deep_select_held = held;
+        let Some((left, top)) = self.last_hover_probe else {
+            return false;
+        };
+        if self.is_dragging_node()
+            || self.editor_state.editor_ui.layer_context_menu.is_some()
+            || !matches!(self.editor_state.tool, op_editor_core::Tool::Select)
+        {
+            return false;
+        }
+        let hover = self.selection_hover_at(left, top);
+        if hover == self.editor_state.editor_ui.canvas_hover_node {
+            return false;
+        }
+        self.editor_state.editor_ui.canvas_hover_node = hover;
+        self.mark_dirty();
+        true
+    }
+
+    pub(in crate::widget_host) fn selection_hover_at(&self, x: f32, y: f32) -> Option<NodeId> {
+        use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
+        if self.deep_select_held {
+            return self
+                .canvas_pick_path(x, y, self.last_viewport_w, self.last_viewport_h)
+                .pop();
+        }
+        let region = self.canvas_region(self.last_viewport_w, self.last_viewport_h);
+        self.canvas_hover_target_at_shared(x, y, region)
+    }
+
+    pub(in crate::widget_host) fn canvas_pick_path(
+        &self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) -> Vec<NodeId> {
+        use op_editor_ui::widgets::CanvasViewport;
+        use op_editor_ui::{Point2D, Rect};
+        let (left, top, canvas_width, canvas_height) = self.canvas_region(width, height);
+        let rect = Rect {
+            origin: Point2D::new(left, top),
+            size: Point2D::new(canvas_width, canvas_height),
+        };
+        let canvas = CanvasViewport::from_editor(&self.editor_state, &self.layout_scene);
+        if let Some(root) = canvas.frame_label_at_point(rect, Point2D::new(x, y)) {
+            return self.editor_state.selectable_canvas_path(&[root]);
+        }
+        let viewport = &self.editor_state.viewport;
+        let doc = viewport.to_document(Point2D::new(x - left, y - top));
+        self.layout_scene
+            .node_path_at_doc_point(doc, viewport.zoom)
+            .map(|path| self.editor_state.selectable_canvas_path(&path))
+            .unwrap_or_default()
+    }
+
     /// Select-tool press over a resolved root-to-deepest hit path.
     /// A plain click selects the current level's primary node; a
     /// double-click drills exactly one level to the child under the

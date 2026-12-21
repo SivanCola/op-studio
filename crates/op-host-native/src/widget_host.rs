@@ -520,6 +520,7 @@ pub struct WidgetHostNative {
     /// this via `set_modifier_shift` on every modifier change.
     /// Drives shift+click multi-select in `apply_press`.
     pub(in crate::widget_host) shift_held: bool,
+    pub(in crate::widget_host) deep_select_held: bool,
     /// Whether Alt/Option is currently held. Node dragging uses this
     /// to duplicate the current selection before moving it.
     pub(in crate::widget_host) alt_held: bool,

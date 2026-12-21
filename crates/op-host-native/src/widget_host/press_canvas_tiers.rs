@@ -152,6 +152,23 @@ impl WidgetHostNative {
         if self.try_path_anchor_press(x, y, viewport_width, viewport_height) {
             return true;
         }
+        if self.deep_select_held {
+            if let Some(target) = self
+                .canvas_pick_path(x, y, viewport_width, viewport_height)
+                .pop()
+            {
+                let drag = !self.shift_held || !self.editor_state.is_selected(&target);
+                self.editor_state
+                    .select_canvas_layer(target, self.shift_held);
+                self.last_hover_probe = None;
+                self.scroll_layer_panel_selection_into_view(viewport_width, viewport_height);
+                if drag {
+                    self.start_node_drag(x, y);
+                }
+                self.mark_dirty();
+                return true;
+            }
+        }
         // The selected anchor's resolved scene node — shared
         // by the handle-drag + rotation-drag branches below.
         let selected_anchor = self.editor_state.selection.anchor.as_str().to_string();

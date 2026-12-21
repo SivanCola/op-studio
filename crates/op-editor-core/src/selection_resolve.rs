@@ -108,6 +108,46 @@ pub fn resolve_canvas_selection_target(
 }
 
 impl EditorState {
+    pub fn selectable_canvas_path(&self, path: &[String]) -> Vec<NodeId> {
+        let mut children = self.active_children();
+        let mut result = Vec::with_capacity(path.len());
+        for id in path {
+            let Some(node) = children.iter().find(|node| node.id_str() == id) else {
+                break;
+            };
+            if node.base().visible == Some(false) {
+                break;
+            }
+            if node.base().locked != Some(true) {
+                result.push(NodeId::new(id.as_str()));
+            }
+            if matches!(node, PenNode::Ref(_)) {
+                break;
+            }
+            let Some(next) = node.children() else {
+                break;
+            };
+            children = next;
+        }
+        result
+    }
+
+    pub fn select_canvas_layer(&mut self, target: NodeId, toggle: bool) {
+        self.editor_ui.last_canvas_click = None;
+        if toggle {
+            self.toggle_selection(target.clone());
+        } else {
+            self.set_single_selection(target.clone());
+        }
+        self.editor_ui.entered_container = if self.selection_count() == 1 {
+            crate::walkers::find_parent_and_index(self.active_children(), &self.selection.anchor)
+                .and_then(|(parent, _)| parent)
+        } else {
+            None
+        };
+        self.editor_ui.canvas_hover_node = Some(target);
+    }
+
     /// Exit the entered container when the selection no longer points
     /// inside it (the container itself still counts as inside). An
     /// empty selection also exits — clicking blank canvas leaves the
