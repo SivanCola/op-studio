@@ -153,9 +153,7 @@ Web 应用 + macOS、Windows 和 Linux 原生桌面端 — 单一 Rust 核心，
 **macOS（Homebrew）：**
 
 ```bash
-brew tap zseven-w/op-studio
-brew trust --tap zseven-w/op-studio
-brew install --cask zseven-w/op-studio/op-studio
+brew install --cask op-studio
 ```
 
 **Windows（Scoop）：**

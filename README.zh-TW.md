@@ -151,9 +151,7 @@ Web 應用程式 + macOS、Windows 和 Linux 上的原生桌面應用程式 — 
 **macOS（Homebrew）：**
 
 ```bash
-brew tap zseven-w/op-studio
-brew trust --tap zseven-w/op-studio
-brew install --cask zseven-w/op-studio/op-studio
+brew install --cask op-studio
 ```
 
 **Windows（Scoop）：**

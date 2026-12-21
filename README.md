@@ -153,9 +153,7 @@ Design together over authenticated peer-to-peer sessions with a public relay and
 **macOS (Homebrew):**
 
 ```bash
-brew tap zseven-w/op-studio
-brew trust --tap zseven-w/op-studio
-brew install --cask zseven-w/op-studio/op-studio
+brew install --cask op-studio
 ```
 
 **Windows (Scoop):**

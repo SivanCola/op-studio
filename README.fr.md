@@ -143,9 +143,7 @@ Concevez ensemble via des sessions pair-à-pair authentifiées, avec un relais p
 **macOS (Homebrew) :**
 
 ```bash
-brew tap zseven-w/op-studio
-brew trust --tap zseven-w/op-studio
-brew install --cask zseven-w/op-studio/op-studio
+brew install --cask op-studio
 ```
 
 **Windows (Scoop) :**
