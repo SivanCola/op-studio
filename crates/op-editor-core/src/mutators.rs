@@ -413,6 +413,21 @@ impl EditorState {
         if self.selection.set.is_empty() || (dx == 0.0 && dy == 0.0) {
             return false;
         }
+        // Most pointer moves target one node. Stop as soon as it is found
+        // and avoid building a hash set or descending unrelated subtrees.
+        if let [id] = self.selection.set.as_slice() {
+            let id = id.clone();
+            let virtual_anchor = self.instance_write_virtual_anchor.as_ref() == Some(&id);
+            let Some(node) = free_node_mut(self.active_children_mut(), &id, false) else {
+                return false;
+            };
+            if !virtual_anchor && !node_editable(node) {
+                return false;
+            }
+            walkers::translate_subtree(node, dx, dy);
+            self.mark_document_changed();
+            return true;
+        }
         // Owned, not borrowed from `self.selection` — the `HashSet<&str>`
         // built below borrows these local `NodeId`s instead, so it can
         // coexist with the `&mut self` borrow `active_children_mut()`
@@ -671,6 +686,28 @@ impl From<EditorStateInvariant> for String {
 }
 
 // --- Free helpers ----------------------------------------------------
+
+fn free_node_mut<'a>(
+    nodes: &'a mut [PenNode],
+    id: &NodeId,
+    parent_flex: bool,
+) -> Option<&'a mut PenNode> {
+    for node in nodes {
+        if node.id_str() == id.as_str() {
+            return (!parent_flex).then_some(node);
+        }
+        if node.children().is_some() {
+            let flex = node.is_auto_layout_container();
+            if let Some(hit) = node
+                .children_mut()
+                .and_then(|children| free_node_mut(children, id, flex))
+            {
+                return Some(hit);
+            }
+        }
+    }
+    None
+}
 
 /// True when a node is editable — not hidden, not locked.
 fn node_editable(node: &PenNode) -> bool {

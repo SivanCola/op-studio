@@ -41,7 +41,18 @@ impl WidgetHostNative {
             // marks (hover, scroll, selection, caret drafts, chat streaming)
             // leave them identical, and the scene carries no editor state, so
             // the rebuild would be a no-op.
-            if let Some(scene) = self.scene_cache.maybe_rebuild(&self.editor_state) {
+            let reconciled =
+                if !active_page_changed && self.node_drag.is_none() && self.preview.is_none() {
+                    self.scene_cache
+                        .reconcile_translation(&self.editor_state, &mut self.layout_scene)
+                } else {
+                    None
+                };
+            if let Some(root) = reconciled {
+                self.canvas_drop_index = None;
+                self.finish_drag_layer(root);
+            } else if let Some(scene) = self.scene_cache.maybe_rebuild(&self.editor_state) {
+                self.canvas_drop_index = None;
                 self.layout_scene = scene;
                 if let Some(preview) = self.preview.as_mut() {
                     preview.sync_image_assets(

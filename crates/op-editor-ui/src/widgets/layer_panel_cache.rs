@@ -189,6 +189,21 @@ thread_local! {
     static BUILD_COUNT: Cell<u64> = const { Cell::new(0) };
 }
 
+impl super::layer_panel::LayerPanel {
+    /// A pure translation leaves labels, order and indentation intact.
+    /// Only advance the exact cache entry that preceded this edit. All
+    /// non-revision inputs are still checked on the next resolve.
+    pub fn note_translation(owner: u64, previous: u64, current: u64) {
+        CACHE.with(|slot| {
+            if let Some((cached_owner, key, _)) = slot.borrow_mut().as_mut() {
+                if *cached_owner == owner && key.revision == previous {
+                    key.revision = current;
+                }
+            }
+        });
+    }
+}
+
 /// Owner-scoped resolve. When `owner` is [`UNOWNED`] the shared slot is
 /// bypassed entirely (always a fresh build, no read, no write). For a
 /// real owner the slot is served ONLY when both the owner AND the key

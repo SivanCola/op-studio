@@ -120,10 +120,8 @@ impl WidgetHostNative {
         )
     }
 
-    /// Open a fresh node-drag gesture, snapshotting history so the whole
-    /// drag undoes as one step.
+    /// A press is only a candidate. The shared activation step owns undo.
     pub(in crate::widget_host) fn start_node_drag(&mut self, x: f32, y: f32) {
-        self.editor_state.commit_history();
         self.canvas_drop_index = None;
         self.option_drag_source_ids.clear();
         self.drag_from_frame_label = false;
@@ -169,8 +167,7 @@ impl WidgetHostNative {
         };
         if preview.mutated {
             self.canvas_drop_index = None;
-            // Drag history advances the document revision when the gesture
-            // starts, before this live reorder mutates the tree. Invalidate the
+            // The drag threshold already committed history. Invalidate the
             // revision-keyed scene cache so sibling reflow observes the new
             // order instead of reusing the pre-mutation scene.
             self.scene_cache.invalidate();

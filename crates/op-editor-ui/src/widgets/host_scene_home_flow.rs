@@ -173,6 +173,10 @@ pub fn activate_node_drag_into(
     total_dy: f64,
     option_drag_source_ids: &mut Vec<NodeId>,
 ) -> Result<bool, IdAllocError> {
+    // A click or a sub-threshold move must not snapshot the whole page,
+    // invalidate the scene revision, or consume the user's redo stack.
+    // Capture before an Alt duplicate, but publish only on success.
+    let before = state.snapshot_for_history();
     let activation = host_input_flow::activate_node_drag_shared(
         state,
         collab_allocator,
@@ -181,6 +185,7 @@ pub fn activate_node_drag_into(
         total_dx,
         total_dy,
     )?;
+    state.history_push_past(before);
     if activation.duplicated {
         *option_drag_source_ids = activation.option_drag_source_ids;
         Ok(true)
@@ -583,17 +588,19 @@ pub trait HostInteractionExt: HostInteractionSurface {
         overlay_bounds: Option<Rect>,
     ) {
         self.host_refresh_layout_scene();
-        let before_scene = self.host_layout_scene().clone();
         let prep =
             drag_flow::prepare_node_drag_release(self.host_editor_state_mut(), overlay_bounds);
-        if prep.should_commit_drop {
+        // Only a structural drop needs a before-scene for sibling reflow.
+        let before_scene =
+            (drag_moved && prep.should_commit_drop).then(|| self.host_layout_scene().clone());
+        if before_scene.is_some() {
             self.ix_on_action(HostInteractionAction::CommitNodeDragDrop(
                 drag_moved, total_dx, total_dy,
             ));
         }
         self.ix_alloc_fields_mut().3.clear();
         self.host_mark_dirty();
-        if prep.should_commit_drop {
+        if let Some(before_scene) = before_scene {
             self.start_layout_transition_from_scene_shared(before_scene);
         } else {
             self.host_refresh_layout_scene();

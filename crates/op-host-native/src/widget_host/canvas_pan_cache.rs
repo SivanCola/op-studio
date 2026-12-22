@@ -12,7 +12,7 @@
 
 use super::WidgetHostNative;
 use op_editor_ui::layout_scene::SceneNode;
-use op_editor_ui::widgets::canvas_pan_layer::CanvasPanLayer;
+use op_editor_ui::widgets::canvas_pan_layer::{CanvasPanLayer, DragPatch};
 use op_editor_ui::{Point2D, Rect};
 
 // On small pages a direct, exact draw is cheaper than retaining a separate
@@ -39,12 +39,68 @@ pub(in crate::widget_host) struct CanvasPanCache {
     zoom: f32,
     dpi: f32,
     canvas_rect: Rect,
-    // A drag background deliberately omits the moving board. Never use
-    // it as the source of a normal pan, another drag, or a zoom preview.
+    // A drag background omits the moving board. Only a matching Drop
+    // patch may convert it back to a full page.
     drag: Option<op_editor_core::NodeId>,
+    patch: Option<DragPatch>,
 }
 
 impl WidgetHostNative {
+    /// Capture the old position before the first in-place translation.
+    /// Only clipped, untransformed boards have a simple erasure rectangle.
+    pub(super) fn prepare_drag_layer(&mut self, id: &str) {
+        use op_editor_ui::layout_scene::NodeKind;
+        let Some(cache) = self.pan_cache.as_mut() else {
+            return;
+        };
+        if cache.drag.is_some() || cache.patch.is_some() {
+            return;
+        }
+        let Some(page) = self.layout_scene.active_page() else {
+            return;
+        };
+        let Some((index, board)) = page
+            .children
+            .iter()
+            .enumerate()
+            .find(|(_, root)| root.find(id).is_some())
+        else {
+            return;
+        };
+        if board.kind == NodeKind::Frame
+            && board.clip_content
+            && board.effects.is_empty()
+            && board.rotation == 0.0
+            && board.stroke.is_none()
+            && !board.flip_x
+            && !board.flip_y
+            && board.bounds.size.x > 0.0
+            && board.bounds.size.y > 0.0
+        {
+            cache.patch = Some(DragPatch::Lift {
+                index,
+                old: board.bounds,
+            });
+        }
+    }
+
+    /// The authoritative release layout changed just this board. A cache
+    /// excluding that very board is still a complete static background.
+    pub(super) fn finish_drag_layer(&mut self, index: usize) {
+        if let Some(cache) = &mut self.pan_cache {
+            if cache.drag.as_ref().is_some_and(|id| {
+                self.layout_scene
+                    .active_page()
+                    .and_then(|p| p.children.get(index))
+                    .is_some_and(|root| root.find(id.as_str()).is_some())
+            }) {
+                cache.patch = Some(DragPatch::Drop { index });
+            } else {
+                self.drop_pan_cache();
+            }
+        }
+    }
+
     /// Whether document content is stable enough to retain this frame.
     pub(in crate::widget_host) fn pan_cache_usable(&self) -> bool {
         self.preview.is_none()
@@ -106,21 +162,30 @@ impl WidgetHostNative {
             (canvas_rect.size.x * dpi).ceil() as i64 + 1,
             (canvas_rect.size.y * dpi).ceil() as i64 + 1,
         );
-        let at = |offset: (i64, i64)| Rect {
+        let at = |offset: (i64, i64), size: (i64, i64)| Rect {
             origin: Point2D::new(
                 doc_origin.x + offset.0 as f32 / dpi,
                 doc_origin.y + offset.1 as f32 / dpi,
             ),
-            size: Point2D::new(size_px.0 as f32 / dpi, size_px.1 as f32 / dpi),
+            size: Point2D::new(size.0 as f32 / dpi, size.1 as f32 / dpi),
         };
-        let previous = self
-            .pan_cache
-            .take()
-            .filter(|c| c.dpi == dpi && c.canvas_rect == canvas_rect && c.drag == drag);
+        // A side panel opening shrinks the viewport but leaves document
+        // pixels intact. The source keeps its original extent so we crop
+        // it at 1:1 or repaint only strips exposed by a larger viewport.
+        let previous = self.pan_cache.take().filter(|c| {
+            c.dpi == dpi
+                && match c.patch {
+                    Some(DragPatch::Lift { .. }) => drag.is_some(),
+                    Some(DragPatch::Drop { .. }) => drag.is_none(),
+                    None => c.drag == drag,
+                }
+        });
         // Project the *original* sharp raster into the current viewport.
         // Never re-sample a preview into the cache (progressive blur). Large
         // changes get a fresh anchor to bound distortion and exposed area.
-        if let Some(cache) = previous.as_ref().filter(|c| zooming && c.zoom != zoom) {
+        if let Some(cache) = previous.as_ref().filter(|c| {
+            zooming && c.zoom != zoom && c.canvas_rect == canvas_rect && c.patch.is_none()
+        }) {
             let scale = zoom / cache.zoom;
             if (0.75..=1.5).contains(&scale) {
                 let layer = CanvasPanLayer {
@@ -133,6 +198,7 @@ impl WidgetHostNative {
                     ),
                     source: None,
                     preview_from_zoom: Some(cache.zoom),
+                    patch: None,
                 };
                 self.pan_cache = previous;
                 self.zoom_preview_pending = true;
@@ -140,23 +206,34 @@ impl WidgetHostNative {
                 return Some(layer);
             }
         }
-        let previous = previous.filter(|c| c.zoom == zoom);
-        if let Some(cache) = previous.as_ref() {
-            if cache.offset_px == offset_px && cache.size_px == size_px {
+        let mut previous = previous.filter(|c| c.zoom == zoom);
+        if let Some(cache) = previous.as_mut() {
+            // Crop at presentation time. No allocation or copy is needed
+            // when the existing raster covers the entire new viewport.
+            let covers = |offset: i64, size: i64, start: i64, extent: i64| {
+                offset >= start && offset.saturating_sub(start) <= extent - size
+            };
+            if cache.patch.is_none()
+                && covers(offset_px.0, size_px.0, cache.offset_px.0, cache.size_px.0)
+                && covers(offset_px.1, size_px.1, cache.offset_px.1, cache.size_px.1)
+            {
+                cache.canvas_rect = canvas_rect;
                 self.pan_cache_blits += 1;
                 let layer = CanvasPanLayer {
                     key: cache.key,
-                    bounds: at(offset_px),
+                    bounds: at(cache.offset_px, cache.size_px),
                     source: None,
                     preview_from_zoom: None,
+                    patch: None,
                 };
                 self.pan_cache = previous;
                 return Some(layer);
             }
         }
+        let patch = previous.as_ref().and_then(|cache| cache.patch);
         let source = previous.map(|cache| {
             self.pan_cache_scrolls += 1;
-            (cache.key, at(cache.offset_px))
+            (cache.key, at(cache.offset_px, cache.size_px))
         });
         self.pan_cache_builds += 1;
         let key = self.pan_cache_builds;
@@ -168,11 +245,13 @@ impl WidgetHostNative {
             dpi,
             canvas_rect,
             drag,
+            patch: None,
         });
         Some(CanvasPanLayer {
             key,
-            bounds: at(offset_px),
+            bounds: at(offset_px, size_px),
             source,
+            patch,
             preview_from_zoom: None,
         })
     }

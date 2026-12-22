@@ -136,8 +136,20 @@ fn subtree_visual_bounds(
         .map(|bounds| stroke_visual_bounds(node, bounds))
         .transpose()?;
 
-    for child in &node.children {
-        visual = union_results(Ok(visual), subtree_visual_bounds(child, true, hidden_id))?;
+    // Mirror push_clip_content. A clipped container's own silhouette
+    // already bounds every descendant, even when the subtree overflows.
+    // Still include the container's own stroke, effects and transforms.
+    let clips_children = node.clip_content
+        && matches!(
+            node.kind,
+            NodeKind::Frame | NodeKind::Group | NodeKind::Rect
+        )
+        && node.bounds.size.x > 0.0
+        && node.bounds.size.y > 0.0;
+    if !clips_children {
+        for child in &node.children {
+            visual = union_results(Ok(visual), subtree_visual_bounds(child, true, hidden_id))?;
+        }
     }
 
     // The painter currently casts outer shadows only for shapes whose
@@ -520,6 +532,30 @@ mod tests {
         roots[0].is_mask = false;
         roots[1].mask_type = Some(crate::layout_scene::MaskType::Alpha);
         assert!(!can_replay_root(&roots, 0, 1.0));
+    }
+
+    #[test]
+    fn clipped_board_culls_without_including_overflowing_children() {
+        let mut board = rect("board", Rect::xywh(50.0, 50.0, 200.0, 200.0));
+        board.kind = NodeKind::Frame;
+        board
+            .children
+            .push(rect("overflow", Rect::xywh(330.0, 90.0, 25.0, 25.0)));
+        let visible = |node: &SceneNode| {
+            subtree_intersects_cull(
+                node,
+                Point2D::ZERO,
+                1.0,
+                Rect::xywh(330.0, 90.0, 25.0, 25.0),
+                None,
+                &[],
+            )
+        };
+        assert!(visible(&board));
+        board.clip_content = true;
+        assert!(!visible(&board));
+        board.bounds.size.x = 0.0;
+        assert!(visible(&board), "an empty frame installs no clip");
     }
 
     #[test]

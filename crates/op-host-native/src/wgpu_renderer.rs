@@ -7,6 +7,8 @@
 //! All rendering strictly preserves the non-linear sRGB `*Unorm` +
 //! Premultiplied Alpha invariant enforced by `jian-gpu` and `jian-render`.
 
+mod quad_runs;
+
 use std::sync::Arc;
 
 use jian_a11y::DesktopBridge;
@@ -30,7 +32,8 @@ fn scaled_physical_dimensions(logical_w: u32, logical_h: u32, dpi: f32) -> (u32,
 }
 
 /// Apply logical-to-physical DPI scaling to a recorded [`RenderScene`].
-fn apply_dpi_scale(scene: RenderScene, dpi: f32) -> RenderScene {
+fn apply_dpi_scale(mut scene: RenderScene, dpi: f32) -> RenderScene {
+    quad_runs::compact(&mut scene.ops);
     scene.into_dpi_scaled(dpi)
 }
 

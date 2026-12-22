@@ -125,30 +125,27 @@ impl WidgetHostNative {
             return (0.0, 0.0);
         }
 
-        let selected = self.editor_state.selection.anchor.as_str().to_string();
+        let selected = self.editor_state.selection.anchor.as_str();
         // Smart guides are a drag-time affordance, so keep them off the
         // layout-scene hot path. The previous version refreshed the whole
         // layout scene on every cursor move; with 100+ nodes that made node
         // movement feel stuck. This mirrors the prior top-level-only behavior
         // but reads the current canonical tree directly after translation.
-        let mut moving = None;
-        let mut others = Vec::new();
-        for node in self.editor_state.active_children() {
-            let b = aggregate_bounds(node);
-            let aabb = [b.x, b.y, b.w, b.h];
-            if node.id_str() == selected {
-                moving = Some(aabb);
-            } else {
-                others.push(aabb);
-            }
-        }
-        let Some(m) = moving else {
+        let roots = self.editor_state.active_children();
+        let Some(node) = roots.iter().find(|node| node.id_str() == selected) else {
             self.editor_state.editor_ui.active_guides.clear();
             return (0.0, 0.0);
         };
-        let others: Vec<(f64, f64, f64, f64)> =
-            others.iter().map(|a| (a[0], a[1], a[2], a[3])).collect();
-        let result = compute_alignment_guides((m[0], m[1], m[2], m[3]), &others, GUIDE_THRESHOLD);
+        let bounds = |node: &jian_ops_schema::node::PenNode| {
+            let b = aggregate_bounds(node);
+            (b.x, b.y, b.w, b.h)
+        };
+        let others: Vec<_> = roots
+            .iter()
+            .filter(|node| node.id_str() != selected)
+            .map(bounds)
+            .collect();
+        let result = compute_alignment_guides(bounds(node), &others, GUIDE_THRESHOLD);
         let snap = (result.snap_dx, result.snap_dy);
         if result.snap_dx != 0.0 || result.snap_dy != 0.0 {
             self.editor_state
@@ -164,6 +161,7 @@ impl WidgetHostNative {
         y: f32,
     ) -> Option<bool> {
         let mut drag = self.node_drag?;
+        let revision_before_activation = self.editor_state.document_revision();
         use op_editor_ui::widgets::host_residual_bridge::{HostResidualExt, NodeDragSlotStep};
         let zoom = match self.step_node_drag_into_shared(&mut drag, x, y, NODE_DRAG_THRESHOLD_PX) {
             NodeDragSlotStep::BelowThreshold => return Some(false),
@@ -194,6 +192,7 @@ impl WidgetHostNative {
                 drag.last_screen_x = x;
                 drag.last_screen_y = y;
             }
+            let previous_revision = self.editor_state.document_revision();
             let translated = self.editor_state.translate_selected(dx as f64, dy as f64);
             let (snap_dx, snap_dy) = if translated {
                 self.apply_smart_guides()
@@ -201,22 +200,41 @@ impl WidgetHostNative {
                 self.editor_state.editor_ui.active_guides.clear();
                 (0.0, 0.0)
             };
+            if translated && self.option_drag_source_ids.is_empty() {
+                op_editor_ui::widgets::LayerPanel::note_translation(
+                    self.layer_panel_owner,
+                    revision_before_activation,
+                    self.editor_state.document_revision(),
+                );
+            }
             let scene_dx = dx as f64 + snap_dx;
             let scene_dy = dy as f64 + snap_dy;
             if translated && !self.editor_state_dirty {
-                let ids =
-                    op_editor_ui::widgets::drag_flow::drag_scene_translate_ids(&self.editor_state);
-                let _ = self
-                    .layout_scene
-                    .translate_nodes(&ids, scene_dx as f32, scene_dy as f32);
-                // The scene is now patched away from the last cached build, but
-                // `scene_cache.last` still reflects the pre-drag inputs. Invalidate
-                // it so a later refresh always rebuilds — otherwise, if the doc
-                // returns to the cached value (e.g. undo, or dirty flipping
-                // mid-drag), the cache would skip and leave this stale patch on
-                // screen. Cheap: it only clears a field; no rebuild happens until
-                // the next dirty refresh (release).
-                self.scene_cache.invalidate();
+                let ids = if let [id] = self.editor_state.selection.set.as_slice() {
+                    // A successful single-node translation already checked editability and flex.
+                    vec![id.as_str().to_owned()]
+                } else {
+                    op_editor_ui::widgets::drag_flow::drag_scene_translate_ids(&self.editor_state)
+                };
+                let single = ids.len() == 1
+                    && self.editor_state.selection_count() == 1
+                    && ids[0] == self.editor_state.selection.anchor.as_str()
+                    && self.option_drag_source_ids.is_empty();
+                if single {
+                    self.prepare_drag_layer(&ids[0]);
+                }
+                let moved =
+                    self.layout_scene
+                        .translate_nodes(&ids, scene_dx as f32, scene_dy as f32);
+                if single && moved {
+                    if let Some(index) = &mut self.canvas_drop_index {
+                        index.note_translation(previous_revision, &self.editor_state);
+                    }
+                    self.scene_cache
+                        .note_translation(&self.editor_state, revision_before_activation);
+                } else {
+                    self.scene_cache.invalidate();
+                }
             } else if translated {
                 self.mark_dirty();
             }

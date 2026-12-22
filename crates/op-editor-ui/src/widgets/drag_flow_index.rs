@@ -61,7 +61,28 @@ impl CanvasDropIndex {
         dragged_id: &NodeId,
         excluded_ids: &[NodeId],
     ) -> bool {
-        self.key == canvas_drop_index_key(state, scene, dragged_id, excluded_ids)
+        self.key.document_generation == state.document_generation()
+            && self.key.document_revision == state.document_revision()
+            && self.key.active_page_index == scene.active_page_index
+            && self.key.dragged_id == dragged_id.as_str()
+            && self
+                .key
+                .excluded_ids
+                .iter()
+                .map(String::as_str)
+                .eq(excluded_ids.iter().map(NodeId::as_str))
+    }
+
+    /// The dragged subtree is excluded from all static targets. A translation
+    /// changes its live bounds but neither its scene path nor the targets.
+    /// Never bridge an intervening edit or a different selection.
+    pub fn note_translation(&mut self, previous_revision: u64, state: &EditorState) {
+        if self.key.document_revision == previous_revision
+            && state.selection_count() == 1
+            && self.key.dragged_id == state.selection.anchor.as_str()
+        {
+            self.key.document_revision = state.document_revision();
+        }
     }
 
     pub(super) fn current_parent(&self) -> Option<&NodeId> {

@@ -40,10 +40,8 @@ impl WidgetHost {
         )
     }
 
-    /// Open a fresh node-drag gesture, snapshotting history so the whole
-    /// drag undoes as one step.
+    /// A press is only a candidate. The shared activation step owns undo.
     pub(in crate::widget_host) fn start_node_drag(&mut self, x: f32, y: f32) {
-        self.editor_state.commit_history();
         self.option_drag_source_ids.clear();
         self.node_drag = Some(NodeDragState::at(x, y));
     }

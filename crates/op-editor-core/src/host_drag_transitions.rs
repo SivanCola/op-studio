@@ -166,6 +166,14 @@ pub fn activate_node_drag(
     total_dx: f64,
     total_dy: f64,
 ) -> NodeDragActivation {
+    // A normal move allocates no ids. Avoid indexing the entire document.
+    if !alt_held {
+        state.editor_ui.last_canvas_click = None;
+        return NodeDragActivation {
+            option_drag_source_ids: Vec::new(),
+            duplicated: false,
+        };
+    }
     let Ok(mut allocator) = SequentialIdAllocator::for_document(&state.doc, *next_node_id) else {
         state.editor_ui.last_canvas_click = None;
         return NodeDragActivation {

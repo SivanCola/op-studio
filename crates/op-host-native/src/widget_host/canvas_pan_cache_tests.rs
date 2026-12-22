@@ -171,3 +171,46 @@ fn a_drag_background_is_reused_only_while_moving_the_same_selection() {
     assert!(released.source.is_none());
     assert_eq!(host.next_animation_deadline_ms(), None);
 }
+
+#[test]
+fn inspector_resize_crops_cached_pixels_at_their_original_scale() {
+    let mut host = host();
+    let wide = host.plan_pan_layer(canvas(), DPI).unwrap();
+    let mut narrow = canvas();
+    narrow.size.x -= 280.0;
+    let cropped = host.plan_pan_layer(narrow, DPI).unwrap();
+    assert_eq!(cropped, wide);
+    assert_eq!(host.plan_pan_layer(canvas(), DPI), Some(wide));
+    assert_eq!(host.pan_cache_stats(), (2, 0, 1));
+    let mut larger = canvas();
+    larger.size.x += 160.0;
+    let extended = host.plan_pan_layer(larger, DPI).unwrap();
+    assert_eq!(extended.source, Some((wide.key, wide.bounds)));
+    assert_eq!(extended.bounds.size.x, wide.bounds.size.x + 160.0);
+    assert!(host.plan_pan_layer(narrow, 1.0).unwrap().source.is_none());
+}
+
+#[test]
+fn independent_board_can_be_lifted_then_recomposited_on_release() {
+    use op_editor_ui::widgets::canvas_pan_layer::DragPatch;
+    let mut host = dense_host();
+    let old = Rect::xywh(0., 50., 150., 80.);
+    let board = &mut host.layout_scene.pages[0].children[0];
+    board.bounds = old;
+    board.clip_content = true;
+    let still = host.plan_pan_layer(canvas(), DPI).unwrap();
+    host.editor_state_mut()
+        .set_single_selection(op_editor_core::NodeId::new("label-0-0"));
+    host.prepare_drag_layer("label-0-0");
+    host.node_drag = Some(super::super::NodeDragState::commit_stub(true, 25., 0.));
+    let lifted = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert_eq!(lifted.source, Some((still.key, still.bounds)));
+    assert_eq!(lifted.patch, Some(DragPatch::Lift { index: 0, old }));
+    assert!(host.plan_pan_layer(canvas(), DPI).unwrap().patch.is_none());
+    host.node_drag = None;
+    host.finish_drag_layer(0);
+    let dropped = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert_eq!(dropped.source, Some((lifted.key, lifted.bounds)));
+    assert_eq!(dropped.patch, Some(DragPatch::Drop { index: 0 }));
+    assert!(host.plan_pan_layer(canvas(), DPI).unwrap().patch.is_none());
+}

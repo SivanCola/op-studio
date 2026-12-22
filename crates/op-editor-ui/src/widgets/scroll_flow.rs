@@ -457,15 +457,10 @@ pub fn reveal_layer_panel_selection(
     // Expand all ancestors of the selected node to reveal it in the tree.
     let expanded = state.expand_layer_ancestors(&selected);
 
-    // If ancestors were expanded, rebuild the items list to reflect the new
-    // collapsed state, then compute the row index against the fresh items.
-    let items = if expanded {
-        // Rebuild items against the post-expansion collapsed set.
-        rebuild_layer_items_for_reveal(state, panel)
-    } else {
-        // Ancestors were already expanded; use the existing cached items.
-        (*panel.items).clone()
-    };
+    // Borrow the existing row model on ordinary selection. Only expanding a
+    // collapsed ancestor changes the list and needs a temporary replacement.
+    let rebuilt = expanded.then(|| rebuild_layer_items_for_reveal(state));
+    let items = rebuilt.as_deref().unwrap_or(panel.items.as_slice());
 
     // Find the row index of the selected node in the (possibly rebuilt) items.
     let Some(index) = items.iter().position(|item| item.node_id == selected) else {
@@ -519,7 +514,6 @@ pub fn reveal_layer_panel_selection(
 /// ancestors, so the selected node's row exists in the rebuilt list.
 fn rebuild_layer_items_for_reveal(
     state: &EditorState,
-    _panel: &LayerPanel,
 ) -> Vec<crate::widgets::layer_panel::LayerItem> {
     let rename = RenameView::from_state(state);
     let cx = WalkCx::from_state(state);

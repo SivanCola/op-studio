@@ -22,6 +22,9 @@ use op_editor_core::scene_vars::VariableTable;
 #[derive(Default)]
 pub struct SceneBuildCache {
     last: Option<BuiltInputs>,
+    // The host has patched the live geometry in place. Reconcile the
+    // moved board from the canonical document on the next dirty refresh.
+    translation: Option<(op_editor_core::NodeId, u64)>,
 }
 
 /// Every value `editor_state_to_active_page_layout_scene` reads off the
@@ -31,6 +34,7 @@ pub struct SceneBuildCache {
 /// folds the active theme plus the transient fill / stroke ref caches, i.e. all
 /// the non-doc resolution inputs. Everything else on the state (selection /
 /// chat / hover / viewport) is dropped by the builder.
+#[derive(PartialEq)]
 struct BuiltInputs {
     document_generation: u64,
     document_revision: u64,
@@ -46,9 +50,24 @@ struct BuiltInputs {
     font_generation: u64,
 }
 
+impl BuiltInputs {
+    fn new(state: &op_editor_core::EditorState) -> Self {
+        Self {
+            document_generation: state.document_generation(),
+            document_revision: state.document_revision(),
+            preserve_authored_geometry: state.editor_ui.preserve_authored_geometry,
+            active_page_index: state.ui.active_page_index,
+            normal_table_view: state.editor_ui.workspace.visible,
+            normal_presentation: crate::editor_scene::normal_presentation(state),
+            var_table: crate::editor_state_var_table(state),
+            font_generation: crate::current_font_generation(),
+        }
+    }
+}
+
 impl SceneBuildCache {
     pub fn new() -> Self {
-        Self { last: None }
+        Self::default()
     }
 
     /// Build a fresh [`LayoutScene`] only if the scene-relevant inputs (doc,
@@ -58,43 +77,92 @@ impl SceneBuildCache {
     /// or `None` when the inputs are identical (the caller keeps its current
     /// scene).
     pub fn maybe_rebuild(&mut self, state: &op_editor_core::EditorState) -> Option<LayoutScene> {
-        let document_generation = state.document_generation();
-        let document_revision = state.document_revision();
-        let preserve_authored_geometry = state.editor_ui.preserve_authored_geometry;
-        let active_page_index = state.ui.active_page_index;
-        let normal_table_view = state.editor_ui.workspace.visible;
-        let normal_presentation = crate::editor_scene::normal_presentation(state);
-        // Resolves the active theme + transient fill/stroke ref caches + the
-        // doc-defined variables — every non-doc input the builder consumes.
-        // Proportional to variable count, not node count, so cheap to rebuild
-        // per refresh purely for the comparison.
-        let var_table = crate::editor_state_var_table(state);
-        let font_generation = crate::current_font_generation();
-        if let Some(last) = &self.last {
-            if last.document_generation == document_generation
-                && last.document_revision == document_revision
-                && last.active_page_index == active_page_index
-                && last.preserve_authored_geometry == preserve_authored_geometry
-                && last.normal_table_view == normal_table_view
-                && last.normal_presentation == normal_presentation
-                && last.font_generation == font_generation
-                && last.var_table == var_table
-            {
-                return None;
-            }
+        let inputs = BuiltInputs::new(state);
+        if self.translation.take().is_none() && self.last.as_ref() == Some(&inputs) {
+            return None;
         }
         let scene = crate::editor_state_to_active_page_layout_scene(state);
-        self.last = Some(BuiltInputs {
-            document_generation,
-            document_revision,
-            preserve_authored_geometry,
-            normal_table_view,
-            normal_presentation,
-            active_page_index,
-            var_table,
-            font_generation,
-        });
+        self.last = Some(inputs);
         Some(scene)
+    }
+
+    /// Record only an uninterrupted sequence of single-node translations.
+    /// All other edits, including undo and reparenting, require a full build.
+    pub fn note_translation(&mut self, state: &op_editor_core::EditorState, previous: u64) {
+        let Some(last) = &self.last else { return };
+        let id = &state.selection.anchor;
+        let matches = match &self.translation {
+            Some((moved, revision)) => moved == id && *revision == previous,
+            None => last.document_revision == previous,
+        };
+        if !matches
+            || state.document_generation() != last.document_generation
+            || state.ui.active_page_index != last.active_page_index
+        {
+            self.invalidate();
+            return;
+        }
+        self.translation = Some((id.clone(), state.document_revision()));
+    }
+
+    /// Each page root has its own layout engine. Rebuild just that root
+    /// for ordinary boards, preserving exact layout rounding at release.
+    /// Cross-board references, presentation snapshots and changes to other
+    /// build inputs fall through to the regular full-scene path.
+    pub fn reconcile_translation(
+        &mut self,
+        state: &op_editor_core::EditorState,
+        scene: &mut LayoutScene,
+    ) -> Option<usize> {
+        use op_editor_core::PenNodeExt;
+        let (id, revision) = self.translation.as_ref()?;
+        if *revision != state.document_revision() || state.editor_ui.workspace.visible {
+            return None;
+        }
+        let last = self.last.as_ref()?;
+        let mut inputs = BuiltInputs::new(state);
+        inputs.document_revision = last.document_revision;
+        if &inputs != last {
+            return None;
+        }
+        let page = scene.pages.get_mut(scene.active_page_index)?;
+        let roots = state.active_children();
+        if roots.len() != page.children.len()
+            || roots.len() < 2
+            || op_editor_core::ref_resolve::roots_have_refs(roots)
+        {
+            return None;
+        }
+        let index = page
+            .children
+            .iter()
+            .position(|root| root.find(id.as_str()).is_some())?;
+        let root = &roots[index];
+        if root.id_str() != page.children[index].id {
+            return None;
+        }
+        let one = std::slice::from_ref(root);
+        if op_editor_core::variables_resolve::roots_have_tokens(one)
+            || crate::table_default_snapshot::roots(one, &state.doc, false).is_some()
+        {
+            return None;
+        }
+        let payload = crate::adapter::pen_roots_to_page_payload(
+            &page.id,
+            &page.name,
+            one,
+            scene.active_page_index,
+            inputs.preserve_authored_geometry,
+        );
+        page.children[index] = crate::layout_scene::node_payload_to_scene(
+            payload.children.first()?,
+            &inputs.var_table,
+            1.0,
+        );
+        inputs.document_revision = *revision;
+        self.translation = None;
+        self.last = Some(inputs);
+        Some(index)
     }
 
     /// Forget the cached inputs so the next [`maybe_rebuild`](Self::maybe_rebuild)
@@ -104,6 +172,7 @@ impl SceneBuildCache {
     /// document it replaced even though its contents differ.
     pub fn invalidate(&mut self) {
         self.last = None;
+        self.translation = None;
     }
 }
 
@@ -199,6 +268,46 @@ mod tests {
             cache.maybe_rebuild(&state).is_some(),
             "toggling preserve_authored_geometry must rebuild the scene"
         );
+    }
+
+    #[test]
+    fn single_board_reconciliation_matches_full_layout_and_rejects_stale_inputs() {
+        let doc = jian_ops_schema::load_str(
+            r#"{"version":"1.1","children":[
+            {"type":"frame","id":"board","width":360,"height":120,"layout":"none",
+            "children":[{"type":"rectangle","id":"box","width":16,"height":20,"x":2,"y":4}]},
+            {"type":"rectangle","id":"other","width":50,"height":30,"x":460}
+        ]}"#,
+        )
+        .unwrap()
+        .value;
+        let mut state = EditorState::from_document(doc);
+        state.set_single_selection(op_editor_core::NodeId::new("box"));
+        let mut cache = SceneBuildCache::new();
+        let mut scene = cache.maybe_rebuild(&state).unwrap();
+        let translate = |cache: &mut SceneBuildCache, state: &mut EditorState| {
+            let previous = state.document_revision();
+            assert!(state.translate_selected(1.5, -2.25));
+            cache.note_translation(state, previous);
+        };
+        translate(&mut cache, &mut state);
+        translate(&mut cache, &mut state);
+        let untouched = scene.pages[0].children[1].id.as_ptr();
+        assert_eq!(cache.reconcile_translation(&state, &mut scene), Some(0));
+        assert_eq!(scene.pages[0].children[1].id.as_ptr(), untouched);
+        assert_eq!(
+            scene.pages[0].children,
+            crate::editor_state_to_active_page_layout_scene(&state).pages[0].children
+        );
+        assert!(cache.maybe_rebuild(&state).is_none());
+        translate(&mut cache, &mut state);
+        state.mark_document_changed();
+        assert_eq!(cache.reconcile_translation(&state, &mut scene), None);
+        assert!(cache.maybe_rebuild(&state).is_some());
+        translate(&mut cache, &mut state);
+        state.editor_ui.preserve_authored_geometry = !state.editor_ui.preserve_authored_geometry;
+        assert_eq!(cache.reconcile_translation(&state, &mut scene), None);
+        assert!(cache.maybe_rebuild(&state).is_some());
     }
 
     #[test]

@@ -188,18 +188,36 @@ fn dense_board_drag_and_pinch() {
     let start = Instant::now();
     host.apply_press(x, y, WIDTH, HEIGHT);
     assert_eq!(host.editor_state().selection.anchor.as_str(), "56-0");
+    let selection = paint(&mut host);
+    eprintln!(
+        "press through selection: {:?} (paint {selection:?})",
+        start.elapsed()
+    );
     let mut drag = Vec::new();
+    let mut drag_total = Vec::new();
     for i in 1..=25 {
         host.set_now_ms(start.elapsed().as_millis() as u64);
+        let tick = Instant::now();
         host.apply_cursor_move(x + i as f32, y + i as f32);
         drag.push(paint(&mut host));
+        drag_total.push(tick.elapsed());
     }
     summarize("drag", &mut drag);
+    summarize("drag including input", &mut drag_total);
     assert!(host.pan_cache_stats().0 > 0);
+    let release = Instant::now();
     host.apply_release_with_viewport(WIDTH, HEIGHT);
     host.set_now_ms(start.elapsed().as_millis() as u64 + 1_000);
-    paint(&mut host);
+    let drop_frame = paint(&mut host);
+    eprintln!(
+        "release through paint: {:?} (paint {drop_frame:?})",
+        release.elapsed()
+    );
     let before = host.pan_cache_stats();
+    assert!(
+        before.1 >= 2,
+        "lift and drop should reuse the previous layer"
+    );
     let mut pinch = Vec::new();
     for i in 0..35 {
         host.set_now_ms(start.elapsed().as_millis() as u64 + 1_000);
