@@ -278,33 +278,32 @@ pub fn stream_standard_turn<W: Write>(
         ))
         && clear_fresh_starter_frame_for_design(&mut snapshot)
     {
-        let tick = {
-            let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
-            // Through the gateway like every other daemon write: during a live
-            // session this housekeeping edit would be an unsequenced AI write.
-            // Skipping it only means the starter frame stays, which is strictly
-            // better than forking the shared document.
-            let gated = guard
-                .gate_daemon_mutation(
-                    op_editor_core::CollabGateAction::Document(
-                        op_editor_core::CollabDocumentMutation::NodeDelete,
-                    ),
-                    op_editor_core::CollabEditSource::Ai,
-                )
-                .is_ok();
-            // Also a document commit, so it needs the same instant of
-            // admission; a closed barrier simply skips the clear.
-            let starter_clear_pass = admit_document_write(write_barrier).ok();
-            if gated
-                && starter_clear_pass.is_some()
-                && clear_live_starter_frame_for_design(&mut guard).is_some()
-            {
-                snapshot = guard.editor.clone();
-                Some(guard.sse_tick())
-            } else {
-                None
-            }
-        };
+        let tick = crate::web_canvas_server::background_write::BackgroundWrite::begin(state)
+            .and_then(|mut guard| {
+                // Through the gateway like every other daemon write. Skipping it
+                // only means the starter frame stays.
+                let gated = guard
+                    .gate_daemon_mutation(
+                        op_editor_core::CollabGateAction::Document(
+                            op_editor_core::CollabDocumentMutation::NodeDelete,
+                        ),
+                        op_editor_core::CollabEditSource::Ai,
+                    )
+                    .is_ok();
+                // Also a document commit, so it needs the same instant of
+                // admission; a closed barrier simply skips the clear.
+                let starter_clear_pass = admit_document_write(write_barrier).ok();
+                if gated
+                    && starter_clear_pass.is_some()
+                    && clear_live_starter_frame_for_design(&mut guard).is_some()
+                {
+                    guard.finish();
+                    snapshot = guard.editor.clone();
+                    Some(guard.sse_tick())
+                } else {
+                    None
+                }
+            });
         if let Some(tick) = tick {
             hub.broadcast(tick);
         }
@@ -433,11 +432,10 @@ fn apply_request_snapshot(
         if let Some(doc_json) = req.document_json.as_deref() {
             let loaded = op_pen_loader::load_canonical(doc_json)
                 .map_err(|e| WebChatStandardError::Document(e.to_string()))?;
-            if guard.editor.doc != loaded.value {
-                // A whole-document swap during a live session is exactly what
-                // the collaboration protocol cannot sequence, so the gateway
-                // refuses it here rather than letting the AI route silently
-                // replace what peers are editing.
+            // In a session the daemon's document is the newest: the browser's
+            // copy may lack what others just changed, and its own edits
+            // arrive as pushes.
+            if !guard.collab_session_is_active() && guard.editor.doc != loaded.value {
                 guard
                     .gate_daemon_mutation(
                         op_editor_core::CollabGateAction::ReplaceDocument,

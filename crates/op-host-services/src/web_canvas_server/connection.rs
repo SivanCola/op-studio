@@ -4,6 +4,7 @@
 //! under the 800-line cap; the `/api/ai/*` branch lives in the sibling
 //! `connection_ai_routes.rs` for the same reason.
 
+use super::background_write::BackgroundWrite;
 use super::*;
 
 /// Everything one request is served against.
@@ -568,15 +569,44 @@ pub(super) fn dispatch<S: Read + Write>(
     // bumps the sync version, broadcast to SSE subscribers so the browser shell
     // sees JSON-RPC-driven changes too.
     let response = {
-        let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+        let failed = |message: &str| {
+            op_mcp::parse_tool_call(&req.body).map(|call| {
+                op_mcp::tool_response_to_json(&op_mcp::ToolResponse::Err {
+                    id: call.id.clone(),
+                    code: op_mcp::ToolErrorCode::ToolFailed,
+                    message: message.to_string(),
+                })
+            })
+        };
+        // Reads need no edit of their own, so they never wait for one.
+        let mut writer = None;
+        let mut reader = None;
+        if mcp_write {
+            writer = BackgroundWrite::begin(state);
+            if writer.is_none() {
+                crate::mcp_serve::write_mcp_http_response_with_origin(
+                    stream,
+                    "200 OK",
+                    &failed("collab-busy: the shared document is busy; try again")
+                        .unwrap_or_default(),
+                    cors_origin,
+                )?;
+                return Ok(false);
+            }
+        } else {
+            reader = Some(state.lock().unwrap_or_else(|p| p.into_inner()));
+        }
+        let guard: &mut WebCanvasState = match (&mut writer, &mut reader) {
+            (Some(writer), _) => &mut *writer,
+            (_, Some(reader)) => &mut *reader,
+            _ => unreachable!("one of the two was just taken"),
+        };
         let before = guard.version;
         let mut applied_any = false;
         // The gateway. Snapshotted before dispatch because the applier only
         // borrows the editor, and `Copy` + the held state lock make the
-        // snapshot exact for the whole message. Desktop refuses MCP document
-        // mutations during a live session (`mcp_live.rs`); the daemon has to
-        // give the same answer or an MCP client would fork the shared document
-        // out from under the peers.
+        // snapshot exact for the whole message. It answers as the desktop
+        // does (`mcp_live.rs`): viewers' clients may only read.
         let policy = guard.collab_policy();
         let mut refused: Option<op_editor_core::CollabGateReason> = None;
         // Mechanical passthrough only — this daemon (`--serve-web`/`op
@@ -586,7 +616,7 @@ pub(super) fn dispatch<S: Read + Write>(
         // call against a headless `op start` daemon also relays the
         // radar-scan to the browser shell) is tracked as follow-up
         // scope, not part of this pass.
-        let response = crate::mcp_serve::process_message_with_applier_profiled(
+        let mut response = crate::mcp_serve::process_message_with_applier_profiled(
             &mut guard.editor,
             &req.body,
             mcp_profile,
@@ -617,6 +647,21 @@ pub(super) fn dispatch<S: Read + Write>(
             );
             guard.collab.bump_seq();
         }
+        if let (true, Some(writer)) = (applied_any, &mut writer) {
+            if !writer.finish() {
+                applied_any = false;
+                response = failed(
+                    "collab-rejected: the shared session did not accept this change, so the \
+                     document is as it was before; read it again and retry",
+                )
+                .unwrap_or_default();
+            }
+        }
+        let guard: &mut WebCanvasState = match (&mut writer, &mut reader) {
+            (Some(writer), _) => &mut *writer,
+            (_, Some(reader)) => &mut *reader,
+            _ => unreachable!("one of the two was taken above"),
+        };
         if applied_any {
             guard.version += 1;
         }

@@ -47,10 +47,15 @@ impl DocSink for WebDesignDocSink<'_> {
             return false;
         };
         let (applied, tick, snapshot) = {
-            let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            let Some(mut guard) =
+                crate::web_canvas_server::background_write::BackgroundWrite::begin(self.state)
+            else {
+                return false;
+            };
             let applied = guard
                 .apply_gated(cmd, op_editor_core::CollabEditSource::Ai)
-                .unwrap_or(false);
+                .unwrap_or(false)
+                && guard.finish();
             let tick = if applied {
                 crate::design_session::fit_design_viewport_to_content(
                     &mut guard.editor,

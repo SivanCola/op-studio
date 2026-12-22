@@ -91,7 +91,11 @@ pub(super) fn stream_modify_route<W: Write>(
     if !nodes.is_empty() {
         write_delta_event(out, &format!("\n{full_response}"))?;
         let (applied, tick) = {
-            let mut guard = state.lock().unwrap_or_else(|p| p.into_inner());
+            let Some(mut guard) =
+                crate::web_canvas_server::background_write::BackgroundWrite::begin(state)
+            else {
+                return write_error_event(out, "The shared document is busy. Please try again.");
+            };
             // `apply_design_modification` writes a batch straight into the
             // editor, so the gate runs before it rather than per command.
             if guard
@@ -117,7 +121,9 @@ pub(super) fn stream_modify_route<W: Write>(
                         &target_frame_ids,
                     )
                 };
-                let tick = if mutated {
+                let kept = !mutated || guard.finish();
+                let count = if kept { count } else { 0 };
+                let tick = if mutated && kept {
                     guard.version += 1;
                     Some(guard.sse_tick())
                 } else {
