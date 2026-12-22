@@ -129,6 +129,7 @@ pub(super) fn animated(node: &PenNode) -> bool {
 fn item_for(node: &PenNode, cx: &WalkCx<'_>, depth: usize) -> LayerItem {
     let base = node.base();
     let canon = op_editor_core::NodeId::new(base.id.clone());
+    // Keep `is_row_for` in step with every field read here.
     let has_children = node.children().map(|c| !c.is_empty()).unwrap_or(false);
     LayerItem {
         node_id: to_doc_id(&base.id),
@@ -157,6 +158,63 @@ fn item_for(node: &PenNode, cx: &WalkCx<'_>, depth: usize) -> LayerItem {
         is_instance: matches!(node, PenNode::Ref(_)),
         animated: animated(node),
     }
+}
+
+/// Whether `item` is exactly the row [`item_for`] would build for `node`.
+fn is_row_for(item: &LayerItem, node: &PenNode, cx: &WalkCx<'_>, depth: usize) -> bool {
+    let base = node.base();
+    let LayerItem {
+        node_id,
+        label,
+        kind_label: kind,
+        icon,
+        depth: row_depth,
+        has_children,
+        hidden,
+        locked,
+        collapsed,
+        is_container: _,
+        renaming,
+        is_reusable,
+        is_instance: _,
+        animated: row_animated,
+    } = item;
+    // The kind also decides `is_container` and `is_instance`.
+    node_id.as_str() == base.id
+        && label == base.name.as_deref().unwrap_or_else(|| kind_label(node))
+        && kind == kind_label(node)
+        && *icon == icon_for_node(node)
+        && *row_depth == depth
+        && *has_children == node.children().is_some_and(|c| !c.is_empty())
+        && *hidden == (base.visible == Some(false))
+        && *locked == base.locked.unwrap_or(false)
+        && *collapsed == cx.ui.collapsed_layers.contains(node_id)
+        && !renaming
+        && *is_reusable == matches!(node, PenNode::Frame(f) if f.reusable == Some(true))
+        && *row_animated == animated(node)
+}
+
+/// Whether `items` is still what [`walk`]ing `roots` would produce, decided
+/// without building any row. Most edits change nothing the panel shows.
+/// 3D stages add rows of their own and always answer `false`.
+pub(super) fn rows_unchanged(roots: &[PenNode], cx: &WalkCx<'_>, items: &[LayerItem]) -> bool {
+    let mut items = items.iter();
+    let mut stack: Vec<_> = roots.iter().rev().map(|node| (node, 0)).collect();
+    while let Some((node, depth)) = stack.pop() {
+        let Some(item) = items.next() else {
+            return false;
+        };
+        if !is_row_for(item, node, cx, depth) || item.kind_label == STAGE_KIND {
+            return false;
+        }
+        if item.collapsed {
+            continue;
+        }
+        if let Some(children) = node.children() {
+            stack.extend(children.iter().rev().map(|child| (child, depth + 1)));
+        }
+    }
+    items.next().is_none()
 }
 
 /// Recursively flatten `node` and its (non-collapsed) subtree into
@@ -272,6 +330,9 @@ pub(super) fn pages_content_width(
         .fold(viewport_w, f32::max)
 }
 
+/// Kind label of a 3D stage, whose parts follow it as rows of their own.
+const STAGE_KIND: &str = "3D";
+
 /// Human-readable kind label for the layer row's `kind_label`.
 pub(super) fn kind_label(node: &PenNode) -> &'static str {
     match node {
@@ -283,7 +344,7 @@ pub(super) fn kind_label(node: &PenNode) -> &'static str {
                 .as_deref()
                 .is_some_and(|v| v.starts_with(op_editor_core::model3d::PREFIX)) =>
         {
-            "3D"
+            STAGE_KIND
         }
         PenNode::Rectangle(_) => "Rectangle",
         PenNode::Ellipse(_) => "Ellipse",
