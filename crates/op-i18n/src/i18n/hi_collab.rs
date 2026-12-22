@@ -724,6 +724,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "मेल खाते फ़र जोड़ें · बंद",
         "rig.binding.cancel" => "रद्द करें",
         "rig.binding.apply" => "लागू करें",
-        _ => return None,
+        _ => return super::hi_model3d::lookup(key),
     })
 }

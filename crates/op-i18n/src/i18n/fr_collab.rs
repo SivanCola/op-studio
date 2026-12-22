@@ -720,6 +720,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "Lier la fourrure assortie · Non",
         "rig.binding.cancel" => "Annuler",
         "rig.binding.apply" => "Appliquer",
-        _ => return None,
+        _ => return super::fr_model3d::lookup(key),
     })
 }

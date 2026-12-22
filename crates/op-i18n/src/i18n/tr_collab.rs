@@ -720,6 +720,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "Eşleşen tüyleri bağla · Kapalı",
         "rig.binding.cancel" => "İptal",
         "rig.binding.apply" => "Uygula",
-        _ => return None,
+        _ => return super::tr_model3d::lookup(key),
     })
 }

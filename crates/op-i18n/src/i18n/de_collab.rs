@@ -720,6 +720,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "Passendes Fell koppeln · Aus",
         "rig.binding.cancel" => "Abbrechen",
         "rig.binding.apply" => "Anwenden",
-        _ => return None,
+        _ => return super::de_model3d::lookup(key),
     })
 }

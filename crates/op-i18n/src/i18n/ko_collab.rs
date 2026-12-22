@@ -736,6 +736,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "짝이 되는 털 연동 · 끔",
         "rig.binding.cancel" => "취소",
         "rig.binding.apply" => "적용",
-        _ => return None,
+        _ => return super::ko_model3d::lookup(key),
     })
 }

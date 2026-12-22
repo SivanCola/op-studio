@@ -760,6 +760,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "Link matching fur · Off",
         "rig.binding.cancel" => "Cancel",
         "rig.binding.apply" => "Apply",
-        _ => return None,
+        _ => return super::en_model3d::lookup(key),
     })
 }

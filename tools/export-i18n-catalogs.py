@@ -19,8 +19,8 @@ LOCALE_FILE = I18N_DIR.parent / "locale.rs"
 # intentional catalog size"). The two live apart, so adding keys means
 # bumping BOTH — the Studio entry surface bumped the Rust one and left
 # this at 1717, which only the WASM bundle job noticed.
-EXPECTED_KEY_COUNT = 2261
-TABLE_SUFFIXES = ("", "_git", "_panel", "_collab")
+EXPECTED_KEY_COUNT = 2327
+TABLE_SUFFIXES = ("", "_git", "_panel", "_collab", "_model3d")
 
 # Module stem, Locale variant, and the exact value returned by Locale::code().
 # validate_locale_codes() rejects drift between this export contract and Rust.

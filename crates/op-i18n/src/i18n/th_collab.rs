@@ -722,6 +722,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "เชื่อมขนที่เข้าคู่ · ปิด",
         "rig.binding.cancel" => "ยกเลิก",
         "rig.binding.apply" => "นำไปใช้",
-        _ => return None,
+        _ => return super::th_model3d::lookup(key),
     })
 }

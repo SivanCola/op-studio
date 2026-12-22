@@ -720,6 +720,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "Vincular pelo a juego · No",
         "rig.binding.cancel" => "Cancelar",
         "rig.binding.apply" => "Aplicar",
-        _ => return None,
+        _ => return super::es_model3d::lookup(key),
     })
 }

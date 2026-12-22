@@ -732,6 +732,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "Liên kết lông tương ứng · Tắt",
         "rig.binding.cancel" => "Hủy",
         "rig.binding.apply" => "Áp dụng",
-        _ => return None,
+        _ => return super::vi_model3d::lookup(key),
     })
 }

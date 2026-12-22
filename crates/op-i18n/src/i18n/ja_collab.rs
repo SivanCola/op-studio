@@ -736,6 +736,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "対応する毛束を連動 · オフ",
         "rig.binding.cancel" => "キャンセル",
         "rig.binding.apply" => "適用",
-        _ => return None,
+        _ => return super::ja_model3d::lookup(key),
     })
 }

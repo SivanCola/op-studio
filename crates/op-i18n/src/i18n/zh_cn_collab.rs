@@ -720,6 +720,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "rig.binding.linkOff" => "同步同组配套毛束 · 关",
         "rig.binding.cancel" => "取消",
         "rig.binding.apply" => "应用绑定",
-        _ => return None,
+        _ => return super::zh_cn_model3d::lookup(key),
     })
 }
