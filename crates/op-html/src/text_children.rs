@@ -411,7 +411,7 @@ fn inline_row(id: String, children: Vec<PenNode>) -> PenNode {
             align_items: Some(AlignItems::Center),
             ..Default::default()
         },
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         slot: None,
@@ -478,7 +478,7 @@ fn empty_strut(id: String, height: f64) -> PenNode {
             height: Some(SizingBehavior::Number(height)),
             ..Default::default()
         },
-        children: Some(Vec::new()),
+        children: Some(Vec::new().into()),
         image_search_query: None,
         reusable: None,
         slot: None,
@@ -512,7 +512,7 @@ fn anonymous_line_box(id: String, definite_width: bool, children: Vec<PenNode>) 
             align_items: Some(AlignItems::Center),
             ..Default::default()
         },
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         slot: None,

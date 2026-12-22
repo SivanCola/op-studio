@@ -123,7 +123,7 @@ pub(super) fn wrap_grid_rows(
                 align_items: align_items.clone(),
                 ..Default::default()
             },
-            children: Some(row_children),
+            children: Some(row_children.into()),
             image_search_query: None,
             reusable: None,
             slot: None,

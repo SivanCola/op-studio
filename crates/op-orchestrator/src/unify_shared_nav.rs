@@ -657,10 +657,8 @@ fn restore_tab_position(node: &mut PenNode, snapshot: &TabPositionSnapshot) {
 fn clear_position_metadata(node: &mut PenNode) {
     node.base_mut().name = None;
     set_events(node, None);
-    if node.children().is_some() {
-        for child in node.children_mut().into_iter().flatten() {
-            clear_position_metadata(child);
-        }
+    for child in node.existing_children_mut().into_iter().flatten() {
+        clear_position_metadata(child);
     }
 }
 
@@ -710,14 +708,8 @@ fn restore_content_walk<'a>(
         }
         _ => {}
     }
-    // `children_mut()` materializes an empty `children: []` on container
-    // variants. Only borrow it when children already exist; active-style
-    // normalization must not change optional-child structure merely by
-    // traversing a leaf rectangle such as an active indicator.
-    if node.children().is_some() {
-        for child in node.children_mut().into_iter().flatten() {
-            restore_content_walk(child, texts, icons);
-        }
+    for child in node.existing_children_mut().into_iter().flatten() {
+        restore_content_walk(child, texts, icons);
     }
 }
 

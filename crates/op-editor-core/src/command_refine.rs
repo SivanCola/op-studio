@@ -113,7 +113,7 @@ fn ensure_unique_node_ids_with_allocator(
             fix: format!("Reminted duplicate/blank id (was {original:?})"),
         });
     }
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             ensure_unique_node_ids_with_allocator(child, allocator, taken, fixes)?;
         }
@@ -236,7 +236,7 @@ fn ensure_unique_node_ids(root: &mut PenNode, fixes: &mut Vec<RefineFix>) {
             });
         }
         used.insert(final_id);
-        if let Some(children) = node.children_mut() {
+        if let Some(children) = node.existing_children_mut() {
             for child in children {
                 walk(child, used, counters, fixes);
             }
@@ -284,7 +284,7 @@ fn normalize_icon_font_dimensions(node: &mut PenNode, fixes: &mut Vec<RefineFix>
             });
         }
     }
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             normalize_icon_font_dimensions(child, fixes);
         }
@@ -323,7 +323,7 @@ fn sanitize_screen_frame_bounds(node: &mut PenNode, fixes: &mut Vec<RefineFix>) 
             }
         }
     }
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             sanitize_screen_frame_bounds(child, fixes);
         }
@@ -395,7 +395,7 @@ fn apply_no_emoji_icon_heuristic(node: &mut PenNode, fixes: &mut Vec<RefineFix>)
             }
         }
     }
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             apply_no_emoji_icon_heuristic(child, fixes);
         }
@@ -437,7 +437,7 @@ fn collapse_spaces(s: &str) -> String {
 
 fn sanitize_auto_layout_child_positions(node: &mut PenNode, fixes: &mut Vec<RefineFix>) {
     let parent_auto_layout = node.is_auto_layout_container();
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             if parent_auto_layout {
                 let id = child.base().id.clone();

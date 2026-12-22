@@ -396,7 +396,7 @@ fn map_placeholder(
     let node = PenNode::Frame(FrameNode {
         base: base(context, &element.tag, style),
         container,
-        children: Some(Vec::new()),
+        children: Some(Vec::new().into()),
         image_search_query: None,
         reusable: None,
         slot: None,

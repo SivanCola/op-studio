@@ -19,7 +19,7 @@
 use std::collections::BTreeMap;
 
 use jian_ops_schema::node::base::NumberOrExpression;
-use jian_ops_schema::node::{BoolOrExpression, CornerRadius, Padding, PenNode};
+use jian_ops_schema::node::{BoolOrExpression, CornerRadius, NodeList, Padding, PenNode};
 use jian_ops_schema::sizing::SizingBehavior;
 use jian_ops_schema::style::{PenFill, StrokeThickness};
 use jian_ops_schema::variable::{VariableDefinition, VariableScalar, VariableValue};
@@ -186,7 +186,7 @@ pub fn children(node: &PenNode) -> &[PenNode] {
         PenNode::Tabs(n) => n.children.as_ref(),
         _ => None,
     };
-    kids.map(Vec::as_slice).unwrap_or(&[])
+    kids.map(NodeList::as_slice).unwrap_or(&[])
 }
 
 /// A node's `role` (`PenNodeBase.role`), if set.

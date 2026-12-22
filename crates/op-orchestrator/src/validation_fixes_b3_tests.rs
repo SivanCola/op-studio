@@ -299,7 +299,7 @@ fn add_child_with_fill_color_builds_fill() {
         jian_ops_schema::node::PenNode::Frame(f) => {
             f.children.as_ref().cloned().unwrap_or_default()
         }
-        _ => vec![],
+        _ => Default::default(),
     };
     assert_eq!(children.len(), 1, "parent should now have 1 child");
     let child = &children[0];
@@ -342,7 +342,7 @@ fn add_child_path_type_uses_default_icon_size() {
         jian_ops_schema::node::PenNode::Frame(f) => {
             f.children.as_ref().cloned().unwrap_or_default()
         }
-        _ => vec![],
+        _ => Default::default(),
     };
     assert_eq!(children.len(), 1, "parent should now have 1 child");
     if let jian_ops_schema::node::PenNode::Path(p) = &children[0] {
@@ -388,7 +388,7 @@ fn add_child_frame_with_corner_radius() {
         jian_ops_schema::node::PenNode::Frame(f) => {
             f.children.as_ref().cloned().unwrap_or_default()
         }
-        _ => vec![],
+        _ => Default::default(),
     };
     assert_eq!(children.len(), 1);
     if let jian_ops_schema::node::PenNode::Frame(f) = &children[0] {
@@ -491,7 +491,7 @@ fn add_child_rectangle_type_is_built() {
         jian_ops_schema::node::PenNode::Frame(f) => {
             f.children.as_ref().cloned().unwrap_or_default()
         }
-        _ => vec![],
+        _ => Default::default(),
     };
     assert_eq!(children.len(), 1, "parent should have 1 child");
     assert!(

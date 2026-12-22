@@ -33,7 +33,7 @@ fn frame(id: &str, children: Vec<PenNode>) -> PenNode {
             height: Some(SizingBehavior::Number(100.0)),
             ..Default::default()
         },
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         screen: None,

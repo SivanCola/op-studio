@@ -76,7 +76,7 @@ fn assign_ids(node: &mut PenNode, id: String) {
         base.explain = None;
     }
     base.id = id.clone();
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for (index, child) in children.iter_mut().enumerate() {
             assign_ids(child, format!("{id}_{index}"));
         }

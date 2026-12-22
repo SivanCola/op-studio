@@ -611,11 +611,11 @@ pub fn enrich_nodes_from_html_hints(nodes: &mut [PenNode], hints: &HashMap<Strin
             _ => {}
         }
         // Recurse into children.
-        let kids: Option<&mut Vec<PenNode>> = match node {
-            PenNode::Frame(n) => n.children.as_mut(),
-            PenNode::Group(n) => n.children.as_mut(),
-            PenNode::Rectangle(n) => n.children.as_mut(),
-            PenNode::Ref(n) => n.children.as_mut(),
+        let kids: Option<&mut [PenNode]> = match node {
+            PenNode::Frame(n) => n.children.as_deref_mut(),
+            PenNode::Group(n) => n.children.as_deref_mut(),
+            PenNode::Rectangle(n) => n.children.as_deref_mut(),
+            PenNode::Ref(n) => n.children.as_deref_mut(),
             _ => None,
         };
         if let Some(c) = kids {

@@ -310,7 +310,7 @@ fn build_rows(
                 justify_content: justify_content.clone(),
                 ..Default::default()
             },
-            children: Some(row_children),
+            children: Some(row_children.into()),
             image_search_query: None,
             reusable: None,
             slot: None,
@@ -415,7 +415,7 @@ mod integration_tests {
         };
         (
             flex.container.layout.clone(),
-            flex.children.as_ref().map(Vec::len).unwrap_or(0),
+            flex.children.as_ref().map_or(0, |children| children.len()),
             result.warnings,
         )
     }

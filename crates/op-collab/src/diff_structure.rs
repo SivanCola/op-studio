@@ -1,6 +1,9 @@
 use std::collections::BTreeSet;
 
-use jian_ops_schema::{node::PenNode, PenDocument};
+use jian_ops_schema::{
+    node::{NodeList, PenNode},
+    PenDocument,
+};
 
 use crate::{
     apply_tree::{child_slot, child_slot_mut},
@@ -159,7 +162,7 @@ fn require_basic(id: &str, node: &PenNode) -> Result<(), DiffError> {
 
 fn node_shell(node: &PenNode) -> PenNode {
     let mut shell = node.clone();
-    let child_shape = child_slot(node).cloned().flatten().map(|_| Vec::new());
+    let child_shape = child_slot(node).cloned().flatten().map(|_| NodeList::new());
     if let Some(slot) = child_slot_mut(&mut shell) {
         *slot = child_shape;
     }

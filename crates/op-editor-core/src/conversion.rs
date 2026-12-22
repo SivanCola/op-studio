@@ -295,7 +295,7 @@ fn remap_node_by_source_id(
     }
     node.base_mut().id = target_id.clone();
     out.insert(source_id, target_id);
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             if !remap_node_by_source_id(child, existing_ids, allocator, taken, out)? {
                 return Ok(false);

@@ -455,7 +455,7 @@ fn replace_in(nodes: &mut [PenNode], id: &str, slot: &mut Option<PenNode>) -> bo
             }
             return false;
         }
-        if let Some(children) = node.children_mut() {
+        if let Some(children) = node.existing_children_mut() {
             if replace_in(children, id, slot) {
                 return true;
             }

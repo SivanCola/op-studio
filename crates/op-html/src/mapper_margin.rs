@@ -392,7 +392,7 @@ fn wrap(context: &mut MapCtx<'_>, mut node: PenNode, edges: Edges) -> PenNode {
             ..Default::default()
         },
         container: ContainerProps::default(),
-        children: Some(vec![node]),
+        children: Some(vec![node].into()),
         image_search_query: None,
         reusable: None,
         slot: None,

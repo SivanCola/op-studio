@@ -370,7 +370,7 @@ impl<'a> SnapshotCtx<'a> {
             base,
             container,
             breakpoint: None,
-            children: Some(children),
+            children: Some(children.into()),
             image_search_query: None,
             reusable: None,
             slot: None,

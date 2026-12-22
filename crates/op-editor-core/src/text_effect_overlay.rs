@@ -160,11 +160,11 @@ pub fn normalize_generated_order(nodes: &mut [PenNode]) {
             .and_then(|v| pair(&v).map(|p| p.front_index))
             == Some(1)
         {
-            if let Some(kids) = node.children_mut() {
+            if let Some(kids) = node.existing_children_mut() {
                 kids.swap(0, 1);
             }
         }
-        if let Some(kids) = node.children_mut() {
+        if let Some(kids) = node.existing_children_mut() {
             normalize_generated_order(kids);
         }
     }

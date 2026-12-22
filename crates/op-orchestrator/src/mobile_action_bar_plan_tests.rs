@@ -135,7 +135,7 @@ fn pinned_action_plan_preserves_ambiguous_and_existing_layouts() {
             "no action" => {
                 nodes[0].base_mut().role = None;
                 if let PenNode::Frame(frame) = &mut nodes[0] {
-                    frame.children = Some(vec![]);
+                    frame.children = Some(vec![].into());
                 }
             }
             _ => unreachable!(),

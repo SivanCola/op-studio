@@ -416,7 +416,7 @@ pub fn import_html_with_resources(
     let root = PenNode::Frame(FrameNode {
         base,
         container,
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         slot: None,

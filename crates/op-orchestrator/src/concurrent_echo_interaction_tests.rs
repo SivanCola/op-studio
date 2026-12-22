@@ -199,7 +199,7 @@ fn interaction_snapshot_allows_geometry_but_not_moving_a_control_out_of_local_sc
     let PenNode::Frame(root) = &mut state.doc.children[0] else {
         panic!()
     };
-    let control = root.children.as_mut().unwrap().remove(0);
+    let control = root.children.as_mut().unwrap().to_mut().remove(0);
     state.doc.children.push(control);
     assert!(!snapshot.matches(&state, &["root".into(), "quantity".into()]));
 }

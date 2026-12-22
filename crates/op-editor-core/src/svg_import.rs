@@ -252,7 +252,7 @@ impl EditorState {
                 ..Default::default()
             },
             container: ContainerProps::default(),
-            children: Some(built),
+            children: Some(built.into()),
             state: None,
             bindings: None,
             events: None,

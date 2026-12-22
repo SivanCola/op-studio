@@ -574,7 +574,7 @@ mod tests {
         else {
             panic!()
         };
-        frame.children.unwrap_or_default()
+        frame.children.unwrap_or_default().into_vec()
     }
 
     #[test]

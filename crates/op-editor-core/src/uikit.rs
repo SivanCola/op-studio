@@ -198,7 +198,7 @@ fn frame(
             height: Some(sh),
             ..Default::default()
         },
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         screen: None,

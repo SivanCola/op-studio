@@ -237,7 +237,7 @@ fn bind_node(node: &mut PenNode, refs: &ColorRefs) {
             }
         }
     }
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             bind_node(child, refs);
         }

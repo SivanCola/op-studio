@@ -474,12 +474,12 @@ fn container_mut(node: &mut PenNode) -> Option<&mut ContainerProps> {
     }
 }
 
-fn existing_children_mut(node: &mut PenNode) -> Option<&mut Vec<PenNode>> {
+fn existing_children_mut(node: &mut PenNode) -> Option<&mut [PenNode]> {
     match node {
-        PenNode::Frame(n) => n.children.as_mut(),
-        PenNode::Group(n) => n.children.as_mut(),
-        PenNode::Rectangle(n) => n.children.as_mut(),
-        PenNode::Ref(n) => n.children.as_mut(),
+        PenNode::Frame(n) => n.children.as_deref_mut(),
+        PenNode::Group(n) => n.children.as_deref_mut(),
+        PenNode::Rectangle(n) => n.children.as_deref_mut(),
+        PenNode::Ref(n) => n.children.as_deref_mut(),
         _ => None,
     }
 }

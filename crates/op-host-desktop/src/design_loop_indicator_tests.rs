@@ -23,7 +23,7 @@ fn frame_node(id: &str) -> PenNode {
             ..Default::default()
         },
         container: ContainerProps::default(),
-        children: Some(Vec::new()),
+        children: Some(Vec::new().into()),
         image_search_query: None,
         reusable: None,
         screen: None,

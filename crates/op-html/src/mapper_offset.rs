@@ -185,7 +185,7 @@ fn wrap(
             ..Default::default()
         },
         container,
-        children: Some(vec![node]),
+        children: Some(vec![node].into()),
         image_search_query: None,
         reusable: None,
         slot: None,

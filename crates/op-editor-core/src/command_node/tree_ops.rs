@@ -23,7 +23,7 @@ pub fn replace_node_in_children(
         }
     }
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = crate::walkers::children_holding(child, target) {
             if replace_node_in_children(grand, target, replacement) {
                 return true;
             }
@@ -66,7 +66,7 @@ fn insert_into_parent(
     }
     let mut carry = node;
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = crate::walkers::children_holding(child, parent) {
             match insert_into_parent(grand, parent, carry, index) {
                 Ok(()) => return Ok(()),
                 Err(returned) => carry = returned,
@@ -170,7 +170,7 @@ fn remap_collect(
         let new = fresh.as_str().to_string();
         node.base_mut().id = new.clone();
         map.push((old, new));
-        if let Some(children) = node.children_mut() {
+        if let Some(children) = node.existing_children_mut() {
             remap_collect(children, allocator, taken, map)?;
         }
     }

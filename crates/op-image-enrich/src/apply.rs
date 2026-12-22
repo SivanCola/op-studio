@@ -99,7 +99,7 @@ pub fn apply_result(state: &mut EditorState, node_id: &NodeId, url: &str) -> boo
                         highlights: None,
                         shadows: None,
                     })]);
-                    frame.children = Some(Vec::new());
+                    frame.children = Some(Vec::new().into());
                 }
             }
             true
@@ -129,7 +129,7 @@ pub fn apply_result(state: &mut EditorState, node_id: &NodeId, url: &str) -> boo
                         highlights: None,
                         shadows: None,
                     })]);
-                    rect.children = Some(Vec::new());
+                    rect.children = Some(Vec::new().into());
                 }
             }
             true

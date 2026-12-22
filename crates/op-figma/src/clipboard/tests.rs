@@ -291,7 +291,7 @@ fn fix_unresolved_images_recurses_into_frame_children() {
     let mut nodes = vec![PenNode::Frame(FrameNode {
         base: base(),
         container: ContainerProps::default(),
-        children: Some(vec![inner]),
+        children: Some(vec![inner].into()),
         image_search_query: None,
         reusable: None,
         screen: None,

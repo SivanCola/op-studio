@@ -120,7 +120,7 @@ fn frame_with_children_and_empty_image_fill_untouched() {
     let PenNode::Frame(frame) = find_active_node(&sink, "bg") else {
         panic!("a background-image container is a design, not a slot");
     };
-    assert_eq!(frame.children.as_ref().map(Vec::len), Some(1));
+    assert_eq!(frame.children.as_ref().map(|list| list.len()), Some(1));
     assert!(
         sink.applied.iter().all(
             |cmd| !matches!(cmd, EditorCommand::PatchNodeData { node_id, .. }

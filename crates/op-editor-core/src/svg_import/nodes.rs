@@ -42,7 +42,7 @@ pub(super) fn element_to_node_ctx(
                 ..Default::default()
             },
             container: ContainerProps::default(),
-            children: Some(kids),
+            children: Some(kids.into()),
             state: None,
             bindings: None,
             events: None,

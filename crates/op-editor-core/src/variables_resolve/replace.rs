@@ -167,7 +167,7 @@ fn replace_in_node(
             }
         }
     }
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             replace_in_node(child, token, new, vars, theme);
         }

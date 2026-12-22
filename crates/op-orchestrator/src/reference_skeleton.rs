@@ -198,7 +198,7 @@ fn bake_resolved_sizes(node: &mut PenNode, sizes: &HashMap<String, (f64, f64)>) 
             node.set_height_px(*height);
         }
     }
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             bake_resolved_sizes(child, sizes);
         }

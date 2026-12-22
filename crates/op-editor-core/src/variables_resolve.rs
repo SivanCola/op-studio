@@ -407,7 +407,7 @@ pub fn resolve_node_for_canvas(node: &mut PenNode, vars: Option<&Vars>, theme: &
     }
 
     // Recurse.
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children {
             changed |= resolve_node_for_canvas(child, vars, theme);
         }

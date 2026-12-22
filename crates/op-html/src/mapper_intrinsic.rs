@@ -223,7 +223,7 @@ mod tests {
                 ..Default::default()
             },
             container,
-            children: Some(vec![child]),
+            children: Some(vec![child].into()),
             image_search_query: None,
             reusable: None,
             slot: None,

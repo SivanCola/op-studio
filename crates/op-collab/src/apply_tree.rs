@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 
-use jian_ops_schema::{node::PenNode, PenDocument};
+use jian_ops_schema::{
+    node::{NodeList, PenNode},
+    PenDocument,
+};
 
 use crate::{apply_budget::ValidationBudget, ApplyLimits, CollabApplyError, PageRef};
 
@@ -228,7 +231,7 @@ pub(crate) fn siblings_mut<'a>(
     let slot = child_slot_mut(parent).ok_or_else(|| CollabApplyError::ParentNotContainer {
         parent_id: parent_id.to_owned(),
     })?;
-    Ok(slot.get_or_insert_with(Vec::new))
+    Ok(slot.get_or_insert_with(NodeList::new).to_mut())
 }
 
 pub(crate) fn find_node<'a>(
@@ -372,10 +375,10 @@ pub(crate) fn children(node: &PenNode) -> Option<&[PenNode]> {
 }
 
 fn children_mut(node: &mut PenNode) -> Option<&mut Vec<PenNode>> {
-    child_slot_mut(node).and_then(Option::as_mut)
+    child_slot_mut(node)?.as_mut().map(NodeList::to_mut)
 }
 
-pub(crate) fn child_slot(node: &PenNode) -> Option<&Option<Vec<PenNode>>> {
+pub(crate) fn child_slot(node: &PenNode) -> Option<&Option<NodeList>> {
     match node {
         PenNode::Frame(node) => Some(&node.children),
         PenNode::Group(node) => Some(&node.children),
@@ -386,7 +389,7 @@ pub(crate) fn child_slot(node: &PenNode) -> Option<&Option<Vec<PenNode>>> {
     }
 }
 
-pub(crate) fn child_slot_mut(node: &mut PenNode) -> Option<&mut Option<Vec<PenNode>>> {
+pub(crate) fn child_slot_mut(node: &mut PenNode) -> Option<&mut Option<NodeList>> {
     match node {
         PenNode::Frame(node) => Some(&mut node.children),
         PenNode::Group(node) => Some(&mut node.children),

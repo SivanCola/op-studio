@@ -388,21 +388,21 @@ fn patch_source(source: &mut ImageSrc, cache: &mut BlobCache) -> usize {
 /// Patch one node's image fills, then recurse into its children.
 fn patch_node(node: &mut PenNode, cache: &mut BlobCache) -> usize {
     let mut count = 0;
-    let children: Option<&mut Vec<PenNode>> = match node {
+    let children: Option<&mut [PenNode]> = match node {
         PenNode::Frame(f) => {
             count += patch_fills(&mut f.container.fill, cache);
             count += patch_stroke(&mut f.container.stroke, cache);
-            f.children.as_mut()
+            f.children.as_deref_mut()
         }
         PenNode::Group(g) => {
             count += patch_fills(&mut g.container.fill, cache);
             count += patch_stroke(&mut g.container.stroke, cache);
-            g.children.as_mut()
+            g.children.as_deref_mut()
         }
         PenNode::Rectangle(r) => {
             count += patch_fills(&mut r.container.fill, cache);
             count += patch_stroke(&mut r.container.stroke, cache);
-            r.children.as_mut()
+            r.children.as_deref_mut()
         }
         PenNode::Ellipse(e) => {
             count += patch_fills(&mut e.fill, cache);
@@ -484,9 +484,9 @@ fn patch_node(node: &mut PenNode, cache: &mut BlobCache) -> usize {
         PenNode::Tabs(tabs) => {
             count += patch_fills(&mut tabs.fill, cache);
             count += patch_stroke(&mut tabs.stroke, cache);
-            tabs.children.as_mut()
+            tabs.children.as_deref_mut()
         }
-        PenNode::Ref(r) => r.children.as_mut(),
+        PenNode::Ref(r) => r.children.as_deref_mut(),
     };
     if let Some(children) = children {
         for child in children {

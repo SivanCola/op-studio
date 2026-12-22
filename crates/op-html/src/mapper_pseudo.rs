@@ -91,7 +91,7 @@ pub(crate) fn map_pseudo(
     let node = PenNode::Frame(FrameNode {
         base,
         container,
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         slot: None,

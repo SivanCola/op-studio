@@ -147,7 +147,7 @@ fn params_parse_per_kind_and_reject_bad_input() {
 fn materialized_ids_derive_from_generator_id_and_path() {
     let mut outer = rect("outer", 1.0);
     if let PenNode::Rectangle(r) = &mut outer {
-        r.children = Some(vec![rect("a", 1.0), rect("b", 1.0)]);
+        r.children = Some(vec![rect("a", 1.0), rect("b", 1.0)].into());
     }
     let out = materialize_children("n7", vec![rect("x", 1.0), outer]).expect("ok");
     assert_eq!(out[0].id_str(), "n7_g0");
@@ -345,7 +345,7 @@ fn materialize_enforces_node_and_depth_limits() {
     for _ in 0..MAX_GENERATED_DEPTH {
         let mut parent = rect("wrap", 1.0);
         if let PenNode::Rectangle(r) = &mut parent {
-            r.children = Some(vec![deep]);
+            r.children = Some(vec![deep].into());
         }
         deep = parent;
     }

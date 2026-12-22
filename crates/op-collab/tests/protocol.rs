@@ -37,7 +37,7 @@ fn nested_frame_document(depth: usize) -> PenDocument {
         let PenNode::Frame(frame) = &mut node else {
             unreachable!("the fixture always builds frames");
         };
-        frame.children = child.take().map(|node| vec![node]);
+        frame.children = child.take().map(|node| vec![node]).map(Into::into);
         child = Some(node);
     }
     let mut document: PenDocument =

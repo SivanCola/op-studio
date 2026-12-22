@@ -528,7 +528,7 @@ fn repair_entry(entry: &mut Arc<PenNode>, id: &NodeId, replacement: &PenNode) {
     let target = if node.id_str() == id.as_str() {
         Some(node)
     } else {
-        node.children_mut()
+        node.existing_children_mut()
             .and_then(|c| crate::walkers::find_node_mut(c, id))
     };
     if let Some(t) = target {

@@ -104,7 +104,7 @@ pub fn frame(
             height: Some(SizingBehavior::Number(h)),
             ..Default::default()
         },
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         screen: None,
@@ -129,7 +129,7 @@ pub fn group(id: &str, name: &str, children: Vec<PenNode>) -> PenNode {
             ..Default::default()
         },
         container: ContainerProps::default(),
-        children: Some(children),
+        children: Some(children.into()),
         state: None,
         bindings: None,
         events: None,

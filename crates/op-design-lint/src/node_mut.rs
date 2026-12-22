@@ -10,7 +10,7 @@
 //! always matches in practice, but the defensive no-op keeps the
 //! `FixReport` total-counting honest.
 
-use jian_ops_schema::node::{CornerRadius, Padding, PenNode};
+use jian_ops_schema::node::{CornerRadius, NodeList, Padding, PenNode};
 use jian_ops_schema::sizing::{SizingBehavior, SizingKeyword};
 use jian_ops_schema::style::PenStroke;
 use serde_json::Value;
@@ -150,9 +150,9 @@ pub fn detach_child(parent: &mut PenNode, node_id: &str) -> bool {
 /// kinds and for containers whose `children` field is unset.
 fn children_mut(node: &mut PenNode) -> Option<&mut Vec<PenNode>> {
     match node {
-        PenNode::Frame(n) => n.children.as_mut(),
-        PenNode::Group(n) => n.children.as_mut(),
-        PenNode::Rectangle(n) => n.children.as_mut(),
+        PenNode::Frame(n) => n.children.as_mut().map(NodeList::to_mut),
+        PenNode::Group(n) => n.children.as_mut().map(NodeList::to_mut),
+        PenNode::Rectangle(n) => n.children.as_mut().map(NodeList::to_mut),
         _ => None,
     }
 }

@@ -46,16 +46,44 @@ pub fn find_node_mut<'a>(children: &'a mut [PenNode], id: &NodeId) -> Option<&'a
         if child.id_str() == id.as_str() {
             return Some(child);
         }
-        if child.children().is_none() {
-            continue;
-        }
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, id) {
             if let Some(hit) = find_node_mut(grand, id) {
                 return Some(hit);
             }
         }
     }
     None
+}
+
+/// Mutable access to `node`'s children for an edit to `id`, if it is among
+/// their subtrees.
+///
+/// Child lists are shared with undo history until borrowed mutably, so walks
+/// looking for one node must only do that on the way to it.
+pub(crate) fn children_holding<'a>(
+    node: &'a mut PenNode,
+    id: &NodeId,
+) -> Option<&'a mut Vec<PenNode>> {
+    if !contains_node(node.children()?, id) {
+        return None;
+    }
+    node.existing_children_mut()
+}
+
+/// [`children_holding`] for an edit to any node of `ids`.
+pub(crate) fn children_holding_any<'a>(
+    node: &'a mut PenNode,
+    ids: &HashSet<&str>,
+) -> Option<&'a mut Vec<PenNode>> {
+    fn holds(nodes: &[PenNode], ids: &HashSet<&str>) -> bool {
+        nodes.iter().any(|node| {
+            ids.contains(node.id_str()) || node.children().is_some_and(|nodes| holds(nodes, ids))
+        })
+    }
+    if !holds(node.children()?, ids) {
+        return None;
+    }
+    node.existing_children_mut()
 }
 
 /// True when `id` resolves to a node anywhere in the forest.
@@ -83,7 +111,7 @@ pub fn remove_from_children(children: &mut Vec<PenNode>, target: &NodeId) -> boo
         return true;
     }
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, target) {
             if remove_from_children(grand, target) {
                 return true;
             }
@@ -100,7 +128,7 @@ pub fn extract_node(children: &mut Vec<PenNode>, target: &NodeId) -> Option<PenN
         return Some(children.remove(idx));
     }
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, target) {
             if let Some(extracted) = extract_node(grand, target) {
                 return Some(extracted);
             }
@@ -124,7 +152,7 @@ pub fn insert_before_in_children(
     }
     let mut carry = node;
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, anchor) {
             match insert_before_in_children(grand, anchor, carry) {
                 Ok(()) => return Ok(()),
                 Err(returned) => carry = returned,
@@ -148,7 +176,7 @@ pub fn insert_after_in_children(
     }
     let mut carry = node;
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, anchor) {
             match insert_after_in_children(grand, anchor, carry) {
                 Ok(()) => return Ok(()),
                 Err(returned) => carry = returned,
@@ -179,7 +207,7 @@ pub fn append_into(
     }
     let mut carry = node;
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, parent) {
             match append_into(grand, parent, carry) {
                 Ok(()) => return Ok(()),
                 Err(returned) => carry = returned,
@@ -211,7 +239,7 @@ pub fn prepend_into(
     }
     let mut carry = node;
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, parent) {
             match prepend_into(grand, parent, carry) {
                 Ok(()) => return Ok(()),
                 Err(returned) => carry = returned,
@@ -241,7 +269,7 @@ pub fn reorder_in_children(
         }
     }
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = children_holding(child, target) {
             if reorder_in_children(grand, target, direction) {
                 return true;
             }
@@ -344,7 +372,7 @@ pub fn deep_clone_with_allocator(
     let mut clone = node.clone();
     let new_id = allocator.allocate(taken)?;
     clone.base_mut().id = new_id.into();
-    if let Some(children) = clone.children_mut() {
+    if let Some(children) = clone.existing_children_mut() {
         let fresh: Result<Vec<PenNode>, IdAllocError> = children
             .iter()
             .map(|child| deep_clone_with_allocator(child, allocator, taken))
@@ -486,19 +514,9 @@ pub fn is_ancestor_in_set(children: &[PenNode], target: &NodeId, set: &[NodeId])
 /// by the caller), so this walk never re-checks visibility / lock
 /// state itself.
 ///
-/// Recursion is gated on the IMMUTABLE [`PenNodeExt::children`] check
-/// first, only reaching for [`PenNodeExt::children_mut`] when that
-/// already reports `Some`. `children_mut` eagerly upgrades a
-/// container-capable node's `children: None` to `Some(vec![])`
-/// (`Option::get_or_insert_with`) — harmless for the few nodes
-/// `find_node_mut`'s per-id search happened to pass over in the old
-/// three-walk body, but this walk visits every node in the forest
-/// exactly once, so calling `children_mut` unconditionally here would
-/// silently materialize an empty `children` list on every leaf
-/// Rectangle/Frame in the document on every drag frame — bloating the
-/// in-memory doc and any subsequent `.op` serialization. A node with
-/// no children has nothing left to translate inside it either way, so
-/// skipping it is both cheaper and correct.
+/// Only subtrees holding an editable id are borrowed mutably: that keeps the
+/// rest shared with undo history, and `children_mut` would also turn a
+/// container's absent `children` into an empty list.
 pub fn translate_editable_subtree(
     children: &mut [PenNode],
     editable: &HashSet<&str>,
@@ -516,19 +534,15 @@ pub fn translate_editable_subtree(
         }
         let child_is_flex = child.is_auto_layout_container();
         let child_ancestor_in_set = ancestor_in_set || in_set;
-        if child.children().is_some() {
-            if let Some(grand) = child.children_mut() {
-                if translate_editable_subtree(
-                    grand,
-                    editable,
-                    dx,
-                    dy,
-                    child_is_flex,
-                    child_ancestor_in_set,
-                ) {
-                    moved = true;
-                }
-            }
+        if let Some(grand) = children_holding_any(child, editable) {
+            moved |= translate_editable_subtree(
+                grand,
+                editable,
+                dx,
+                dy,
+                child_is_flex,
+                child_ancestor_in_set,
+            );
         }
     }
     moved

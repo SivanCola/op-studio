@@ -50,7 +50,7 @@ pub fn build_leaf_node(
                 height: Some(h),
                 ..Default::default()
             },
-            children: Some(Vec::new()),
+            children: Some(Vec::new().into()),
             image_search_query: None,
             reusable: None,
             screen: None,
@@ -71,7 +71,7 @@ pub fn build_leaf_node(
                 height: Some(h),
                 ..Default::default()
             },
-            children: Some(Vec::new()),
+            children: Some(Vec::new().into()),
             state: None,
             bindings: None,
             events: None,
@@ -295,7 +295,7 @@ fn build_widget_node(
             width: Some(w),
             height: Some(h),
             tabs: Some(Vec::new()),
-            children: Some(Vec::new()),
+            children: Some(Vec::new().into()),
             ..Default::default()
         }),
         _ => return None,

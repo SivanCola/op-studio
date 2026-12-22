@@ -633,7 +633,7 @@ mod tests {
         };
         assert_eq!(expanded.base.id, "loop");
         assert_eq!(
-            expanded.children.as_ref().map(Vec::len),
+            expanded.children.as_ref().map(|list| list.len()),
             Some(0),
             "the cyclic inner ref is dropped"
         );

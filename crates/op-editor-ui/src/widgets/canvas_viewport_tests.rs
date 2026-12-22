@@ -243,7 +243,7 @@ fn named_frame_node(id: &str, name: &str) -> PenNode {
             height: Some(SizingBehavior::Number(200.0)),
             ..Default::default()
         },
-        children: Some(Vec::new()),
+        children: Some(Vec::new().into()),
         image_search_query: None,
         reusable: None,
         screen: None,

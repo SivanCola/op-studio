@@ -21,7 +21,7 @@ pub fn frame_node(
     PenNode::Frame(FrameNode {
         base,
         container,
-        children,
+        children: children.map(Into::into),
         image_search_query: None,
         reusable,
         screen: None,
@@ -46,7 +46,7 @@ pub fn group_node(
     PenNode::Group(GroupNode {
         base,
         container,
-        children,
+        children: children.map(Into::into),
         state: None,
         bindings: None,
         events: None,

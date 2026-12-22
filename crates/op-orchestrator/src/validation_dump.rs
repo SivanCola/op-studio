@@ -8,7 +8,7 @@
 #![allow(dead_code)]
 
 use jian_ops_schema::node::text::TextContent;
-use jian_ops_schema::node::PenNode;
+use jian_ops_schema::node::{NodeList, PenNode};
 use jian_ops_schema::sizing::SizingBehavior;
 use jian_ops_schema::style::{PenFill, PenStroke, StrokeThickness};
 use op_editor_core::EditorState;
@@ -440,7 +440,7 @@ fn stroke_thickness_value(thickness: &StrokeThickness) -> f32 {
     }
 }
 
-fn node_children(node: &PenNode) -> Option<&Vec<PenNode>> {
+fn node_children(node: &PenNode) -> Option<&NodeList> {
     match node {
         PenNode::Frame(n) => n.children.as_ref(),
         PenNode::Group(n) => n.children.as_ref(),

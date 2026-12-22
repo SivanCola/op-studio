@@ -93,7 +93,7 @@ pub fn remove_nodes(children: &mut Vec<PenNode>, targets: &HashSet<&str>) -> boo
     children.retain(|node| !targets.contains(node.id_str()));
     let mut removed = children.len() != before;
     for node in children {
-        if let Some(grand) = node.children_mut() {
+        if let Some(grand) = crate::walkers::children_holding_any(node, targets) {
             removed |= remove_nodes(grand, targets);
         }
     }

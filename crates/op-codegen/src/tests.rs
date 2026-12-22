@@ -624,7 +624,7 @@ fn html_emits_tabs_tablist_and_panels() {
         base: base("w1"),
         tabs: Some(vec![option("one", "One"), option("two", "Two")]),
         value: Some("two".into()),
-        children: Some(vec![panel]),
+        children: Some(vec![panel].into()),
         ..Default::default()
     });
     let html = Html.generate(&doc_with_nodes(vec![node]));

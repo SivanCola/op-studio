@@ -13,7 +13,7 @@
 //! setters) without each mutator having to `match` all 12 variants.
 
 use jian_ops_schema::node::PenNode;
-use jian_ops_schema::node::{AlignItems, JustifyContent, LayoutMode, PenNodeBase};
+use jian_ops_schema::node::{AlignItems, JustifyContent, LayoutMode, NodeList, PenNodeBase};
 use jian_ops_schema::sizing::SizingBehavior;
 
 /// Read a `SizingBehavior` as a concrete pixel number. Keyword /
@@ -39,6 +39,13 @@ pub trait PenNodeExt {
     /// Mutably borrow this node's children, if it is a container
     /// variant. Frame / Group / Rectangle / Ref carry `children`.
     fn children_mut(&mut self) -> Option<&mut Vec<PenNode>>;
+    /// [`Self::children_mut`] for walks that only visit nodes: a container
+    /// without a `children` list stays without one, so walking a document
+    /// never changes it.
+    fn existing_children_mut(&mut self) -> Option<&mut Vec<PenNode>> {
+        self.children()?;
+        self.children_mut()
+    }
 
     /// True when this variant can hold children (Frame / Group /
     /// Rectangle / Ref). Used by reparenting + group ops.
@@ -199,22 +206,22 @@ impl PenNodeExt for PenNode {
 
     fn children(&self) -> Option<&Vec<PenNode>> {
         match self {
-            PenNode::Frame(n) => n.children.as_ref(),
-            PenNode::Group(n) => n.children.as_ref(),
-            PenNode::Rectangle(n) => n.children.as_ref(),
-            PenNode::Tabs(n) => n.children.as_ref(),
-            PenNode::Ref(n) => n.children.as_ref(),
+            PenNode::Frame(n) => n.children.as_ref().map(NodeList::as_vec),
+            PenNode::Group(n) => n.children.as_ref().map(NodeList::as_vec),
+            PenNode::Rectangle(n) => n.children.as_ref().map(NodeList::as_vec),
+            PenNode::Tabs(n) => n.children.as_ref().map(NodeList::as_vec),
+            PenNode::Ref(n) => n.children.as_ref().map(NodeList::as_vec),
             _ => None,
         }
     }
 
     fn children_mut(&mut self) -> Option<&mut Vec<PenNode>> {
         match self {
-            PenNode::Frame(n) => Some(n.children.get_or_insert_with(Vec::new)),
-            PenNode::Group(n) => Some(n.children.get_or_insert_with(Vec::new)),
-            PenNode::Rectangle(n) => Some(n.children.get_or_insert_with(Vec::new)),
-            PenNode::Tabs(n) => Some(n.children.get_or_insert_with(Vec::new)),
-            PenNode::Ref(n) => Some(n.children.get_or_insert_with(Vec::new)),
+            PenNode::Frame(n) => Some(n.children.get_or_insert_with(NodeList::new).to_mut()),
+            PenNode::Group(n) => Some(n.children.get_or_insert_with(NodeList::new).to_mut()),
+            PenNode::Rectangle(n) => Some(n.children.get_or_insert_with(NodeList::new).to_mut()),
+            PenNode::Tabs(n) => Some(n.children.get_or_insert_with(NodeList::new).to_mut()),
+            PenNode::Ref(n) => Some(n.children.get_or_insert_with(NodeList::new).to_mut()),
             _ => None,
         }
     }
@@ -360,7 +367,7 @@ pub fn make_group(id: String, name: &str, children: Vec<PenNode>) -> PenNode {
             ..Default::default()
         },
         container: ContainerProps::default(),
-        children: Some(children),
+        children: Some(children.into()),
         state: None,
         bindings: None,
         events: None,

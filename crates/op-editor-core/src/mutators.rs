@@ -770,7 +770,7 @@ pub(crate) fn duplicate_in_children_with_allocator(
         return Ok(Some(new_id));
     }
     for child in children.iter_mut() {
-        if let Some(grand) = child.children_mut() {
+        if let Some(grand) = walkers::children_holding(child, target) {
             if let Some(new_id) =
                 duplicate_in_children_with_allocator(grand, target, allocator, taken, offset)?
             {

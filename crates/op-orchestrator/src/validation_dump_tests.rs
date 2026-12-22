@@ -26,7 +26,7 @@ fn make_frame(id: &str, children: Option<Vec<PenNode>>) -> PenNode {
             ..Default::default()
         },
         container: ContainerProps::default(),
-        children,
+        children: children.map(Into::into),
         image_search_query: None,
         reusable: None,
         screen: None,
@@ -470,7 +470,7 @@ fn dump_exact_format_simple_tree() {
             width: Some(SizingBehavior::Number(390.0)),
             ..Default::default()
         },
-        children: Some(vec![child]),
+        children: Some(vec![child].into()),
         image_search_query: None,
         reusable: None,
         screen: None,

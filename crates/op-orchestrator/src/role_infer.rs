@@ -353,7 +353,7 @@ pub fn resolve_tree_roles(node: &mut PenNode, ctx: &RoleCtx) {
         canvas_width: ctx.canvas_width,
         theme: ctx.theme,
     };
-    if let Some(children) = node.children_mut() {
+    if let Some(children) = node.existing_children_mut() {
         for child in children.iter_mut() {
             resolve_tree_roles(child, &child_ctx);
         }

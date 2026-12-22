@@ -372,7 +372,7 @@ fn apply_mobile_status_bar(
     }
     if initialize_missing_children {
         if let PenNode::Frame(frame) = root {
-            frame.children = Some(vec![bar]);
+            frame.children = Some(vec![bar].into());
             return MobileStatusBarChange {
                 inserted: 1,
                 ..Default::default()

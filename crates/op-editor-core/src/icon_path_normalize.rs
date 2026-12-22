@@ -87,7 +87,7 @@ fn normalize_icon_paths_in_nodes_with_report<F>(
             }
             None => {}
         }
-        if let Some(children) = node.children_mut() {
+        if let Some(children) = node.existing_children_mut() {
             normalize_icon_paths_in_nodes_with_report(children, lookup, report);
         }
     }

@@ -105,10 +105,13 @@ fn an_audio_only_board_has_an_export_choice_and_timeline_duration() {
 fn a_voiceover_request_freezes_selected_text_target_and_time() {
     let mut state = state();
     if let PenNode::Frame(board) = &mut state.doc.children[0] {
-        board.children = Some(vec![serde_json::from_value(serde_json::json!({
-            "type":"text","id":"words","content":"你好，我是 Kayshen。"
-        }))
-        .unwrap()]);
+        board.children = Some(
+            vec![serde_json::from_value(serde_json::json!({
+                "type":"text","id":"words","content":"你好，我是 Kayshen。"
+            }))
+            .unwrap()]
+            .into(),
+        );
     }
     state.selection.set = vec![NodeId::new("words")];
     state.selection.anchor = NodeId::new("words");

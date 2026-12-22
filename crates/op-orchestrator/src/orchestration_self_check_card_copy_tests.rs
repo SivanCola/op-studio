@@ -34,7 +34,7 @@ fn actual_title_or_body_content_allows_the_same_card() {
     let jian_ops_schema::node::PenNode::Frame(frame) = &mut nodes[0] else {
         panic!("frame")
     };
-    frame.children.as_mut().unwrap().push(text);
+    frame.children.as_mut().unwrap().to_mut().push(text);
     let mut report = SelfCheckReport::default();
     check_reading_content(&nodes, PROMPT, &mut report);
     assert!(report.issues.is_empty());

@@ -454,7 +454,7 @@ fn floating_intent_keeps_existing_structural_and_request_boundaries() {
             "large section" => plan.subtasks.last_mut().unwrap().region.height = 300.0,
             "no action" => {
                 if let PenNode::Frame(frame) = &mut nodes[0] {
-                    frame.children = Some(vec![]);
+                    frame.children = Some(vec![].into());
                 }
             }
             "nonterminal" => {

@@ -10,7 +10,7 @@ pub(super) fn frame(
     PenNode::Frame(FrameNode {
         base,
         container,
-        children: Some(children),
+        children: Some(children.into()),
         image_search_query: None,
         reusable: None,
         slot: None,
