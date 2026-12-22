@@ -15,16 +15,12 @@ impl super::WidgetHostNative {
         let Some(session) = self.preview.as_ref().filter(|s| s.is_app_mode()) else {
             return;
         };
-        let entries = session.screen_switcher_entries();
+        let entries = session.screen_entries();
         let active = session.current_screen_index();
         let strip = ScreenStrip::new(canvas_rect, entries.len(), active, self.screen_scroll);
         strip.scroll_to(&mut self.screen_scroll, strip.offset);
-        let labels = entries
-            .into_iter()
-            .map(|(_, name)| name)
-            .collect::<Vec<_>>();
         let pills = ScreenSwitcherPills {
-            labels: &labels,
+            labels: session.screen_labels(),
             active,
             hover: self.editor_state.editor_ui.preview.screen_switcher_hover,
         };
@@ -43,7 +39,7 @@ impl super::WidgetHostNative {
             .as_ref()
             .filter(|session| session.is_app_mode())?;
         let canvas = self.preview_canvas_rect(width, height);
-        let count = session.screen_switcher_entries().len();
+        let count = session.screen_entries().len();
         Some((
             ScreenStrip::new(
                 canvas,
@@ -122,9 +118,9 @@ impl super::WidgetHostNative {
         let entries = self
             .preview
             .as_ref()
-            .map(|s| s.screen_switcher_entries())
+            .map(|s| s.screen_entries())
             .unwrap_or_default();
-        let Some(path) = picker::screen_switcher_release_free(&mut self.editor_state, &entries)
+        let Some(path) = picker::screen_switcher_release_free(&mut self.editor_state, entries)
         else {
             return false;
         };

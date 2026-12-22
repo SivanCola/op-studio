@@ -59,7 +59,7 @@ mod shader_preset;
 #[cfg(test)]
 mod snapshot_scene_tests;
 
-pub(crate) use measure_backend::current_font_generation;
+pub use measure_backend::current_font_generation;
 mod style_payload;
 mod text_style;
 mod widget_payload;

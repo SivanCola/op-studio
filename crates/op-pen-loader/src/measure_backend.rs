@@ -150,7 +150,7 @@ pub fn layout_measure_backend() -> Rc<dyn MeasureBackend> {
 
 /// Process-global font + seam generation observed by [`CachingMeasureBackend`]
 /// and `SceneBuildCache` to drop stale layout entries.
-pub(crate) fn current_font_generation() -> u64 {
+pub fn current_font_generation() -> u64 {
     let epoch = SEAM_EPOCH.load(Ordering::Acquire);
     let factory_gen = {
         let guard = INSTALLED_FACTORY

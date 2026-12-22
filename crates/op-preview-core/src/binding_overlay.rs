@@ -161,11 +161,20 @@ impl BindingOverlay {
                 collect_scroll_metadata(&page.children, None, true, &mut inner);
             }
         }
-        for (node_id, values) in retained_scroll {
-            if inner.sticky_children.contains_key(&node_id) {
-                inner.scroll_values.insert(node_id, values);
-            }
-        }
+        inner.scroll_values = retained_scroll;
+    }
+
+    pub(crate) fn reset_route(&self) {
+        let mut inner = self.inner.borrow_mut();
+        inner.active_scroll = None;
+        inner.horizontal_drags.clear();
+        inner.paging_signature.clear();
+        inner.scroll_revision = 0;
+        let retained = std::mem::take(&mut inner.scroll_values);
+        inner.scroll_values = retained
+            .into_iter()
+            .filter(|(id, _)| inner.sticky_children.contains_key(id))
+            .collect();
     }
 
     pub(crate) fn set_runtime_document(&self, document: Option<jian_ops_schema::PenDocument>) {
@@ -523,21 +532,15 @@ fn collect_scroll_metadata(
     use op_editor_core::PenNodeExt;
     for node in nodes {
         let node_id = node.id_str();
-        let json = serde_json::to_value(node).unwrap_or(serde_json::Value::Null);
-        if json.get("pin").and_then(serde_json::Value::as_bool) == Some(true) {
+        if node_is_pinned(node) {
             inner.pinned_nodes.insert(node_id.to_owned());
         }
         let horizontal = is_horizontal_viewport(node);
         if horizontal {
             inner.horizontal_scrollers.insert(node_id.to_owned());
         }
-        let own_scroll = (horizontal
-            || json
-                .get("events")
-                .and_then(|events| events.get("onScroll"))
-                .and_then(serde_json::Value::as_array)
-                .is_some_and(|actions| !actions.is_empty()))
-        .then_some(node_id);
+        let own_scroll =
+            (horizontal || crate::binding_sites::node_has_on_scroll(node)).then_some(node_id);
         let page_scroll = (top_level && own_scroll.is_none()).then_some(node_id);
         let nearest_scroll = own_scroll.or(inherited_scroll).or(page_scroll);
         if let Some(scroll) = nearest_scroll {
@@ -546,13 +549,11 @@ fn collect_scroll_metadata(
                 .insert(node_id.to_owned(), scroll.to_owned());
         }
         if let Some(scroll) = own_scroll.or(page_scroll) {
-            let mut sticky: BTreeSet<String> = json
-                .get("stickyChildren")
-                .and_then(serde_json::Value::as_array)
+            let mut sticky: BTreeSet<String> = horizontal::container(node)
+                .and_then(|props| props.sticky_children.as_ref())
                 .into_iter()
                 .flatten()
-                .filter_map(serde_json::Value::as_str)
-                .map(str::to_owned)
+                .cloned()
                 .collect();
             if page_scroll.is_some() {
                 inner.page_scrollers.insert(scroll.to_owned());
@@ -573,10 +574,8 @@ fn collect_scroll_metadata(
 }
 
 fn node_is_pinned(node: &PenNode) -> bool {
-    serde_json::to_value(node)
-        .ok()
-        .and_then(|json| json.get("pin").and_then(serde_json::Value::as_bool))
-        == Some(true)
+    use op_editor_core::PenNodeExt;
+    node.base().pin == Some(true)
 }
 
 fn materialize_json_nodes(

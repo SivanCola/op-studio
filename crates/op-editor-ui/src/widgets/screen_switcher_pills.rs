@@ -153,16 +153,15 @@ impl ScreenSwitcherPills<'_> {
     }
 
     pub fn hit_test(canvas: Rect, count: usize, point: Point2D) -> Option<usize> {
-        Self::pill_rects(canvas, count)
-            .into_iter()
-            .enumerate()
-            .find_map(|(index, rect)| {
-                (point.x >= rect.origin.x
-                    && point.x <= rect.origin.x + rect.size.x
-                    && point.y >= rect.origin.y
-                    && point.y <= rect.origin.y + rect.size.y)
-                    .then_some(index)
-            })
+        let row = Self::row_rect(canvas, count);
+        let offset = point.x - row.origin.x;
+        let index = (offset / (PILL_W + PILL_GAP)) as usize;
+        (index < count
+            && offset >= 0.0
+            && offset - index as f32 * (PILL_W + PILL_GAP) <= PILL_W
+            && point.y >= row.origin.y
+            && point.y <= row.origin.y + PILL_H)
+            .then_some(index)
     }
 
     pub fn paint(&self, cx: &mut PaintCx<'_>, canvas: Rect, theme: &Theme) {
@@ -185,13 +184,17 @@ impl ScreenSwitcherPills<'_> {
     }
 
     fn paint_range(&self, cx: &mut PaintCx<'_>, canvas: Rect, theme: &Theme, clip: Rect) {
-        let rects = Self::pill_rects(canvas, self.labels.len());
-        for (index, rect) in rects.into_iter().enumerate() {
-            if rect.origin.x + rect.size.x < clip.origin.x
-                || rect.origin.x > clip.origin.x + clip.size.x
-            {
-                continue;
-            }
+        let row = Self::row_rect(canvas, self.labels.len());
+        let stride = PILL_W + PILL_GAP;
+        let first = ((clip.origin.x - row.origin.x) / stride) as usize;
+        let end = ((clip.origin.x + clip.size.x - row.origin.x) / stride).ceil() as usize;
+        for index in first..end.min(self.labels.len()) {
+            let rect = Rect::xywh(
+                row.origin.x + index as f32 * stride,
+                row.origin.y,
+                PILL_W,
+                PILL_H,
+            );
             let active = self.active == Some(index);
             let fill = if active {
                 theme.accent
@@ -259,6 +262,22 @@ mod tests {
         let row = ScreenSwitcherPills::row_rect(canvas(), 0);
         assert_eq!(row.size.x, 0.0);
         assert!(ScreenSwitcherPills::pill_rects(canvas(), 0).is_empty());
+    }
+
+    #[test]
+    fn scrolled_row_hit_ignores_gaps_and_outside_points() {
+        let row = ScreenSwitcherPills::row_rect(canvas(), 81);
+        let hit = |offset| {
+            ScreenSwitcherPills::hit_test(
+                canvas(),
+                81,
+                Point2D::new(row.origin.x + offset, row.origin.y + 2.0),
+            )
+        };
+        assert_eq!(hit(-1.0), None);
+        assert_eq!(hit(PILL_W + 1.0), None);
+        assert_eq!(hit(row.size.x - 1.0), Some(80));
+        assert_eq!(hit(row.size.x + 1.0), None);
     }
 
     #[test]

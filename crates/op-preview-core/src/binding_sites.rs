@@ -150,16 +150,11 @@ fn push_warning_once(warnings: &mut Vec<String>, warning: String) {
     }
 }
 
-fn node_has_on_scroll(node: &PenNode) -> bool {
-    serde_json::to_value(node)
-        .ok()
-        .and_then(|value| value.get("events").cloned())
-        .and_then(|events| events.get("onScroll").cloned())
-        .is_some_and(|handler| {
-            handler
-                .as_array()
-                .is_some_and(|actions| !actions.is_empty())
-        })
+pub(crate) fn node_has_on_scroll(node: &PenNode) -> bool {
+    use op_editor_core::PenNodeExt;
+    node.events()
+        .and_then(|events| events.on_scroll.as_ref())
+        .is_some_and(|actions| !actions.is_empty())
 }
 
 fn expression_uses_scope(source: &str, wanted: &str) -> bool {

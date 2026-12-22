@@ -38,6 +38,10 @@ use op_editor_ui::{Point2D, Rect};
 /// gap without littering per-field attributes.
 #[allow(dead_code)]
 pub(crate) struct AppMode {
+    pub(crate) cache: Option<crate::screen_cache::ScreenCache>,
+    pub(crate) entries: Vec<(String, String)>,
+    pub(crate) labels: Vec<String>,
+    pub(crate) active_entry: Option<usize>,
     /// The full normalized multi-screen document (all synthetic pages,
     /// entry first) — refs/tokens resolved, legacy widgets promoted.
     /// Retained so Task 9 can re-derive scenes for any screen without
@@ -103,32 +107,22 @@ impl PreviewSession {
     /// falling back to the path's slug when a screen was never named.
     /// Empty outside APP MODE.
     pub fn screen_switcher_entries(&self) -> Vec<(String, String)> {
-        let Some(app) = &self.app else {
-            return Vec::new();
-        };
-        sorted_screen_paths(app)
-            .into_iter()
-            .map(|path| {
-                let label = app
-                    .table
-                    .page_index(&path)
-                    .and_then(|idx| app.promoted_doc.pages.as_ref()?.get(idx))
-                    .map(|page| page.name.clone())
-                    .filter(|name| !name.trim().is_empty())
-                    .unwrap_or_else(|| path.trim_start_matches('/').to_string());
-                (path, label)
-            })
-            .collect()
+        self.screen_entries().to_vec()
+    }
+
+    pub fn screen_entries(&self) -> &[(String, String)] {
+        self.app.as_ref().map_or(&[], |app| app.entries.as_slice())
+    }
+
+    pub fn screen_labels(&self) -> &[String] {
+        self.app.as_ref().map_or(&[], |app| app.labels.as_slice())
     }
 
     /// Index of the currently-mounted screen into
     /// [`screen_switcher_entries`](Self::screen_switcher_entries)'s order,
     /// or `None` outside APP MODE.
     pub fn current_screen_index(&self) -> Option<usize> {
-        let app = self.app.as_ref()?;
-        sorted_screen_paths(app)
-            .iter()
-            .position(|p| p == &app.current_path)
+        self.app.as_ref()?.active_entry
     }
 
     /// Navigate to `path` via the installed router — the screen-switcher
@@ -289,6 +283,15 @@ impl PreviewSession {
         let Some(app) = self.app.as_mut() else {
             return ReconcileOutcome::default();
         };
+        if switching {
+            if let (Some(cache), Some(index)) =
+                (&mut app.cache, app.table.page_index(&pending_path))
+            {
+                cache.focus(&app.promoted_doc, &self.layout_doc, index);
+                app.table = jian_core::screens::ScreenTable::from_document(cache.paint.clone())
+                    .expect("projected route table");
+            }
+        }
         let outcome = match jian_core::screens::reconcile_screens(
             &mut self.runtime,
             &app.router,
@@ -297,6 +300,9 @@ impl PreviewSession {
         ) {
             Ok(o) => o,
             Err(e) => {
+                if let Some(cache) = &mut app.cache {
+                    cache.focus(&app.promoted_doc, &self.layout_doc, old_page_idx);
+                }
                 self.warnings
                     .push(format!("preview: screen switch failed: {e}"));
                 return ReconcileOutcome {
@@ -373,18 +379,32 @@ impl PreviewSession {
         self.hotspots = Default::default();
         self.interaction.clear_hover();
         app.page_idx = app.table.page_index(&app.current_path).unwrap_or(0);
-        self.scene = op_pen_loader::pen_document_to_layout_scene_for_preview_with_measure(
-            &app.promoted_doc,
-            &self.layout_doc,
-            self.preserve_authored_geometry,
-            &app.theme,
-            app.page_idx,
-            self.measure.clone(),
-        );
+        app.active_entry = app
+            .entries
+            .iter()
+            .position(|(path, _)| path == &app.current_path);
+        let build = |paint: &jian_ops_schema::PenDocument,
+                     layout: &jian_ops_schema::PenDocument| {
+            op_pen_loader::pen_document_to_layout_scene_for_preview_with_measure(
+                paint,
+                layout,
+                self.preserve_authored_geometry,
+                &app.theme,
+                app.page_idx,
+                self.measure.clone(),
+            )
+        };
+        self.scene = match &mut app.cache {
+            Some(cache) => cache.scene(build),
+            None => build(&app.promoted_doc, &self.layout_doc),
+        };
         self.has_in_view_animations = crate::motion::has_in_view_animations(&self.runtime);
         self.binding_sites.clear();
-        let children: &[jian_ops_schema::node::PenNode] = app
-            .promoted_doc
+        let mounted = app
+            .cache
+            .as_ref()
+            .map_or(&app.promoted_doc, |cache| &cache.paint);
+        let children: &[jian_ops_schema::node::PenNode] = mounted
             .pages
             .as_ref()
             .and_then(|ps| ps.get(app.page_idx))
@@ -395,7 +415,11 @@ impl PreviewSession {
             &mut self.binding_sites,
             &mut self.warnings,
         );
-        self.binding_overlay.replace_document(&app.promoted_doc);
+        if app.cache.is_some() {
+            self.binding_overlay.replace_document(mounted);
+        } else {
+            self.binding_overlay.reset_route();
+        }
         self.binding_overlay.set_runtime_document(
             self.runtime
                 .document
@@ -658,18 +682,30 @@ fn enabled_page_hook<'a>(
 /// [`PreviewSession::current_screen_index`] both build on, computed
 /// independently in each so a caller only needing the count/index doesn't
 /// pay for label lookups.
-fn sorted_screen_paths(app: &AppMode) -> Vec<String> {
+pub(crate) fn screen_entries(
+    table: &jian_core::screens::ScreenTable,
+    doc: &jian_ops_schema::PenDocument,
+) -> Vec<(String, String)> {
     // Present screens in the DOCUMENT's page order, not alphabetical route
     // order: the designer arranged the screens (and any in-design nav that
     // mirrors them) in page order, so an alphabetized switcher reads as
     // shuffled next to the design's own bottom nav. Path is only the
     // tiebreak for screens that share a page slot.
-    let mut paths = app.table.paths();
-    paths.sort_by(|a, b| {
-        let key = |p: &String| (app.table.page_index(p).unwrap_or(usize::MAX), p.clone());
-        key(a).cmp(&key(b))
-    });
+    let mut paths = table.paths();
+    paths.sort();
+    paths.sort_by_cached_key(|path| table.page_index(path).unwrap_or(usize::MAX));
     paths
+        .into_iter()
+        .map(|path| {
+            let name = table
+                .page_index(&path)
+                .and_then(|index| doc.pages.as_ref()?.get(index))
+                .map(|page| page.name.clone())
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| path.trim_start_matches('/').to_string());
+            (path, name)
+        })
+        .collect()
 }
 
 pub(crate) fn solve_roots(

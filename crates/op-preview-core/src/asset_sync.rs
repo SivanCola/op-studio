@@ -65,11 +65,17 @@ impl PreviewSession {
         apply_document(&mut self.layout_doc, &expanded);
         if let Some(app) = self.app.as_mut() {
             apply_document(&mut app.promoted_doc, &expanded);
+            if let Some(cache) = &mut app.cache {
+                cache.invalidate_images(&app.promoted_doc, &self.layout_doc);
+            }
             // Same routes and pages, new image data. Retain the live router and
             // stack, and refresh only the source used for future navigation.
-            if let Some(table) =
-                jian_core::screens::ScreenTable::from_document(app.promoted_doc.clone())
-            {
+            if let Some(table) = jian_core::screens::ScreenTable::from_document(
+                app.cache
+                    .as_ref()
+                    .map_or(&app.promoted_doc, |cache| &cache.paint)
+                    .clone(),
+            ) {
                 app.table = table;
             }
         }
@@ -113,12 +119,19 @@ impl PreviewSession {
         let promoted = self
             .app
             .as_ref()
-            .map(|app| &app.promoted_doc)
+            .map(|app| {
+                app.cache
+                    .as_ref()
+                    .map_or(&app.promoted_doc, |cache| &cache.paint)
+            })
             .or_else(|| self.runtime.document.as_ref().map(|doc| &doc.schema));
         if let Some(promoted) = promoted {
             let fresh = op_pen_loader::pen_document_to_layout_scene_for_preview_with_measure(
                 promoted,
-                &self.layout_doc,
+                self.app
+                    .as_ref()
+                    .and_then(|app| app.cache.as_ref())
+                    .map_or(&self.layout_doc, |cache| &cache.layout),
                 self.preserve_authored_geometry,
                 &self.reset_seed.active_theme,
                 self.app.as_ref().map_or(0, |app| app.page_idx),

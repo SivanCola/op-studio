@@ -103,8 +103,13 @@ impl crate::session::PreviewSession {
         pointer: &RuntimeValue,
         extra: &BTreeMap<(String, BindingTarget), serde_json::Value>,
     ) {
+        let source = self
+            .app
+            .as_ref()
+            .and_then(|app| app.cache.as_ref())
+            .map_or(&self.layout_doc, |cache| &cache.layout);
         let Some(layout) = self.binding_overlay.filtered_layout_document(
-            &self.layout_doc,
+            source,
             &self.binding_sites,
             &self.runtime.state,
             pointer,

@@ -353,14 +353,6 @@ impl PreviewSession {
                 op_editor_core::ref_resolve::resolve_refs_for_canvas(&prepared),
             );
         }
-        if op_editor_core::variables_resolve::document_has_tokens(&prepared) {
-            prepared = std::borrow::Cow::Owned(
-                op_editor_core::variables_resolve::resolve_document_for_canvas(
-                    &prepared,
-                    active_theme,
-                ),
-            );
-        }
 
         // Screen projection: marked multi-screen docs enter APP MODE
         // (entry screen mounted, ScreenRouter installed); unmarked docs
@@ -414,9 +406,22 @@ impl PreviewSession {
         // serialization source and the preview scene's geometry source
         // (the design canvas lays out this exact tree, so taking rects
         // from it keeps preview positions design-identical).
-        let layout_doc = prepared.into_owned();
-        let src = serde_json::to_string(&layout_doc)
+        let mut layout_doc = prepared.into_owned();
+        if op_editor_core::variables_resolve::document_has_tokens(&layout_doc) {
+            use op_editor_core::variables_resolve::resolve_roots_for_canvas;
+            for page in layout_doc.pages.iter_mut().flatten() {
+                resolve_roots_for_canvas(&mut page.children, doc, active_theme);
+            }
+            resolve_roots_for_canvas(&mut layout_doc.children, doc, active_theme);
+        }
+        let entry = if app_projected {
+            crate::screen_cache::ScreenCache::entry_source(&mut layout_doc)
+        } else {
+            None
+        };
+        let src = serde_json::to_string(entry.as_ref().unwrap_or(&layout_doc))
             .map_err(|e| PreviewEnterError::Serialize(e.to_string()))?;
+        drop(entry);
 
         let loaded = load_str_with(
             &src,
@@ -442,29 +447,46 @@ impl PreviewSession {
         // active page projected, legacy role-frames promoted) we render
         // the design scene from, so the painted scene and the runtime's
         // hit-test/state graph agree node-for-node.
-        let promoted_doc = loaded.value.clone();
+        let mut promoted_doc = loaded.value;
 
         // APP MODE: derive the route table + router from the normalized
         // doc. In workbench mode `app` stays `None`.
         let mut app = None;
-        if app_projected {
-            let table = jian_core::screens::ScreenTable::from_document(promoted_doc.clone())
+        let (promoted_doc, mut screen_cache, nav) = if app_projected {
+            let cache = crate::screen_cache::ScreenCache::new(&mut promoted_doc, &mut layout_doc);
+            let mounted = cache.as_ref().map_or(&promoted_doc, |cache| &cache.paint);
+            let table = jian_core::screens::ScreenTable::from_document(mounted.clone())
                 .ok_or(PreviewEnterError::LostRoutes)?;
+            let entries = crate::app_mode::screen_entries(&table, &promoted_doc);
             let router = std::rc::Rc::new(jian_core::screens::ScreenRouter::new(
                 table.entry_path(),
                 table.paths(),
             ));
             let mounted_stack = router.current().stack;
             app = Some(AppMode {
+                cache,
+                active_entry: entries
+                    .iter()
+                    .position(|(path, _)| path == table.entry_path()),
+                labels: entries.iter().map(|(_, name)| name.clone()).collect(),
+                entries,
                 current_path: table.entry_path().to_owned(),
                 mounted_stack,
                 page_idx: 0,
                 theme: active_theme.clone(),
-                promoted_doc: promoted_doc.clone(),
+                promoted_doc,
                 table,
                 router,
             });
-        }
+            let active = app.as_mut().unwrap();
+            (
+                &active.promoted_doc,
+                active.cache.as_mut(),
+                Some(active.router.clone()),
+            )
+        } else {
+            (&promoted_doc, None, None)
+        };
 
         // Compile every non-`bind:value` binding on the promoted tree so
         // Task C2's overlay pass can re-evaluate them against the live
@@ -480,10 +502,13 @@ impl PreviewSession {
             &promoted_doc.children
         };
         collect_binding_sites(site_children, &mut binding_sites, &mut warnings);
-        let binding_overlay = BindingOverlay::from_document(&promoted_doc);
         warnings.extend(projection_warnings);
 
-        let mut runtime = Runtime::new_from_document(loaded.value)
+        let mounted = screen_cache
+            .as_deref()
+            .map_or(promoted_doc, |cache| &cache.paint);
+        let binding_overlay = BindingOverlay::from_document(mounted);
+        let mut runtime = Runtime::new_from_document(mounted.clone())
             .map_err(|e| PreviewEnterError::BuildRuntime(e.to_string()))?;
         runtime.set_action_observer(Rc::new(debug.trace.clone()));
         binding_overlay.set_runtime_document(
@@ -492,8 +517,8 @@ impl PreviewSession {
                 .as_ref()
                 .map(|document| document.schema.clone()),
         );
-        if let Some(a) = &app {
-            runtime.nav = a.router.clone();
+        if let Some(nav) = nav {
+            runtime.nav = nav;
         }
 
         let (root_frames, primary_available) =
@@ -506,14 +531,21 @@ impl PreviewSession {
         // by construction. The active page was projected to the top
         // level in `enter`, so it is page index 0. APP MODE: page 0 is
         // the entry screen (the `project_screens` convention) either way.
-        let scene = op_pen_loader::pen_document_to_layout_scene_for_preview_with_measure(
-            &promoted_doc,
-            &layout_doc,
-            preserve_authored_geometry,
-            active_theme,
-            0,
-            Rc::clone(&measure),
-        );
+        let build = |paint: &jian_ops_schema::PenDocument,
+                     layout: &jian_ops_schema::PenDocument| {
+            op_pen_loader::pen_document_to_layout_scene_for_preview_with_measure(
+                paint,
+                layout,
+                preserve_authored_geometry,
+                active_theme,
+                0,
+                Rc::clone(&measure),
+            )
+        };
+        let scene = match screen_cache.take() {
+            Some(cache) => cache.scene(build),
+            None => build(promoted_doc, &layout_doc),
+        };
 
         // R3: install the effect queue adapter (mapped through the
         // host's declared capabilities, fail-closed) and the fixed

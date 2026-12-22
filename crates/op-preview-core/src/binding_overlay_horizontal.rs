@@ -3,7 +3,21 @@
 use super::*;
 use jian_core::gesture::pointer::{PointerEvent, PointerPhase};
 
+pub(super) fn container(
+    node: &PenNode,
+) -> Option<&jian_ops_schema::node::container::ContainerProps> {
+    match node {
+        PenNode::Frame(frame) => Some(&frame.container),
+        PenNode::Group(group) => Some(&group.container),
+        PenNode::Rectangle(rect) => Some(&rect.container),
+        _ => None,
+    }
+}
+
 pub(crate) fn is_horizontal_viewport(node: &PenNode) -> bool {
+    if container(node).and_then(|props| props.clip_content) != Some(true) {
+        return false;
+    }
     serde_json::to_value(node)
         .ok()
         .is_some_and(|value| op_editor_core::scroll_viewport::is_horizontal_scroll_viewport(&value))

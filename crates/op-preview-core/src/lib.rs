@@ -86,6 +86,7 @@ mod motion;
 mod motion_viewport;
 mod present;
 mod scene_helpers;
+mod screen_cache;
 mod session;
 mod session_paint;
 mod test_helpers;
