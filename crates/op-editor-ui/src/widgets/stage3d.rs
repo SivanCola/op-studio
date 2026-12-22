@@ -7,6 +7,7 @@ use op_editor_core::{
     model3d::{AxisDrag, Model3d, StageTool},
     EditorState, Locale,
 };
+use op_i18n::translate;
 use std::{f32::consts::TAU, sync::Arc};
 
 #[path = "stage_pat.rs"]
@@ -41,6 +42,18 @@ fn text(cx: &mut PaintCx<'_>, at: P, s: &str, c: Color) {
     let t = TextLayout::single_run(s, "system-ui", 12., c.to_jian(), P::ZERO);
     cx.backend.draw_text(&t, at + P::new(-w * 0.5, 4.));
 }
+/// [`text`] for a control of fixed width: long translations shrink first and
+/// are cut only when that is not enough.
+fn fitted_text(cx: &mut PaintCx<'_>, at: P, width: f32, s: &str, c: Color) {
+    let natural = text_metrics::measure_chrome(cx.backend, s, 12.);
+    let size = (12. * width / natural.max(1.)).clamp(9., 12.);
+    let s = crate::util::ellipsize_to_width(s, width.max(0.), |v| {
+        text_metrics::measure_chrome(cx.backend, v, size)
+    });
+    let w = text_metrics::measure_chrome(cx.backend, &s, size);
+    let t = TextLayout::single_run(&s, "system-ui", size, c.to_jian(), P::ZERO);
+    cx.backend.draw_text(&t, at + P::new(-w * 0.5, size / 3.));
+}
 // Reserve a band for the manipulator palette. The exact same adjusted
 // viewport must be used by the camera, the gizmos, and the picking ray.
 fn scene_bounds(rect: Rect) -> Rect {
@@ -53,17 +66,17 @@ fn scene_bounds(rect: Rect) -> Rect {
     )
 }
 
-const LABELS: [(&str, &str, &str); 10] = [
-    ("stage.move", "Move", "移动"),
-    ("stage.rotate", "Rotate", "旋转"),
-    ("stage.scale", "Scale", "缩放"),
-    ("stage.orbit", "Orbit view", "环绕视角"),
-    ("stage.pat", "Pat surface", "手掌轻拍"),
-    ("stage.exit", "Exit stage", "退出舞台"),
-    ("stage.previous", "Previous part", "上一个部件"),
-    ("stage.next", "Next part", "下一个部件"),
-    ("stage.visible", "Show / hide part", "显示或隐藏部件"),
-    ("stage.lock", "Lock / unlock part", "锁定或解锁部件"),
+const LABELS: [&str; 10] = [
+    "stage.move",
+    "stage.rotate",
+    "stage.scale",
+    "stage.orbit",
+    "stage.pat",
+    "stage.exit",
+    "stage.previous",
+    "stage.next",
+    "stage.visible",
+    "stage.lock",
 ];
 pub(super) fn part_hint(c: op_editor_core::model3d::Control3d) -> Option<&'static str> {
     use op_editor_core::model3d::Control3d::*;
@@ -74,17 +87,12 @@ pub(super) fn part_hint(c: op_editor_core::model3d::Control3d) -> Option<&'stati
             Visibility => 8,
             Lock => 9,
             _ => return None,
-        }]
-        .0,
+        }],
     )
 }
 pub(super) fn hint_label(key: &str, locale: Locale) -> Option<&'static str> {
-    let (_, en, zh) = LABELS.iter().find(|s| s.0 == key)?;
-    Some(if matches!(locale, Locale::ZhCn | Locale::ZhTw) {
-        zh
-    } else {
-        en
-    })
+    let key = LABELS.iter().find(|label| **label == key)?;
+    Some(translate(locale, key))
 }
 fn bar(rect: Rect) -> [Rect; 6] {
     let step = ((rect.size.x - 22.) / 6.).clamp(16., 40.);
@@ -111,7 +119,7 @@ fn pill(buttons: &[Rect; 6]) -> Rect {
 pub(super) fn hint_at(rect: Rect, p: P) -> Option<(&'static str, Rect, Option<&'static str>)> {
     let buttons = bar(rect);
     let i = buttons.iter().position(|r| r.contains(p))?;
-    Some((LABELS[i].0, buttons[i], (i == TOOLS.len()).then_some("Esc")))
+    Some((LABELS[i], buttons[i], (i == TOOLS.len()).then_some("Esc")))
 }
 fn palette(
     cx: &mut PaintCx<'_>,
@@ -154,7 +162,7 @@ fn palette(
     ];
     for (i, b) in buttons.iter().enumerate() {
         let active = TOOLS.get(i) == Some(&mode);
-        let hovered = hover == Some(LABELS[i].0);
+        let hovered = hover == Some(LABELS[i]);
         if active || hovered {
             cx.backend.fill_round_rect(
                 *b,
@@ -228,7 +236,7 @@ pub struct Stage {
     spec: Model3d,
     mode: StageTool,
     pats: Vec<op_editor_core::model3d::StagePat>,
-    zh: bool,
+    locale: Locale,
     hover: Option<&'static str>,
 }
 impl Stage {
@@ -242,18 +250,11 @@ impl Stage {
             mode: state.editor_ui.stage.tool,
             pats: pat::active(state),
             hover: state.editor_ui.control_hint.map(|h| h.key),
-            zh: matches!(
-                state.editor_ui.effective_locale(),
-                Locale::ZhCn | Locale::ZhTw
-            ),
+            locale: state.editor_ui.effective_locale(),
         })
     }
     pub fn label(&self) -> &'static str {
-        if self.zh {
-            "3D 舞台"
-        } else {
-            "3D Stage"
-        }
+        translate(self.locale, "stage.title")
     }
     fn handles(&self, c: &Camera3d, r: Rect) -> Vec<Handle> {
         let part = &self.spec.parts[self.spec.active];
@@ -572,8 +573,12 @@ mod palette_tests {
                 let point = b.origin + b.size * 0.5;
                 control_tooltip::update(&mut state, point, viewport, None, 0, 1000);
                 let hint = state.editor_ui.control_hint.unwrap();
-                assert_eq!(hint.key, LABELS[i].0);
-                assert_eq!(hint_label(hint.key, Locale::ZhCn), Some(LABELS[i].2));
+                assert_eq!(hint.key, LABELS[i]);
+                for locale in [Locale::ZhCn, Locale::ZhTw, Locale::De] {
+                    let label = hint_label(hint.key, locale);
+                    assert_eq!(label, Some(translate(locale, LABELS[i])));
+                    assert_ne!(label, hint_label(hint.key, Locale::EnUs));
+                }
                 assert!(control_tooltip::visible(&state.editor_ui, 1900));
                 assert!(press(&mut state, rect, point));
                 if i < TOOLS.len() {

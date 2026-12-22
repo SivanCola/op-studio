@@ -3,8 +3,8 @@
 #[path = "stage_binding.rs"]
 mod binding;
 use super::{
-    dot, model3d, project, text, Camera3d, Color, EditorState, Model3d, PaintCx, Rect, Stage,
-    Theme, P,
+    dot, fitted_text, model3d, project, text, translate, Camera3d, Color, EditorState, Model3d,
+    PaintCx, Rect, Stage, Theme, P,
 };
 use jian_widgets::scene3d::{EulerRot, Scene3d};
 use op_editor_core::model3d::{Bone, Clip, Key, Rig, RigPreview, Skin, Track};
@@ -172,7 +172,7 @@ pub(super) fn paint(
     {
         return;
     }
-    let lang = |cn, en| if stage.zh { cn } else { en };
+    let word = |key| translate(stage.locale, key).to_owned();
     for (action, rect) in controls(full, meta.is_some(), show) {
         let mid = rect.origin + rect.size * 0.5;
         let active = action == Play || (action == Show && show);
@@ -184,13 +184,8 @@ pub(super) fn paint(
         let label = if let Some((rig, p)) = meta {
             let clip = &rig.clips[p.clip];
             match action {
-                Play => if p.playing {
-                    lang("暂停", "Pause")
-                } else {
-                    lang("播放", "Play")
-                }
-                .to_string(),
-                Show => lang("骨架", "Bones").to_string(),
+                Play => word(if p.playing { "rig.pause" } else { "rig.play" }),
+                Show => word("rig.bones"),
                 Start => {
                     cx.backend.stroke_svg_path(
                         "M5 5v14M19 5L8 12l11 7Z",
@@ -216,8 +211,8 @@ pub(super) fn paint(
                 Axis => ["X", "Y", "Z"][p.axis].to_string(),
                 Minus => "−5°".into(),
                 Plus => "+5°".into(),
-                Bind => lang("编辑绑定", "Edit binding").to_string(),
-                DefaultClip => lang("设为默认动作", "Set default").to_owned(),
+                Bind => word("rig.editBinding"),
+                DefaultClip => word("rig.setDefault"),
                 Seek => {
                     let x = cursor(rig, p, time);
                     let track = Rect::xywh(rect.origin.x + 6., mid.y + 6., rect.size.x - 12., 3.);
@@ -253,11 +248,12 @@ pub(super) fn paint(
                 Make => unreachable!(),
             }
         } else {
-            lang("创建骨架", "Create rig").to_owned()
+            word("rig.create")
         };
-        text(
+        fitted_text(
             cx,
             mid,
+            rect.size.x - 8.,
             &label,
             if active {
                 t.primary_foreground

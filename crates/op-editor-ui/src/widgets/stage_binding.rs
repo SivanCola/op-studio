@@ -1,7 +1,8 @@
 //! Edit an isolated copy of the binding while auditioning any clip.
 //! Only Apply writes the model. A stale or invalid preview is discarded.
 use super::{
-    short, text, EditorState, Model3d, PaintCx, Rect, Rig, RigPreview, Skin, Stage, Theme, P,
+    fitted_text, short, translate, EditorState, Model3d, PaintCx, Rect, Rig, RigPreview, Skin,
+    Stage, Theme, P,
 };
 use op_editor_core::model3d::{BindingDraft, Influence, Part};
 
@@ -129,43 +130,32 @@ pub(super) fn paint(
         return;
     };
     let panel = panel(full);
-    let l = |cn: &str, en: &str| {
-        if stage.zh {
-            cn.to_owned()
-        } else {
-            en.to_owned()
-        }
-    };
+    let l = |key| translate(stage.locale, key).to_owned();
     let center = |y| panel.origin + P::new(119., y);
     cx.backend.fill_round_rect(panel, 12., t.popover);
     cx.backend.stroke_round_rect(panel, 12., t.border, 1.);
-    text(
-        cx,
-        center(17.),
-        &l("部件绑定 · 预览", "Skin binding · Preview"),
-        t.foreground,
-    );
+    fitted_text(cx, center(17.), 218., &l("rig.binding.title"), t.foreground);
     let layer = selected(d);
     let base = d.candidate.as_ref().map_or_else(
-        || l("未绑定", "Unbound"),
+        || l("rig.binding.unbound"),
         |s| {
             if s.chain.is_empty() {
                 format!(
                     "{}  {}",
-                    l("主骨", "Base"),
+                    l("rig.binding.base"),
                     short(&rig.bones[s.bone].name, 16)
                 )
             } else {
                 format!(
                     "{}  {} → {}",
-                    l("骨链", "Chain"),
+                    l("rig.binding.chain"),
                     short(&rig.bones[s.chain[0]].name, 7),
                     short(&rig.bones[*s.chain.last().unwrap()].name, 7)
                 )
             }
         },
     );
-    text(cx, center(275.), &base, t.muted_foreground);
+    fitted_text(cx, center(275.), 218., &base, t.muted_foreground);
     for (a, r) in layout(panel) {
         let enabled = allow(a, d);
         let accent = (a == Commit && enabled) || (a == Linked && d.linked);
@@ -183,17 +173,17 @@ pub(super) fn paint(
         let label = match a {
             PrevPart | PrevBone | PrevLayer => "‹".to_owned(),
             NextPart | NextBone | NextLayer => "›".to_owned(),
-            Part => format!("{}  {}", l("部件", "Part"), short(&d.part, 11)),
+            Part => format!("{}  {}", l("rig.binding.part"), short(&d.part, 11)),
             Target => format!(
                 "{}  {}",
-                l("骨骼", "Joint"),
+                l("rig.binding.joint"),
                 short(&rig.bones[p.bone].name, 13)
             ),
-            Rigid => l("单骨绑定", "Rigid"),
-            Add => l("添加混合", "Blend +"),
-            Clear => l("解绑", "Unbind"),
+            Rigid => l("rig.binding.rigid"),
+            Add => l("rig.binding.addBlend"),
+            Clear => l("rig.binding.unbind"),
             Layer => match layer {
-                None => l("无混合层", "No layers"),
+                None => l("rig.binding.noLayers"),
                 Some(a) => format!(
                     "{}/{}  {}",
                     d.layer + 1,
@@ -201,8 +191,8 @@ pub(super) fn paint(
                     short(&rig.bones[a.bone].name, 13)
                 ),
             },
-            Set => l("替换此层骨骼", "Swap joint"),
-            Remove => l("移除此层", "Remove"),
+            Set => l("rig.binding.swapJoint"),
+            Remove => l("rig.binding.removeLayer"),
             Dec => "−".to_owned(),
             Inc => "+".to_owned(),
             Strength => {
@@ -214,22 +204,22 @@ pub(super) fn paint(
                     cx.backend.stroke_line(line, end, t.primary, 3.);
                     super::dot(cx, end, 3.5, t.primary);
                     mid.y -= 4.;
-                    format!("{}  {:.0}%", l("影响强度", "Strength"), 100. * a.strength)
+                    format!("{}  {:.0}%", l("rig.binding.strength"), 100. * a.strength)
                 } else {
                     "—".to_owned()
                 }
             }
             Linked => {
                 if d.linked {
-                    l("同步同组配套毛束 · 开", "Link matching fur · On")
+                    l("rig.binding.linkOn")
                 } else {
-                    l("同步同组配套毛束 · 关", "Link matching fur · Off")
+                    l("rig.binding.linkOff")
                 }
             }
-            Cancel => l("取消", "Cancel"),
-            Commit => l("应用绑定", "Apply"),
+            Cancel => l("rig.binding.cancel"),
+            Commit => l("rig.binding.apply"),
         };
-        text(cx, mid, &label, col);
+        fitted_text(cx, mid, r.size.x - 8., &label, col);
     }
 }
 fn select_part(spec: &Model3d, p: &mut RigPreview, action: Button) {
