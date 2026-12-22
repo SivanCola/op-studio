@@ -6,12 +6,12 @@
 //! the M shortcut through a host method.
 
 use super::WidgetHostNative;
-use op_editor_core::{CollabDocumentMutation, CollabUnsupportedFeature};
+use op_editor_core::{CollabDocumentMutation, CollabNodeField};
 use op_editor_ui::widgets::motion_timeline_flow as flow;
 
-/// A collaboration session refuses motion edits, like the Motion section.
+/// Shared sessions carry timeline edits like those of the Motion section.
 const MOTION_EDIT: CollabDocumentMutation =
-    CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::UnsupportedNodeProperty);
+    CollabDocumentMutation::NodeProperty(CollabNodeField::Motion);
 
 impl WidgetHostNative {
     /// Release a timeline drag; a refused write drops the draft.

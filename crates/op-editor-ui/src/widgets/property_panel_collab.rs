@@ -40,8 +40,7 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::AddGradientStop
         | A::RemoveGradientStop(_)
         | A::ToggleWidgetChecked(_)
-        | A::EditInteraction(_)
-        | A::EditMotion(_) => G::Document(D::Unsupported(U::UnsupportedNodeProperty)),
+        | A::EditInteraction(_) => G::Document(D::Unsupported(U::UnsupportedNodeProperty)),
         A::BindColorVariable { .. } | A::UnbindColorVariable(_) => {
             G::Document(D::Unsupported(U::VariablesThemes))
         }
@@ -58,6 +57,7 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::ApplyGeneratedImage
         | A::RelinkImage => G::Document(D::Unsupported(U::ExternalAssets)),
         A::Model3d(_) => G::Document(D::NodeProperty(F::Model3d)),
+        A::EditMotion(_) => G::Document(D::NodeProperty(F::Motion)),
         A::AddVideo
         | A::RemoveVideo
         | A::ToggleVideoAutoplay

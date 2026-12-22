@@ -48,6 +48,8 @@ pub enum CollabNodeField {
     Y2,
     /// The 3D scene carried by a rectangle.
     Model3d,
+    /// Animations and transition.
+    Motion,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -235,6 +237,9 @@ impl PropertyFocus {
             | P::StrokeLeftWidth => D::NodeProperty(F::Stroke),
 
             P::Stage(_) => D::NodeProperty(F::Model3d),
+            P::MotionField(..) | P::MotionKeyframeValue(_) | P::TransitionDuration => {
+                D::NodeProperty(F::Motion)
+            }
             P::PageBackgroundHex => D::Unsupported(U::PageBackground),
             P::EffectRadius(_) => D::Unsupported(U::Effects),
             P::ImageTileScale => D::Unsupported(U::ExternalAssets),
@@ -259,10 +264,7 @@ impl PropertyFocus {
             | P::VideoSrc
             | P::GeneratorParam(_)
             | P::InteractionParam(..)
-            | P::InteractionTransitionDuration(..)
-            | P::MotionField(..)
-            | P::MotionKeyframeValue(_)
-            | P::TransitionDuration => D::Unsupported(U::UnsupportedNodeProperty),
+            | P::InteractionTransitionDuration(..) => D::Unsupported(U::UnsupportedNodeProperty),
         }
     }
 }
@@ -459,9 +461,7 @@ impl EditorCommand {
             | C::SetDesignMd { .. }
             | C::UpsertScreen { .. }
             | C::Comment(_) => A::Document(D::Unsupported(U::RootMetadata)),
-            // Like interaction parameters, motion is a node field the M1
-            // protocol does not carry yet.
-            C::Motion(_) => A::Document(D::Unsupported(U::UnsupportedNodeProperty)),
+            C::Motion(command) => A::Document(command.collab_mutation()),
             C::UpsertComponent { .. }
             | C::InstantiateComponent { .. }
             | C::CreateComponent { .. }

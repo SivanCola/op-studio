@@ -1,6 +1,10 @@
 use std::collections::BTreeSet;
 
-use jian_ops_schema::node::PenNode;
+use jian_ops_schema::{
+    motion::{validate_animations, NodeAnimation},
+    node::PenNode,
+};
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::{
@@ -140,6 +144,7 @@ pub(crate) fn validate_new_node(node: &PenNode) -> Result<(), DiffError> {
         SupportedNodeField::Fill,
         SupportedNodeField::Stroke,
         SupportedNodeField::Content,
+        SupportedNodeField::Animations,
     ] {
         if let Some(value) = map.get(field.wire_name()) {
             validate_field_value(id, field, Some(value))?;
@@ -192,7 +197,13 @@ fn field_allowed(node: &PenNode, field: SupportedNodeField) -> bool {
     use SupportedNodeField as Field;
     if matches!(
         field,
-        Field::Name | Field::X | Field::Y | Field::Rotation | Field::Opacity
+        Field::Name
+            | Field::X
+            | Field::Y
+            | Field::Rotation
+            | Field::Opacity
+            | Field::Transition
+            | Field::Animations
     ) {
         return true;
     }
@@ -256,6 +267,8 @@ fn validate_field_value(
     };
     let supported = match field {
         SupportedNodeField::Opacity => value.is_number(),
+        SupportedNodeField::Animations => Vec::<NodeAnimation>::deserialize(value)
+            .is_ok_and(|list| validate_animations(&list, "animations").is_ok()),
         SupportedNodeField::Width | SupportedNodeField::Height => {
             value.is_number() || matches!(value.as_str(), Some("fit_content" | "fill_container"))
         }

@@ -1,5 +1,7 @@
 use super::*;
-use crate::collab_gate::{CollabDocumentMutation, CollabGateAction, CollabUnsupportedFeature};
+use crate::collab_gate::{
+    CollabDocumentMutation, CollabGateAction, CollabNodeField, CollabUnsupportedFeature,
+};
 use crate::motion_edit::MotionRetime;
 use crate::motion_timeline_projection::keyframe_ms;
 use jian_ops_schema::motion::Easing;
@@ -255,15 +257,33 @@ fn a_no_op_list_adds_no_undo_step() {
 }
 
 #[test]
-fn collaboration_refuses_motion_edits_like_interaction_parameters() {
-    let cmd = EditorCommand::Motion(MotionCommand::SetTransition {
+fn collaboration_carries_node_motion_but_not_audio_or_the_preference() {
+    let transition = MotionCommand::SetTransition {
         node_id: id("a"),
         transition: None,
-    });
-    assert_eq!(
-        cmd.collab_gate_action(),
-        CollabGateAction::Document(CollabDocumentMutation::Unsupported(
-            CollabUnsupportedFeature::UnsupportedNodeProperty
-        ))
-    );
+    };
+    let audio = MotionCommand::SetAudioTracks {
+        node_id: id("a"),
+        tracks: Vec::new(),
+    };
+    let preference = MotionCommand::SetPreference(MotionPreference::Reduced);
+    for (command, mutation) in [
+        (
+            transition,
+            CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
+        ),
+        (
+            audio,
+            CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::ExternalAssets),
+        ),
+        (
+            preference,
+            CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::RootMetadata),
+        ),
+    ] {
+        assert_eq!(
+            EditorCommand::Motion(command).collab_gate_action(),
+            CollabGateAction::Document(mutation)
+        );
+    }
 }

@@ -22,6 +22,8 @@ use super::types::{GuestNetworkCommand, NetworkEvent};
 use super::CollabRuntime;
 use crate::host::HeadlessCollabHost;
 
+#[path = "shared_motion_tests.rs"]
+mod shared_motion_tests;
 #[path = "shared_scene_tests.rs"]
 mod shared_scene_tests;
 

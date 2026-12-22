@@ -10,7 +10,7 @@
 //! makes each gesture one undo step.
 
 use crate::motion_presets::MotionPreset;
-use crate::NodeId;
+use crate::{CollabDocumentMutation, CollabNodeField, CollabUnsupportedFeature, NodeId};
 use jian_ops_schema::motion::{
     Easing, Keyframe, MotionPreference, MotionTrigger, NodeAnimation, Transition,
 };
@@ -93,6 +93,22 @@ pub enum MotionCommand {
         index: usize,
         easing: Easing,
     },
+}
+
+impl MotionCommand {
+    /// What this writes, as far as a shared session is concerned.
+    pub fn collab_mutation(&self) -> CollabDocumentMutation {
+        use CollabUnsupportedFeature as Unsupported;
+        match self {
+            Self::SetAudioTracks { .. } | Self::SetAudioTracksChecked { .. } => {
+                CollabDocumentMutation::Unsupported(Unsupported::ExternalAssets)
+            }
+            Self::SetPreference(_) => {
+                CollabDocumentMutation::Unsupported(Unsupported::RootMetadata)
+            }
+            _ => CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
+        }
+    }
 }
 
 /// New timing for one animation in [`MotionCommand::RetimeMany`].

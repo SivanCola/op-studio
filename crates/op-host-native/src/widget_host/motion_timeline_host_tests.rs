@@ -77,6 +77,33 @@ fn a_strip_drag_moves_the_delay_in_one_undo_step() {
 }
 
 #[test]
+fn a_shared_session_lets_editors_but_not_viewers_move_a_strip() {
+    use op_editor_core::{AuthenticatedCollabSession, CollabConnectionPhase, CollabUiRole};
+    for (role, delay_ms) in [(CollabUiRole::Editor, 300), (CollabUiRole::Viewer, 100)] {
+        let mut host = host();
+        let collab = &mut host.editor_state_mut().editor_ui.collab;
+        assert!(collab.set_authenticated_session(
+            CollabConnectionPhase::Active,
+            AuthenticatedCollabSession {
+                session_name: "Shared".into(),
+                role,
+                share_endpoint: None,
+            },
+            Vec::new(),
+        ));
+        let row = layout(&host).rows[0].clone();
+        let x = (row.keyframes[0].1.x + row.keyframes[1].1.x) / 2.0;
+        let y = row.keyframes[0].1.y;
+        assert!(host.apply_press(x, y, VW, VH));
+        let zoom = host.editor_state().editor_ui.motion_timeline.zoom;
+        host.apply_cursor_move(x + 200.0 * zoom, y);
+        host.apply_release_with_viewport(VW, VH);
+        assert_eq!(card_animation(&host).delay_ms, delay_ms);
+        assert!(host.editor_state().editor_ui.motion_timeline.drag.is_none());
+    }
+}
+
+#[test]
 fn delete_takes_selected_keyframes_before_the_canvas_selection() {
     let mut host = host();
     let _ = host

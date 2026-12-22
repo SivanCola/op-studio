@@ -104,3 +104,36 @@ fn an_edit_too_large_to_send_is_refused_before_it_is_sent() {
         Err(DiffError::TransactionTooLarge { .. })
     ));
 }
+
+#[test]
+fn animations_must_be_valid_to_be_shared() {
+    let with = |offset: f64| -> PenDocument {
+        serde_json::from_value(serde_json::json!({ "version": "1.0", "children": [{
+            "type": "text", "id": "a", "content": "Hi",
+            "transition": { "durationMs": 200 },
+            "animations": [{ "trigger": "mount", "durationMs": 400, "keyframes": [
+                { "offset": 0, "values": { "opacity": 0 } },
+                { "offset": offset, "values": { "opacity": 1 } }
+            ]}]
+        }]}))
+        .unwrap()
+    };
+    let mut plain = serde_json::to_value(with(1.)).unwrap();
+    let node = plain["children"][0].as_object_mut().unwrap();
+    node.remove("transition");
+    node.remove("animations");
+    let plain = serde_json::from_value(plain).unwrap();
+
+    let Ok(EditChanges::Property(changes)) = diff(&plain, &with(1.)) else {
+        panic!("animating a layer is a property edit");
+    };
+    let fields: Vec<_> = changes.iter().map(|change| change.field).collect();
+    assert_eq!(
+        fields,
+        [
+            SupportedNodeField::Animations,
+            SupportedNodeField::Transition
+        ]
+    );
+    assert!(diff(&plain, &with(5.)).is_err());
+}

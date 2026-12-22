@@ -53,6 +53,10 @@ pub enum SupportedNodeField {
     /// The 3D scene a rectangle carries in `explain`. Other `explain` text is
     /// not synchronised.
     Model3d,
+    /// How a node's own property changes ease.
+    Transition,
+    /// Keyframe animations, as one list.
+    Animations,
 }
 
 impl SupportedNodeField {
@@ -83,6 +87,8 @@ impl SupportedNodeField {
             Self::X2 => "x2",
             Self::Y2 => "y2",
             Self::Model3d => "explain",
+            Self::Transition => "transition",
+            Self::Animations => "animations",
         }
     }
 
@@ -120,6 +126,8 @@ impl SupportedNodeField {
             "x2" => Self::X2,
             "y2" => Self::Y2,
             "explain" => Self::Model3d,
+            "transition" => Self::Transition,
+            "animations" => Self::Animations,
             _ => return None,
         })
     }
