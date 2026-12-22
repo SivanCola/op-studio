@@ -99,15 +99,25 @@ fn undo_takes_back_only_the_authors_part() {
 }
 
 #[test]
-fn reapplying_a_discarded_edit_keeps_the_other_persons_parts() {
+fn a_conflict_in_another_field_can_be_reapplied_without_losing_scene_edits() {
     let (mut pair, id) = two_parts("desktop-collab-test");
-    pair.guest_edit(|host| change(host, &id, |m| m.parts[0].at[0] = 12.));
+    let rename = |host: &mut HeadlessCollabHost, name: &str| {
+        let doc = &mut host.editor_state_mut().doc;
+        let mut value = serde_json::to_value(&**doc).unwrap();
+        value["children"][0]["name"] = name.into();
+        **doc = serde_json::from_value(value).unwrap();
+    };
+    pair.guest_edit(|host| {
+        change(host, &id, |m| m.parts[0].at[0] = 12.);
+        rename(host, "Guest");
+    });
     let lost = pair.next_submit();
     pair.owner_edit(|host| {
         change(host, &id, |m| {
             m.parts[0].at[0] = 40.;
             m.parts[1].bump = 3.;
         });
+        rename(host, "Owner");
     });
     pair.submit(lost);
     assert_eq!(pair.notice(), Some(CollabNoticeKind::EditConflictDiscarded));

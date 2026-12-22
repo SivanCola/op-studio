@@ -41,7 +41,7 @@ pub struct OwnerSessionCore {
     pub(crate) undo_ledger: crate::undo_ledger::UndoLedger,
     pub(crate) prepared: Option<PreparedKey>,
     pub(crate) ended: bool,
-    pub(crate) scene_merge: Option<crate::SceneMerge>,
+    pub(crate) field_merge: Option<crate::FieldMerge>,
 }
 
 impl fmt::Debug for OwnerSessionCore {
@@ -133,13 +133,14 @@ impl OwnerSessionCore {
             undo_ledger: crate::undo_ledger::UndoLedger::default(),
             prepared: None,
             ended: false,
-            scene_merge: None,
+            field_merge: None,
         })
     }
 
-    /// Let selective undo take back one person's part of a shared 3D scene.
-    pub fn set_scene_merge(&mut self, merge: crate::SceneMerge) {
-        self.scene_merge = Some(merge);
+    /// Let selective undo take back one person's part of a structured field,
+    /// such as a 3D scene.
+    pub fn set_field_merge(&mut self, merge: crate::FieldMerge) {
+        self.field_merge = Some(merge);
     }
 
     /// Wire limits with the transaction size this session really allows.

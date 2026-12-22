@@ -53,10 +53,10 @@ fn merge(
     mine(&mut desired);
     theirs(&mut current);
     let [b, d, c] = [before, &desired, &current].map(|model| model.encode().unwrap());
-    let merged = merge_scene_text(&b, &d, &c, false);
+    let merged = merge_scene_text(&b, &d, &c, true);
     assert_eq!(
         merged.is_some(),
-        merge_scene_text(&b, &c, &d, false).is_some()
+        merge_scene_text(&b, &c, &d, true).is_some()
     );
     merged.map(|text| Model3d::parse(text.strip_prefix(PREFIX).unwrap()).unwrap())
 }
@@ -94,30 +94,45 @@ fn different_properties_of_one_part_are_both_kept() {
 }
 
 #[test]
-fn the_same_property_changed_twice_is_a_conflict() {
-    assert!(merge(
-        &base(),
-        |m| m.parts[0].at[0] = 1.,
-        |m| m.parts[0].at[0] = 2.
-    )
-    .is_none());
-    assert!(merge(&base(), |m| m.yaw = 1., |m| m.yaw = 2.).is_none());
-    // The base shape and its sculpted mesh are one choice.
-    let sculpt = |m: &mut Model3d| {
-        m.parts[0].surface = Some(crate::model_surface::Surface::prototype(true));
-    };
-    assert!(merge(&base(), sculpt, |m| m.parts[0].kind = Solid::Cone).is_none());
+fn the_preferred_side_wins_only_where_both_changed_a_property() {
+    let before = base();
+    let (mut desired, mut current) = (before.clone(), before.clone());
+    desired.parts[0].at[0] = 1.;
+    desired.yaw = 11.;
+    current.parts[0].at[0] = 2.;
+    current.parts[1].bump = 3.;
+    let [b, d, c] = [&before, &desired, &current].map(|model| model.encode().unwrap());
+    for (prefer_desired, x) in [(true, 1.), (false, 2.)] {
+        let merged = merge_scene_text(&b, &d, &c, prefer_desired).unwrap();
+        let merged = Model3d::parse(merged.strip_prefix(PREFIX).unwrap()).unwrap();
+        assert_eq!(merged.parts[0].at[0], x);
+        assert_eq!((merged.yaw, merged.parts[1].bump), (11., 3.));
+    }
 }
 
 #[test]
-fn deleting_a_part_merges_unless_the_other_person_changed_it() {
+fn the_base_shape_and_its_sculpted_mesh_are_one_choice() {
+    let sculpt = |m: &mut Model3d| {
+        m.parts[0].surface = Some(crate::model_surface::Surface::prototype(true));
+    };
+    let cone = |m: &mut Model3d| m.parts[0].kind = Solid::Cone;
+    let merged = merge(&base(), sculpt, cone).unwrap();
+    assert!(merged.parts[0].surface.is_some() && merged.parts[0].kind == base().parts[0].kind);
+    let merged = merge(&base(), cone, sculpt).unwrap();
+    assert!(merged.parts[0].surface.is_none() && merged.parts[0].kind == Solid::Cone);
+}
+
+#[test]
+fn a_deleted_part_stays_deleted() {
     let remove = |m: &mut Model3d| {
         m.parts.remove(1);
     };
     let merged = merge(&base(), remove, |m| m.parts[0].bump = 2.).unwrap();
     assert_eq!(ids(&merged), ["Box 1"]);
     assert_eq!(merged.parts[0].bump, 2.);
-    assert!(merge(&base(), remove, |m| m.parts[1].bump = 2.).is_none());
+    // The author's deletion comes last, so it stands.
+    let merged = merge(&base(), remove, |m| m.parts[1].bump = 2.).unwrap();
+    assert_eq!(ids(&merged), ["Box 1"]);
     // Each deletes the other's last part: nothing would be left.
     assert!(merge(&base(), remove, |m| drop(m.parts.remove(0))).is_none());
 }
@@ -181,7 +196,7 @@ fn clips_and_tracks_merge_but_a_changed_skeleton_does_not() {
 }
 
 #[test]
-fn the_playhead_and_selection_never_conflict() {
+fn the_playhead_stays_inside_its_clip() {
     let seek = |m: &mut Model3d, time| m.rig.as_mut().unwrap().time = time;
     let merged = merge(&rigged(), |m| seek(m, 0.2), |m| seek(m, 0.7)).unwrap();
     assert_eq!(merged.rig.unwrap().time, 0.2);
@@ -193,20 +208,6 @@ fn the_playhead_and_selection_never_conflict() {
     };
     let merged = merge(&rigged(), |m| seek(m, 0.9), shorten).unwrap();
     assert_eq!(merged.rig.unwrap().time, 0.5);
-}
-
-#[test]
-fn insisting_overrides_only_what_overlaps() {
-    let before = base();
-    let (mut desired, mut current) = (before.clone(), before.clone());
-    desired.parts[0].at[0] = 1.;
-    current.parts[0].at[0] = 2.;
-    current.parts[1].bump = 3.;
-    let [b, d, c] = [&before, &desired, &current].map(|model| model.encode().unwrap());
-    let merged = merge_scene_text(&b, &d, &c, true).unwrap();
-    let merged = Model3d::parse(merged.strip_prefix(PREFIX).unwrap()).unwrap();
-    assert_eq!(merged.parts[0].at[0], 1.);
-    assert_eq!(merged.parts[1].bump, 3.);
 }
 
 #[test]

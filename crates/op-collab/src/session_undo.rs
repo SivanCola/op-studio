@@ -204,7 +204,7 @@ impl OwnerSessionCore {
             &request.target_client_op_id,
             &record,
             limits,
-            self.scene_merge,
+            self.field_merge,
         )?;
         if selection.reverted_fields.is_empty() {
             let target = request.target_client_op_id.clone();

@@ -142,7 +142,7 @@ impl CollabRuntime {
         match op_collab::reapply_property_changes(
             &host.editor_state().doc,
             &changes,
-            Some(op_editor_core::model3d::merge_scene_text),
+            Some(op_editor_core::shared_merge::merge_shared_field),
         ) {
             Ok(desired) => {
                 // Mutating the document inside the capture mirrors a GUI

@@ -16,6 +16,7 @@ mod diff_index;
 mod diff_structure;
 mod diff_types;
 mod error;
+mod field_merge;
 mod finite;
 mod frame_direction;
 mod guest;
@@ -27,7 +28,6 @@ mod id_high_water;
 mod profile_validation;
 mod protocol;
 mod reapply;
-mod scene_merge;
 mod serde_context;
 mod session;
 mod session_large;
@@ -57,6 +57,7 @@ pub use error::{
     CanonicalHashError, CanonicalHashParseError, CollabApplyError, OpaqueTicketError,
     ProtocolError, SnapshotError,
 };
+pub use field_merge::FieldMerge;
 pub use frame_direction::{
     guest_to_owner_envelope_limit, message_direction, FrameDirection, InboundFrameDirection,
     MAX_GUEST_TO_OWNER_ENVELOPE_BYTES,
@@ -89,7 +90,6 @@ pub use protocol::{
     MAX_VALIDATION_NODE_VISITS_PER_TXN,
 };
 pub use reapply::{reapply_property_changes, ReapplyError};
-pub use scene_merge::SceneMerge;
 pub use session::OwnerSessionCore;
 pub use session_types::{
     AdmissionGrant, BoundUndoRequest, ConnectionKey, OwnerEffect, OwnerSessionConfig,

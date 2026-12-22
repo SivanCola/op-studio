@@ -157,7 +157,7 @@ impl OwnerEditorSession {
             &host.editor_state().doc,
             session_config,
         )?;
-        core.set_scene_merge(op_editor_core::model3d::merge_scene_text);
+        core.set_field_merge(op_editor_core::shared_merge::merge_shared_field);
         Ok(Self {
             core,
             owner_connection,

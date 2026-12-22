@@ -15,7 +15,7 @@ use crate::{
     apply_txn, canonical_node_hash,
     diff_fields::{apply_changes_to_node, current_field_value},
     diff_index::TreeIndex,
-    scene_merge::{merge_change, SceneMerge},
+    field_merge::{merge_change, FieldMerge},
     ApplyContext, CanonicalHashError, CollabApplyError, CollabOp, CollabTxn, DiffError,
     NodeFieldChange,
 };
@@ -43,7 +43,7 @@ pub enum ReapplyError {
 pub fn reapply_property_changes(
     document: &PenDocument,
     changes: &[NodeFieldChange],
-    merge: Option<SceneMerge>,
+    merge: Option<FieldMerge>,
 ) -> Result<PenDocument, ReapplyError> {
     let mut grouped: BTreeMap<&str, Vec<NodeFieldChange>> = BTreeMap::new();
     for change in changes {
@@ -62,7 +62,7 @@ pub fn reapply_property_changes(
             })?;
         let mut changes = changes;
         for change in &mut changes {
-            // Keep what others have done to the rest of a shared 3D scene.
+            // Keep what others have done to the rest of a structured field.
             let current = current_field_value(entry.node, change.field)?;
             if let Some(merged) = merge_change(change, &current, merge, true) {
                 change.desired = merged;

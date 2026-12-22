@@ -40,7 +40,7 @@ pub struct GuestSessionCore {
     pub(crate) namespace: PeerNamespace,
     pub(crate) document_schema_version: String,
     pub(crate) wire_limits: WireLimits,
-    pub(crate) scene_merge: Option<crate::SceneMerge>,
+    pub(crate) field_merge: Option<crate::FieldMerge>,
     pub(crate) advertised_seq: CommitSeq,
     pub(crate) config: GuestSessionConfig,
     pub(crate) participants: BTreeMap<String, Participant>,
@@ -108,7 +108,7 @@ impl GuestSessionCore {
             namespace,
             document_schema_version: welcome.document_schema_version,
             wire_limits: welcome.limits,
-            scene_merge: None,
+            field_merge: None,
             advertised_seq: welcome.seq,
             config,
             participants,
@@ -135,9 +135,10 @@ impl GuestSessionCore {
         })
     }
 
-    /// Merge concurrent edits of one 3D scene instead of reporting a conflict.
-    pub fn set_scene_merge(&mut self, merge: crate::SceneMerge) {
-        self.scene_merge = Some(merge);
+    /// Merge concurrent edits of one structured field, such as a 3D scene,
+    /// instead of reporting a conflict.
+    pub fn set_field_merge(&mut self, merge: crate::FieldMerge) {
+        self.field_merge = Some(merge);
     }
 
     /// Rebind an existing guest after a short disconnect.

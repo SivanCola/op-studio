@@ -9,8 +9,8 @@ use op_collab::{
 };
 use op_editor_core::model3d::{Model3d, PREFIX};
 use op_editor_core::{
-    CollabConnectionPhase, CollabNoticeKind, CollabRejectUiCode, CollabUiAction,
-    DocumentIdAllocator, NodeId, PenNodeExt,
+    CollabConnectionPhase, CollabNoticeKind, CollabRejectUiCode, DocumentIdAllocator, NodeId,
+    PenNodeExt,
 };
 use op_editor_host_core::collab::OwnerEditorOutput;
 
@@ -230,25 +230,22 @@ fn both_peers_create_and_edit_a_3d_layer() {
 }
 
 #[test]
-fn simultaneous_scene_edits_conflict_and_can_be_reapplied() {
+fn the_later_of_two_edits_to_one_setting_wins_and_undo_restores_the_other() {
     let mut pair = Pair::new();
     let id = pair.create();
     pair.guest_edit(|host| turn(host, &id, 10.));
-    let lost = pair.next_submit();
+    let stale = pair.next_submit();
     pair.owner_edit(|host| turn(host, &id, 20.));
-    pair.submit(lost);
-
-    pair.assert_same();
-    assert_eq!(scene(&pair.guest, &id).yaw, 20.);
-    assert_eq!(pair.notice(), Some(CollabNoticeKind::EditConflictDiscarded));
-    let collab = &mut pair.guest.editor_state_mut().editor_ui.collab;
-    assert_eq!(collab.discarded_edit.as_ref().unwrap().fields, ["3D"]);
-
-    collab.pending_action = Some(CollabUiAction::ReapplyDiscarded);
-    assert!(pair.runtime.drain_ui_action(&mut pair.guest));
+    pair.submit(stale);
     pair.exchange();
+
     pair.assert_same();
     assert_eq!(scene(&pair.owner_host, &id).yaw, 10.);
+    assert_eq!(pair.notice(), None);
+    assert!(pair.runtime.request_undo(&mut pair.guest));
+    pair.exchange_undo();
+    pair.assert_same();
+    assert_eq!(scene(&pair.guest, &id).yaw, 20.);
 }
 
 #[test]

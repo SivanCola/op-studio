@@ -7,8 +7,8 @@ use crate::{
     diff_fields::{apply_changes_to_node, current_field_value},
     diff_index::TreeIndex,
     diff_supported,
+    field_merge::{rebased_value, FieldMerge},
     guest::GuestSessionCore,
-    scene_merge::{rebased_value, SceneMerge},
     ApplyContext, CollabMessage, CollabOp, CollabTxn, DiffContext, DiffError, EditChanges,
     GuestConnectionState, GuestEffect, GuestError, NodeFieldChange, PendingCancelReason,
     PendingEdit, PendingEditStatus, Role, Submit,
@@ -31,7 +31,7 @@ pub(crate) struct RebasePolicy {
     pub namespace: crate::PeerNamespace,
     pub role: Role,
     pub max_txn_bytes: usize,
-    pub merge: Option<SceneMerge>,
+    pub merge: Option<FieldMerge>,
 }
 
 pub(crate) type CarriedPending = (
@@ -46,7 +46,7 @@ impl GuestSessionCore {
             namespace: self.namespace.clone(),
             role: self.role,
             max_txn_bytes: self.session_id.max_authored_txn_bytes(),
-            merge: self.scene_merge,
+            merge: self.field_merge,
         }
     }
 
@@ -327,7 +327,7 @@ pub(crate) fn rebase_pending(
 fn rebase_property_changes(
     confirmed: &PenDocument,
     changes: &[NodeFieldChange],
-    merge: Option<SceneMerge>,
+    merge: Option<FieldMerge>,
 ) -> Result<Option<PenDocument>, GuestError> {
     let current_index = TreeIndex::build(confirmed).map_err(GuestError::UnsupportedEdit)?;
     let mut grouped: BTreeMap<&str, Vec<NodeFieldChange>> = BTreeMap::new();
@@ -378,7 +378,7 @@ fn rebase_property_changes(
 fn property_conflict(
     confirmed: &PenDocument,
     changes: &[NodeFieldChange],
-    merge: Option<SceneMerge>,
+    merge: Option<FieldMerge>,
 ) -> Result<PendingCancelReason, GuestError> {
     let index = TreeIndex::build(confirmed).map_err(GuestError::UnsupportedEdit)?;
     for change in changes {

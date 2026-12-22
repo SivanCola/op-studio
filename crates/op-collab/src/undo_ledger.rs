@@ -6,7 +6,7 @@ use crate::{
     apply_txn, canonical_node_hash,
     diff_fields::{apply_changes_to_node, current_field_value},
     diff_index::TreeIndex,
-    scene_merge::{merge_change, SceneMerge},
+    field_merge::{merge_change, FieldMerge},
     ApplyContext, ApplyLimits, ClientOpId, CollabOp, CollabTxn, CommitSeq, EditChanges, FieldValue,
     NodeFieldChange, PageRef, PeerId, SessionError, SupportedNodeField,
 };
@@ -202,7 +202,7 @@ impl UndoLedger {
         target: &ClientOpId,
         record: &UndoRecord,
         limits: ApplyLimits,
-        merge: Option<SceneMerge>,
+        merge: Option<FieldMerge>,
     ) -> Result<UndoSelection, SessionError> {
         let target_key = OperationKey::from_client_op_id(target);
         let index = TreeIndex::build(document).map_err(SessionError::UndoDiff)?;
@@ -226,8 +226,8 @@ impl UndoLedger {
                 desired: change.before.clone(),
                 ..change.clone()
             };
-            // A 3D scene others have edited since can still give up this
-            // peer's part of it.
+            // A structured field others have edited since can still give up
+            // this peer's part of it.
             let reverted = if latest && current == change.desired {
                 undo.desired
             } else {

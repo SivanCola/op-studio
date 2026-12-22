@@ -116,7 +116,7 @@ impl GuestEditorSession {
         limits: GuestEditorLimits,
     ) -> Result<Self, GuestEditorError> {
         let mut core = GuestSessionCore::new(session_id, epoch, welcome, config)?;
-        core.set_scene_merge(op_editor_core::model3d::merge_scene_text);
+        core.set_field_merge(op_editor_core::shared_merge::merge_shared_field);
         Ok(Self {
             core,
             local_capture: None,
