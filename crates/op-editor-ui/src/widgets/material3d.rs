@@ -337,7 +337,9 @@ thread_local! {static CACHE:RefCell<VecDeque<Cached>>=const{RefCell::new(VecDequ
 fn prepared(p: &Part, base: Mesh3d) -> Mesh3d {
     let textured =
         p.anisotropy > 0. || !matches!(p.finish, Finish::Plain | Finish::Pearl) || p.openwork > 0.;
-    if !textured && p.smooth == 0. {
+    // A painted surface has shared vertices with normals of its own.
+    let authored = base.colors().is_some();
+    if !textured && (p.smooth == 0. || authored) {
         return base;
     }
     let key = Key {
@@ -366,11 +368,13 @@ fn prepared(p: &Part, base: Mesh3d) -> Mesh3d {
             };
             mesh = mesh.with_uvs(uv).unwrap();
         }
-        if p.smooth > 0. && p.surface.is_some() {
+        if p.smooth > 0. && p.surface.is_some() && !authored {
             let normals = smooth_normals(&mesh, p.size.into(), p.smooth);
             mesh = mesh.with_normals(normals).unwrap();
         }
-        mesh = weld(&mesh);
+        if !authored {
+            mesh = weld(&mesh);
+        }
         if key.fur_length > 0. {
             let span = Vec3::from(p.size).min_element();
             let count = ((span / p.tile_size).powi(2) * 160.).clamp(1200., 16000.) as usize;
