@@ -142,10 +142,20 @@ impl<'a> CanvasViewport<'a> {
             // The reader's header owns the page name; a canvas label
             // above the board would sit half under it.
             frame_labels,
+            overlay_roots: [
+                Some(&state.selection.anchor),
+                state.editor_ui.canvas_hover_node.as_ref(),
+                state.ui.pen_in_progress.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .filter(|id| id.is_real())
+            .filter_map(|id| state.page_root_index(id))
+            .collect(),
             generator_badges: if reading {
-                Vec::new()
+                Default::default()
             } else {
-                crate::widgets::canvas_generator_badge::collect_generator_badges(state)
+                state.page_generators()
             },
             collab_presence: crate::widgets::canvas_collab_presence::snapshot(
                 &state.editor_ui.collab,
@@ -205,7 +215,8 @@ impl<'a> CanvasViewport<'a> {
             now_ms: 0,
             hovered: None,
             frame_labels: Vec::new(),
-            generator_badges: Vec::new(),
+            generator_badges: Default::default(),
+            overlay_roots: Vec::new(),
             collab_presence: Vec::new(),
             fast_interaction: false,
             cull_override: None,
@@ -325,18 +336,15 @@ fn selection_size_label(state: &EditorState, scene: &LayoutScene) -> Option<Stri
     }
     let page = scene.active_page()?;
     let mut union: Option<Rect> = None;
-    for id in &state.selection.set {
-        if !id.is_real() {
-            continue;
-        }
-        let Some(node) = page.find(id.as_str()) else {
-            continue;
-        };
-        union = match union {
-            Some(rect) => Some(union_rects(rect, node.aggregate_bounds())),
-            None => Some(node.aggregate_bounds()),
-        };
-    }
+    crate::widgets::scene_lookup::for_each_node(
+        state,
+        page,
+        state.selection.set.as_slice(),
+        &mut |node| {
+            let bounds = node.aggregate_bounds();
+            union = Some(union.map_or(bounds, |rect| union_rects(rect, bounds)));
+        },
+    );
     let rect: Rect = union?;
     if rect.size.x <= 0.0 || rect.size.y <= 0.0 {
         return None;

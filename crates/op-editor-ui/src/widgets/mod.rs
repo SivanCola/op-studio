@@ -224,6 +224,7 @@ mod canvas_text_kinsoku;
 mod canvas_text_wrap;
 pub mod canvas_viewport;
 mod canvas_viewport_background;
+pub(crate) mod scene_lookup;
 pub use canvas_viewport_background::paint_canvas_background_extension;
 mod canvas_viewport_fill_layers;
 mod canvas_viewport_grid;

@@ -98,6 +98,7 @@ pub struct EditorState {
     /// snapshots even when the 100-entry deque evicts from the front.
     pub(crate) history_push_count: u64,
     pub(crate) committed_pose: Option<std::sync::Arc<CommittedPose>>,
+    pub(crate) page_facts: crate::page_facts::PageFactsCache,
     /// Cross-action clipboard buffer. Copy / cut fill it; paste
     /// drains it (clones, so repeated paste works). Not part of the
     /// `.op` file — transient editor state.
@@ -171,6 +172,7 @@ impl EditorState {
             document_generation: 0,
             history_push_count: 0,
             committed_pose: None,
+            page_facts: Default::default(),
             clipboard: Vec::new(),
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),

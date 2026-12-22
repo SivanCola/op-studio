@@ -43,9 +43,7 @@ impl EditorState {
 
     /// The top-level node (screen) holding `id`, itself included.
     pub fn motion_screen_of(&self, id: &NodeId) -> Option<&PenNode> {
-        self.active_children().iter().find(|root| {
-            root.id_str() == id.as_str() || find_node(std::slice::from_ref(*root), id).is_some()
-        })
+        self.active_children().get(self.page_root_index(id)?)
     }
 
     /// The current tab's projection of the scope, empty when there is
@@ -139,11 +137,13 @@ impl EditorState {
     /// Advance a playing timeline to `now_ms`: wrap at the end when
     /// looping, otherwise stop there. Returns whether the playhead moved.
     pub fn tick_motion_timeline(&mut self, now_ms: u64) -> bool {
-        let clip_ms = self.motion_timeline_projection().clip_ms;
-        let timeline = &mut self.editor_ui.motion_timeline;
+        // Every frame lands here: only a playing clip is worth projecting.
+        let timeline = &self.editor_ui.motion_timeline;
         let Some((started_at, from_ms)) = timeline.play_clock.filter(|_| timeline.playing) else {
             return false;
         };
+        let clip_ms = self.motion_timeline_projection().clip_ms;
+        let timeline = &mut self.editor_ui.motion_timeline;
         let before = timeline.playhead_ms;
         let mut playhead = from_ms + now_ms.saturating_sub(started_at) as f64;
         if clip_ms <= 0.0 {

@@ -488,13 +488,6 @@ fn collect_targets(node: &PenNode, skip: &str, out: &mut Vec<InteractionTargetNo
 /// Cap on picker rows so the popover stays on screen.
 pub const MAX_TARGETS: usize = 24;
 
-fn contains_id(node: &PenNode, id: &str) -> bool {
-    node.id_str() == id
-        || node
-            .children()
-            .is_some_and(|c| c.iter().any(|child| contains_id(child, id)))
-}
-
 impl EditorState {
     /// Picker sources for the current selection: the page's screens, the
     /// selection's own screen, and the layers of its top-level frame.
@@ -506,9 +499,8 @@ impl EditorState {
             .collect();
         let anchor = self.selection.anchor.as_str().to_string();
         let root = self
-            .active_children()
-            .iter()
-            .find(|n| contains_id(n, &anchor));
+            .page_root_index(&self.selection.anchor)
+            .and_then(|index| self.active_children().get(index));
         let mut nodes = Vec::new();
         let mut motion_targets = Vec::new();
         let mut manual_clips = BTreeMap::new();

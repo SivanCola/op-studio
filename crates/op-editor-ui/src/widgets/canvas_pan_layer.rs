@@ -386,6 +386,7 @@ pub(super) fn rect_difference(outer: Rect, inner: Rect) -> Vec<Rect> {
 pub(super) fn overlay_hits<'a>(
     cx: &mut PaintCx<'_>,
     roots: &'a [SceneNode],
+    likely_roots: &[usize],
     viewport_origin: Point2D,
     zoom: f32,
     cull: Rect,
@@ -402,11 +403,24 @@ pub(super) fn overlay_hits<'a>(
         backend: &mut discard,
     };
     let mut hits = PaintNodeHits::default();
-    let ids = [hovered, selected, pen];
-    for root in roots
-        .iter()
-        .filter(|root| ids.iter().flatten().any(|id| root.find(id).is_some()))
-    {
+    // The editor already knows which root holds each id; scan the page only
+    // when the scene disagrees (instances, presentation snapshots).
+    let mut holders: Vec<usize> = [hovered, selected, pen]
+        .into_iter()
+        .flatten()
+        .filter(|id| !id.is_empty())
+        .filter_map(|id| {
+            let holds = |index: &usize| roots.get(*index).is_some_and(|r| r.find(id).is_some());
+            likely_roots
+                .iter()
+                .copied()
+                .find(holds)
+                .or_else(|| (0..roots.len()).find(holds))
+        })
+        .collect();
+    holders.sort_unstable();
+    holders.dedup();
+    for root in holders.into_iter().map(|index| &roots[index]) {
         hits.merge_missing(paint_scene_nodes_with_options_hiding(
             &mut discard_cx,
             std::slice::from_ref(root),

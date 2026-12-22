@@ -138,7 +138,9 @@ pub struct CanvasViewport<'a> {
     pub(super) frame_labels: Vec<FrameLabel>,
     /// Ids of generator frames on the active page — each gets a small
     /// screen-space badge (see `canvas_generator_badge`).
-    pub(super) generator_badges: Vec<String>,
+    pub(super) generator_badges: std::sync::Arc<Vec<String>>,
+    /// Page roots expected to hold the hovered, selected or drafted node.
+    pub(super) overlay_roots: Vec<usize>,
     /// Bounded collaboration cursor/selection projection. It is painted
     /// below the local selection overlay, so local edit affordances remain
     /// visually authoritative.
@@ -307,6 +309,7 @@ impl<'a> Widget for CanvasViewport<'a> {
                 super::canvas_pan_layer::overlay_hits(
                     cx,
                     roots,
+                    &self.overlay_roots,
                     viewport_origin,
                     viewport.zoom,
                     cull,

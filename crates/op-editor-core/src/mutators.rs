@@ -427,7 +427,9 @@ impl EditorState {
                 return false;
             }
             walkers::translate_subtree(node, dx, dy);
+            let previous = self.revision;
             self.mark_document_changed();
+            self.keep_page_facts_after_move(previous);
             return true;
         }
         // Owned, not borrowed from `self.selection` — the `HashSet<&str>`
@@ -449,7 +451,9 @@ impl EditorState {
         let translated =
             walkers::translate_editable_subtree(children, &editable_set, dx, dy, false, false);
         if translated {
+            let previous = self.revision;
             self.mark_document_changed();
+            self.keep_page_facts_after_move(previous);
         }
         translated
     }

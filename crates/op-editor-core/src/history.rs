@@ -180,7 +180,10 @@ impl EditorState {
     /// Push the current state before a transactional edit.
     pub fn commit_history(&mut self) {
         let snapshot = self.snapshot_for_history();
+        let previous = self.revision;
         self.history_push_past(snapshot);
+        // Recording the state changes none of it.
+        self.keep_page_facts_after_move(previous);
     }
 
     /// Materialize and restore all undoable editor state from a snapshot.

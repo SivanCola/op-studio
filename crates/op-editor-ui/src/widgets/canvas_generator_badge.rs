@@ -6,8 +6,7 @@
 //! affordance, never part of the document, so viewers and exports built
 //! with `CanvasViewport::from_scene` paint none.
 
-use jian_ops_schema::node::PenNode;
-use op_editor_core::{EditorState, PenNodeExt, Viewport};
+use op_editor_core::Viewport;
 
 use crate::layout_scene::SceneNode;
 use crate::theme::Theme;
@@ -18,23 +17,6 @@ use crate::{Color, Point2D, Rect};
 const BADGE_SIZE: f32 = 18.0;
 const BADGE_INSET: f32 = 4.0;
 const ICON_SIZE: f32 = 12.0;
-
-/// Ids of every generator node on the active page, in tree order.
-pub(super) fn collect_generator_badges(state: &EditorState) -> Vec<String> {
-    fn walk(nodes: &[PenNode], out: &mut Vec<String>) {
-        for node in nodes {
-            if op_editor_core::generator::is_generator(node) {
-                out.push(node.id_str().to_string());
-            }
-            if let Some(children) = node.children() {
-                walk(children, out);
-            }
-        }
-    }
-    let mut out = Vec::new();
-    walk(state.active_children(), &mut out);
-    out
-}
 
 /// Screen rect of the badge for a node whose doc-space bounds are
 /// `bounds`, or `None` when the node is too small on screen to carry one.
@@ -105,6 +87,8 @@ fn intersects(a: Rect, b: Rect) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jian_ops_schema::node::PenNode;
+    use op_editor_core::EditorState;
 
     #[test]
     fn badge_sits_inside_the_top_right_corner_and_scales_with_zoom() {
@@ -137,6 +121,6 @@ mod tests {
         let id = state
             .insert_generator_starter(&op_editor_core::generator::GENERATOR_STARTERS[1], Some(one))
             .unwrap();
-        assert_eq!(collect_generator_badges(&state), vec![id.to_string()]);
+        assert_eq!(*state.page_generators(), [id.to_string()]);
     }
 }
