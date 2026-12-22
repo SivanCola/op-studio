@@ -10,7 +10,7 @@ use jian_ops_schema::node::PenNode;
 use jian_ops_schema::style::{ImageFillBody, ImageFillMode, PenFill};
 use op_editor_core::{
     walkers, CollabDocumentMutation, CollabEditSource, CollabGateAction, CollabGateReason,
-    CollabUnsupportedFeature, EditorState, NodeId,
+    EditorState, NodeId,
 };
 
 use crate::fallback_policy::apply_image_fallback_policy_to_node;
@@ -27,13 +27,10 @@ use crate::targets::{
 pub const SEARCH_FAILED_PLACEHOLDER_SRC: &str = "placeholder://image-search-failed";
 
 /// The collaboration gate every automatic enrichment write must pass.
-/// Automatic enrichment is an external-asset mutation, which M1 does not
-/// admit into a bound collaboration document.
+/// Viewers of a shared document do not write to it.
 pub fn collaboration_image_result_gate(state: &EditorState) -> Result<(), CollabGateReason> {
     state.editor_ui.collab.gate(
-        CollabGateAction::Document(CollabDocumentMutation::Unsupported(
-            CollabUnsupportedFeature::ExternalAssets,
-        )),
+        CollabGateAction::Document(CollabDocumentMutation::NodeBatch),
         CollabEditSource::ExternalSync,
     )
 }

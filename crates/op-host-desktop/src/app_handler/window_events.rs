@@ -132,13 +132,15 @@ impl DesktopApp {
         self.host.mark_editor_state_dirty();
         self.request_redraw(true);
         if image_drop_host::is_supported_image_drop(&path) {
-            let outcome = image_drop_host::apply_image_drop(
-                &mut self.host,
-                &path,
-                drop_point,
-                self.viewport_width,
-                self.viewport_height,
-            );
+            let outcome = self.with_shared_edit(|app| {
+                image_drop_host::apply_image_drop(
+                    &mut app.host,
+                    &path,
+                    drop_point,
+                    app.viewport_width,
+                    app.viewport_height,
+                )
+            });
             if outcome == image_drop_host::ImageDropOutcome::Ignored {
                 eprintln!(
                     "openpencil-desktop: dropped image had no effect: {}",

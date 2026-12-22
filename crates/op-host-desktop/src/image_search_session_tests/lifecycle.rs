@@ -57,7 +57,16 @@ fn poll_into_applies_finished_job_to_placeholder_frame() {
 }
 
 #[test]
-fn poll_discards_standalone_image_result_after_collaboration_binds() {
+fn an_image_result_lands_for_editors_of_a_shared_document_but_not_for_viewers() {
+    for (role, lands) in [
+        (op_editor_core::CollabUiRole::Editor, true),
+        (op_editor_core::CollabUiRole::Viewer, false),
+    ] {
+        image_result_after_joining(role, lands);
+    }
+}
+
+fn image_result_after_joining(role: op_editor_core::CollabUiRole, lands: bool) {
     let mut state = EditorState::default();
     state.active_children_mut().clear();
     state
@@ -89,7 +98,7 @@ fn poll_discards_standalone_image_result_after_collaboration_binds() {
         op_editor_core::CollabConnectionPhase::Active,
         op_editor_core::AuthenticatedCollabSession {
             session_name: "Shared design".into(),
-            role: op_editor_core::CollabUiRole::Editor,
+            role,
             share_endpoint: None,
         },
         Vec::new(),
@@ -102,19 +111,18 @@ fn poll_discards_standalone_image_result_after_collaboration_binds() {
     let PenNode::Image(image) = &state.active_children()[0] else {
         panic!("image")
     };
-    assert!(image.src.is_empty(), "external result must not land");
+    assert_eq!(!image.src.is_empty(), lands);
     assert_eq!(
-        state.document_revision(),
-        revision,
+        state.document_revision() != revision,
+        lands,
         "a rejected result must not dirty document content"
     );
     assert!(session.jobs.is_empty());
     assert!(session.in_flight.is_empty());
-    assert!(!session.completed.contains("img1"));
     assert_eq!(
         state.editor_ui.collab.notice.map(|notice| notice.kind),
-        Some(op_editor_core::CollabNoticeKind::UnsupportedEdit(
-            op_editor_core::CollabUnsupportedFeature::ExternalAssets,
+        (!lands).then_some(op_editor_core::CollabNoticeKind::Reject(
+            op_editor_core::CollabRejectUiCode::ReadOnly,
         ))
     );
 }

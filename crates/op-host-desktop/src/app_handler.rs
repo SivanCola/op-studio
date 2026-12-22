@@ -5,6 +5,7 @@
 //! sibling modules under `app_handler/`; this file keeps the
 //! `ApplicationHandler` impl plus the dispatch skeleton.
 
+mod background_writers;
 mod keyboard_events;
 mod pointer_events;
 mod redraw;
@@ -604,16 +605,14 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         // (Commit / Refresh / Pull) — run it after the event.
         self.drain_git_action();
         // A Design-MD panel click may have queued an import / export.
-        if self.drain_design_md_action() {
+        if self.with_shared_edit(Self::drain_design_md_action) {
             self.request_redraw(true);
         }
         // A Component-Browser card click may have queued an insert —
         // run it against the current viewport centre. Schedule a
         // repaint on success so the new node lands visibly.
-        if self
-            .host
-            .drain_component_browser_insert(self.viewport_width, self.viewport_height)
-        {
+        let (width, height) = (self.viewport_width, self.viewport_height);
+        if self.with_shared_edit(|app| app.host.drain_component_browser_insert(width, height)) {
             self.request_redraw(true);
         }
         // Component-Browser kit Import / Export + uikits.json flush.

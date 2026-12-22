@@ -46,8 +46,7 @@ pub(super) fn launch_variants_turn(
     let provider_arc: Arc<dyn ChatProvider> = Arc::from(provider);
     let llm =
         ChatProviderLlmClient::new(provider_arc.clone()).with_model(selected_cli_model_id(host));
-    if crate::chat_session::allow_ai_bulk_write(host)
-        && clear_fresh_starter_frame_for_design(host.editor_state_mut())
+    if host.allows_assistant_edit() && clear_fresh_starter_frame_for_design(host.editor_state_mut())
     {
         host.mark_editor_state_dirty();
     }

@@ -64,6 +64,21 @@ pub struct DesignCmdAck {
     pub new_state: EditorState,
 }
 
+impl DesignCmdAck {
+    /// What the worker should see after its command: the document as it is
+    /// now, viewed on `page` with `selection`.
+    pub fn from_state(
+        applied: bool,
+        state: &mut EditorState,
+        (page, selection): (usize, op_editor_core::SelectionState),
+    ) -> Self {
+        let mut new_state = op_editor_core::request_snapshot::narrowed_snapshot(state);
+        new_state.ui.active_page_index = page;
+        new_state.selection = selection;
+        Self { applied, new_state }
+    }
+}
+
 /// Result of one non-blocking progress drain.
 pub struct DesignPoll {
     pub progress: Vec<Progress>,

@@ -132,7 +132,7 @@ fn collaboration_rejection_is_discarded_after_the_result_reaches_the_sink() {
         op_editor_core::CollabConnectionPhase::Active,
         op_editor_core::AuthenticatedCollabSession {
             session_name: "Shared design".into(),
-            role: op_editor_core::CollabUiRole::Editor,
+            role: op_editor_core::CollabUiRole::Viewer,
             share_endpoint: None,
         },
         Vec::new(),

@@ -424,10 +424,8 @@ impl ImageSearchSession {
         state: &EditorState,
         scene: Option<&op_editor_ui::layout_scene::LayoutScene>,
     ) -> bool {
-        // Automatic enrichment is an external-asset mutation, which M1 does
-        // not admit into a bound collaboration document. Check before
-        // starting network/provider work; do not show a rejection merely
-        // because a collaborative canvas contains an empty placeholder.
+        // Check before starting network/provider work; do not show a
+        // rejection merely because a viewer's canvas has an empty slot.
         if collaboration_image_result_gate(state).is_err() {
             return false;
         }

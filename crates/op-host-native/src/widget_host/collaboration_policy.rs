@@ -11,6 +11,15 @@ use op_editor_core::{
 };
 
 impl WidgetHostNative {
+    /// Whether an assistant may change the document for this member now.
+    /// Viewers' assistants may read it.
+    pub fn allows_assistant_edit(&mut self) -> bool {
+        self.gate_collaboration_action(
+            CollabGateAction::Document(CollabDocumentMutation::NodeBatch),
+            CollabEditSource::Ai,
+        )
+    }
+
     /// Desktop-owned async/file/MCP drains use this public seam so a request
     /// re-checks the current role and phase immediately before it mutates.
     pub fn gate_collaboration_action(

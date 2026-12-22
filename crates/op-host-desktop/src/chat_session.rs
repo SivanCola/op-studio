@@ -78,9 +78,7 @@ pub(crate) fn finalize_design_session_if_needed(
     }
     if !host.gate_collaboration_action(
         op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::BulkWrite,
-            ),
+            op_editor_core::CollabDocumentMutation::NodeBatch,
         ),
         op_editor_core::CollabEditSource::Ai,
     ) {
@@ -257,28 +255,6 @@ fn agent_message_index(
     index.map(|index| turn_start + index)
 }
 
-fn allow_ai_bulk_write(host: &mut WidgetHostNative) -> bool {
-    host.gate_collaboration_action(
-        op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::BulkWrite,
-            ),
-        ),
-        op_editor_core::CollabEditSource::Ai,
-    )
-}
-
-fn collaboration_ai_rejection() -> ChatToolResult {
-    ChatToolResult {
-        content: serde_json::json!({
-            "success": false,
-            "error": "AI document mutation is unavailable during collaboration"
-        })
-        .to_string(),
-        is_error: true,
-    }
-}
-
 /// Execute one pump cycle's captured canvas tool requests against the live
 /// `EditorState`.
 ///
@@ -320,8 +296,8 @@ fn execute_tool_requests(
                 .ok()
                 .and_then(|v| v.get("checkOnly").and_then(|b| b.as_bool()))
                 .unwrap_or(false);
-            if !check_only && !allow_ai_bulk_write(host) {
-                let result = collaboration_ai_rejection();
+            if !check_only && !host.allows_assistant_edit() {
+                let result = ChatToolResult::shared_edit_refused();
                 let state = host.editor_state_mut();
                 changed |= attach_tool_result_to_transcript_with(
                     state.chat.run_tab_mut(running_tab),
@@ -359,41 +335,22 @@ fn execute_tool_requests(
                 .into_iter()
                 .map(|hit| hit.name)
                 .collect::<Vec<_>>();
-            let _ = req.ack.send(ChatToolResult {
+            let result = ChatToolResult {
                 content: serde_json::json!({
                     "success": true,
                     "committed": committed,
                     "unfilled": unfilled,
-                    "quality": {
-                        "checks": quality
-                            .checked()
-                            .into_iter()
-                            .map(|c| c.key())
-                            .collect::<Vec<_>>(),
-                        "repairs": quality
-                            .repaired()
-                            .into_iter()
-                            .map(|(check, count)| {
-                                serde_json::json!({ "check": check.key(), "count": count })
-                            })
-                            .collect::<Vec<_>>(),
-                        // The itemized half — one rendered line per applied
-                        // edit, so the loop's credential can list WHAT was
-                        // repaired, not only how much.
-                        "records": quality
-                            .records()
-                            .iter()
-                            .map(op_orchestrator::RepairRecord::line)
-                            .collect::<Vec<_>>(),
-                        // Non-edit statements — today, a deliberately skipped
-                        // pass tier. Carried separately from `records` so the
-                        // loop never reports a decision as a repair.
-                        "notes": quality.notes(),
-                    },
+                    "quality": quality.report(),
                 })
                 .to_string(),
                 is_error: false,
-            });
+            };
+            op_collab_host::reply_when_settled(
+                state,
+                req.ack,
+                result,
+                ChatToolResult::shared_edit_lost,
+            );
             continue;
         }
         // Intercept the reserved unresolved-blocker scan op: the completion
@@ -420,11 +377,10 @@ fn execute_tool_requests(
             });
             continue;
         }
-        // AI/MCP document tools are intentionally disabled while a shared
-        // session is bound. Re-check at the UI-thread sink because this
-        // request may have been produced before a Start/Join transition.
-        if !allow_ai_bulk_write(host) {
-            let result = collaboration_ai_rejection();
+        // Checked where the document is written: this request may have been
+        // produced before the user joined a session as a viewer.
+        if !host.allows_assistant_edit() {
+            let result = ChatToolResult::shared_edit_refused();
             let state = host.editor_state_mut();
             changed |= attach_tool_result_to_transcript_with(
                 state.chat.run_tab_mut(running_tab),
@@ -451,7 +407,12 @@ fn execute_tool_requests(
             ) {
                 changed = true;
             }
-            let _ = req.ack.send(result);
+            op_collab_host::reply_when_settled(
+                state,
+                req.ack,
+                result,
+                ChatToolResult::shared_edit_lost,
+            );
             continue;
         }
         if req.name == op_host_services::chat_intent::APPLY_MODIFICATION_OP {
@@ -470,10 +431,16 @@ fn execute_tool_requests(
             if mutated {
                 changed = true;
             }
-            let _ = req.ack.send(ChatToolResult {
+            let result = ChatToolResult {
                 content: serde_json::json!({ "success": true, "count": count }).to_string(),
                 is_error: false,
-            });
+            };
+            op_collab_host::reply_when_settled(
+                state,
+                req.ack,
+                result,
+                ChatToolResult::shared_edit_lost,
+            );
             continue;
         }
         let (result, mutated) = execute_agent_tool(state, &req.name, &req.args_json);
@@ -488,7 +455,12 @@ fn execute_tool_requests(
         ) {
             changed = true;
         }
-        let _ = req.ack.send(result);
+        op_collab_host::reply_when_settled(
+            state,
+            req.ack,
+            result,
+            ChatToolResult::shared_edit_lost,
+        );
     }
     changed
 }

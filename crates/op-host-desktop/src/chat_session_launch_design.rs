@@ -279,7 +279,7 @@ pub(super) fn launch_design_loop_turn(
     *current_chat = None;
     *current_design = None;
     if op_ai_skills::modeling_skill(&user_text).is_none()
-        && super::super::allow_ai_bulk_write(host)
+        && host.allows_assistant_edit()
         && clear_fresh_starter_frame_for_design(host.editor_state_mut())
     {
         host.mark_editor_state_dirty();

@@ -91,9 +91,7 @@ pub fn pump_commands(
                     false
                 } else if !host.gate_collaboration_action(
                     op_editor_core::CollabGateAction::Document(
-                        op_editor_core::CollabDocumentMutation::Unsupported(
-                            op_editor_core::CollabUnsupportedFeature::BulkWrite,
-                        ),
+                        op_editor_core::CollabDocumentMutation::NodeBatch,
                     ),
                     op_editor_core::CollabEditSource::Ai,
                 ) {
@@ -114,22 +112,18 @@ pub fn pump_commands(
             // functionally correct, just finer-grained than ideal.
             DesignCmdOp::BeginUndoBatch | DesignCmdOp::EndUndoBatch => true,
         };
-        // Narrowed: drops chat/codegen/theme_presets, which grow with
-        // session length and are read by nothing in the worker's mirror
-        // (see op_editor_core::request_snapshot's consumer audit).
-        let snapshot = op_editor_core::request_snapshot::narrowed_snapshot(host.editor_state_mut());
+        let ack = req.ack;
+        // The worker may have dropped its receiver (an aborted turn).
+        let state = host.editor_state_mut();
+        let view = (state.ui.active_page_index, state.selection.clone());
+        op_collab_host::when_settled(state, move |kept, state| {
+            let _ = ack.send(DesignCmdAck::from_state(applied && kept, state, view));
+        });
         if target_page_index.is_some_and(|target| target != original_page_index) {
             let state = host.editor_state_mut();
             state.ui.active_page_index = original_page_index;
             state.selection = original_selection;
         }
-        let ack = DesignCmdAck {
-            applied,
-            new_state: snapshot,
-        };
-        // If the ack fails to send, the worker already dropped its
-        // receiver (e.g. turn aborted) — nothing to do here.
-        let _ = req.ack.send(ack);
         if applied {
             any_applied = true;
         }
