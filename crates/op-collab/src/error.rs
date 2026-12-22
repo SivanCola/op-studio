@@ -153,6 +153,8 @@ pub enum CollabApplyError {
         expected: usize,
         actual: usize,
     },
+    #[error("the document setting changed since the edit was made")]
+    DocumentFieldMismatch,
     #[error("moving node `{node_id}` under `{new_parent_id}` would create a cycle")]
     MoveWouldCycle {
         node_id: String,

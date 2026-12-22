@@ -56,6 +56,16 @@ pub fn merge_shared_field(
             };
             list_field(unnamed(tracks), valid)
         }
+        "motion" => Some(merge.pick(&before, &desired, &current).cloned()),
+        // Tables of named entries: everyone's entries are kept.
+        "variables" | "themes" | "state" | "designMd" => {
+            let empty = Value::Object(Map::new());
+            let merged = merge
+                .object(sides.map(|side| side.unwrap_or(&empty)), &[])
+                .ok()?;
+            let gone = merged.as_object().is_some_and(Map::is_empty);
+            Some((!gone).then_some(merged))
+        }
         _ => None,
     }
 }

@@ -3,13 +3,13 @@ use std::{collections::BTreeMap, sync::Arc};
 use jian_ops_schema::PenDocument;
 
 use crate::{
-    apply_txn, apply_txn_tracked, canonical_node_hash,
-    diff_fields::{apply_changes_to_node, current_field_value},
+    apply_txn, apply_txn_tracked,
     diff_index::TreeIndex,
     diff_supported,
+    document_field::{current_target, replace_fields, ReplaceError},
     field_merge::{rebased_value, FieldMerge},
     guest::GuestSessionCore,
-    ApplyContext, CollabMessage, CollabOp, CollabTxn, DiffContext, DiffError, EditChanges,
+    ApplyContext, CollabMessage, CollabTxn, DiffContext, DiffError, EditChanges,
     GuestConnectionState, GuestEffect, GuestError, NodeFieldChange, PendingCancelReason,
     PendingEdit, PendingEditStatus, Role, Submit,
 };
@@ -30,7 +30,7 @@ pub(crate) enum PendingRebase {
 pub(crate) struct RebasePolicy {
     pub namespace: crate::PeerNamespace,
     pub role: Role,
-    pub max_txn_bytes: usize,
+    pub session_id: crate::SessionId,
     pub merge: Option<FieldMerge>,
 }
 
@@ -45,7 +45,7 @@ impl GuestSessionCore {
         RebasePolicy {
             namespace: self.namespace.clone(),
             role: self.role,
-            max_txn_bytes: self.session_id.max_authored_txn_bytes(),
+            session_id: self.session_id.clone(),
             merge: self.field_merge,
         }
     }
@@ -135,8 +135,8 @@ impl GuestSessionCore {
             .next_client_counter
             .ok_or(GuestError::ClientCounterExhausted)?;
         let id_counter_before = self.next_id_counter;
-        let mut context = DiffContext::new(self.namespace.clone(), self.role, id_counter_before);
-        context.max_txn_bytes = self.session_id.max_authored_txn_bytes();
+        let context = DiffContext::new(self.namespace.clone(), self.role, id_counter_before)
+            .in_session(&self.session_id);
         let supported = diff_supported(confirmed, desired_after, &context)?;
 
         let mut apply_context = ApplyContext::for_peer_namespace_at(
@@ -304,12 +304,12 @@ pub(crate) fn rebase_pending(
             }
         }
     };
-    let mut context = DiffContext::new(
+    let context = DiffContext::new(
         policy.namespace.clone(),
         policy.role,
         pending.id_counter_before,
-    );
-    context.max_txn_bytes = policy.max_txn_bytes;
+    )
+    .in_session(&policy.session_id);
     match diff_supported(confirmed, &desired, &context) {
         Ok(supported) => Ok(PendingRebase::Rebased {
             desired,
@@ -332,14 +332,11 @@ fn rebase_property_changes(
     let current_index = TreeIndex::build(confirmed).map_err(GuestError::UnsupportedEdit)?;
     let mut grouped: BTreeMap<&str, Vec<NodeFieldChange>> = BTreeMap::new();
     for change in changes {
-        let Some(entry) = current_index.entry(&change.node_id) else {
-            return Ok(None);
+        let target = current_target(confirmed, &current_index, change);
+        let current = match target.map_err(GuestError::UnsupportedEdit)? {
+            Some((page, current)) if page == change.page => current,
+            _ => return Ok(None),
         };
-        if entry.page != change.page {
-            return Ok(None);
-        }
-        let current =
-            current_field_value(entry.node, change.field).map_err(GuestError::UnsupportedEdit)?;
         let Some(desired) = rebased_value(change, &current, merge) else {
             return Ok(None);
         };
@@ -354,23 +351,15 @@ fn rebase_property_changes(
     }
     let mut desired = confirmed.clone();
     for (node_id, changes) in grouped {
-        let index = TreeIndex::build(&desired).map_err(GuestError::UnsupportedEdit)?;
-        let entry = index
-            .entry(node_id)
-            .ok_or(GuestError::NoConfirmedDocument)?;
-        let replacement =
-            apply_changes_to_node(entry.node, &changes).map_err(GuestError::UnsupportedEdit)?;
-        let operation = CollabOp::ReplaceExact {
-            page: entry.page.clone(),
-            node_id: node_id.to_owned(),
-            expected_hash: canonical_node_hash(entry.node)?,
-            node: replacement,
-        };
-        desired = apply_txn(
-            &desired,
-            &CollabTxn::new(vec![operation]),
-            &ApplyContext::standalone_trusted(),
-        )?;
+        let context = ApplyContext::standalone_trusted();
+        desired = replace_fields(&desired, node_id, &changes, &context)
+            .map_err(|error| match error {
+                ReplaceError::Missing => GuestError::NoConfirmedDocument,
+                ReplaceError::Diff(error) => GuestError::UnsupportedEdit(error),
+                ReplaceError::Hash(error) => error.into(),
+                ReplaceError::Apply(error) => error.into(),
+            })?
+            .0;
     }
     Ok(Some(desired))
 }
@@ -382,15 +371,12 @@ fn property_conflict(
 ) -> Result<PendingCancelReason, GuestError> {
     let index = TreeIndex::build(confirmed).map_err(GuestError::UnsupportedEdit)?;
     for change in changes {
-        let Some(entry) = index.entry(&change.node_id) else {
-            return Ok(PendingCancelReason::PropertyConflict {
-                node_id: change.node_id.clone(),
-                field: change.field.wire_name().to_owned(),
-            });
-        };
-        let current =
-            current_field_value(entry.node, change.field).map_err(GuestError::UnsupportedEdit)?;
-        if entry.page != change.page || rebased_value(change, &current, merge).is_none() {
+        let target =
+            current_target(confirmed, &index, change).map_err(GuestError::UnsupportedEdit)?;
+        let keeps = target.is_some_and(|(page, current)| {
+            page == change.page && rebased_value(change, &current, merge).is_some()
+        });
+        if !keeps {
             return Ok(PendingCancelReason::PropertyConflict {
                 node_id: change.node_id.clone(),
                 field: change.field.wire_name().to_owned(),

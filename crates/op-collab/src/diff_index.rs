@@ -144,16 +144,8 @@ pub(crate) fn node_kind(node: &PenNode) -> &'static str {
     }
 }
 
-pub(crate) fn is_m1_basic_kind(node: &PenNode) -> bool {
-    matches!(
-        node,
-        PenNode::Frame(_)
-            | PenNode::Group(_)
-            | PenNode::Rectangle(_)
-            | PenNode::Ellipse(_)
-            | PenNode::Line(_)
-            | PenNode::Polygon(_)
-            | PenNode::Path(_)
-            | PenNode::Text(_)
-    )
+/// Component instances depend on a component elsewhere in the document, which
+/// others may not be able to change; every other kind stands on its own.
+pub(crate) fn is_shared_kind(node: &PenNode) -> bool {
+    !matches!(node, PenNode::Ref(_))
 }

@@ -4,7 +4,7 @@ use op_collab::{
     ApplyContext, ClientOpId, CollabMessage, CollabOp, CollabTxn, CommitSeq, ConnectionKey,
     ConnectionPrincipal, DiffContext, DiffError, EditChanges, Epoch, FrameEnvelope, OwnerEffect,
     OwnerSessionConfig, OwnerSessionCore, PageRef, ParticipantId, PeerId, PeerNamespace,
-    RejectCode, Role, SessionId, Submit, VerifiedAuthMetadata,
+    RejectCode, Role, SessionId, Submit, VerifiedAuthMetadata, LARGE_EDIT_SESSION_PREFIX,
 };
 
 fn document(json: &str) -> PenDocument {
@@ -81,44 +81,111 @@ fn structural_diff_reproduces_insert_delete_and_reorder() {
     );
 }
 
-#[test]
-fn unsupported_fields_values_and_mixed_edits_fail_closed() {
-    let before = document(
-        r#"{"version":"1.0","children":[
-            {"type":"rectangle","id":"base","x":0}
-        ]}"#,
-    );
-    let hidden = document(
-        r#"{"version":"1.0","children":[
-            {"type":"rectangle","id":"base","x":0,"visible":false}
-        ]}"#,
-    );
-    assert!(matches!(
-        diff_supported(&before, &hidden, &context()),
-        Err(DiffError::UnsupportedNodeField { field, .. }) if field == "visible"
-    ));
+fn child(json: &str) -> PenDocument {
+    document(&format!(r#"{{"version":"1.0","children":[{json}]}}"#))
+}
 
-    let image_fill = document(
-        r#"{"version":"1.0","children":[
-            {"type":"rectangle","id":"base","x":0,
-             "fill":[{"type":"image","url":"data:image/png;base64,AA=="}]}
-        ]}"#,
+#[test]
+fn appearance_images_and_controls_are_shared() {
+    let before = child(r#"{"type":"rectangle","id":"base","x":0}"#);
+    for after in [
+        r#"{"type":"rectangle","id":"base","x":0,"visible":false,"flipX":true}"#,
+        r##"{"type":"rectangle","id":"base","x":0,"effects":[{"type":"blur","radius":4}]}"##,
+        r#"{"type":"rectangle","id":"base","x":0,"blendMode":"multiply","role":"card"}"#,
+        r#"{"type":"rectangle","id":"base","x":0,"fill":[{"type":"solid","color":"$brand"}]}"#,
+        r#"{"type":"rectangle","id":"base","x":0,
+            "fill":[{"type":"image","url":"data:image/png;base64,AA=="}]}"#,
+    ] {
+        let after = child(after);
+        let supported = diff_supported(&before, &after, &context()).unwrap();
+        assert_eq!(
+            canonical_document_hash(&replay(&before, &supported.txn)).unwrap(),
+            canonical_document_hash(&after).unwrap()
+        );
+    }
+    for added in [
+        r#"{"type":"icon_font","id":"c_guest_0","iconFontName":"home"}"#,
+        r#"{"type":"image","id":"c_guest_0","src":"https://example.com/a.png"}"#,
+        r#"{"type":"switch","id":"c_guest_0","checked":true}"#,
+    ] {
+        let after = child(&format!(
+            r#"{{"type":"rectangle","id":"base","x":0}},{added}"#
+        ));
+        assert!(
+            diff_supported(&before, &after, &context()).is_ok(),
+            "{added}"
+        );
+    }
+}
+
+#[test]
+fn interactions_components_and_local_files_are_refused() {
+    let before = child(r#"{"type":"rectangle","id":"base","x":0}"#);
+    for (after, refused) in [
+        (
+            r#"{"type":"rectangle","id":"base","x":0,"route":{"push":"/a"}}"#,
+            "route",
+        ),
+        (
+            r#"{"type":"rectangle","id":"base","x":0,"enabled":false}"#,
+            "enabled",
+        ),
+    ] {
+        assert!(
+            matches!(
+                diff_supported(&before, &child(after), &context()),
+                Err(DiffError::UnsupportedNodeField { field, .. }) if field == refused
+            ),
+            "{refused}"
+        );
+    }
+    let local = child(
+        r#"{"type":"rectangle","id":"base","x":0,
+            "fill":[{"type":"image","url":"/Users/me/a.png"}]}"#,
     );
     assert!(matches!(
-        diff_supported(&before, &image_fill, &context()),
+        diff_supported(&before, &local, &context()),
         Err(DiffError::UnsupportedFieldValue { field, .. }) if field == "fill"
     ));
-
-    let mixed = document(
-        r#"{"version":"1.0","children":[
-            {"type":"rectangle","id":"base","x":1},
-            {"type":"rectangle","id":"c_guest_0"}
-        ]}"#,
+    let instance = child(
+        r#"{"type":"rectangle","id":"base","x":0},{"type":"ref","id":"c_guest_0","ref":"base"}"#,
     );
     assert!(matches!(
-        diff_supported(&before, &mixed, &context()),
-        Err(DiffError::MixedPropertyAndStructure)
+        diff_supported(&before, &instance, &context()),
+        Err(DiffError::UnsupportedNodeKind { .. })
     ));
+}
+
+#[test]
+fn one_edit_may_add_move_and_change_layers() {
+    let before = child(
+        r#"{"type":"rectangle","id":"a","x":0},{"type":"rectangle","id":"b"},
+           {"type":"rectangle","id":"gone"}"#,
+    );
+    let after = child(
+        r#"{"type":"frame","id":"c_guest_0","children":[{"type":"rectangle","id":"a","x":9}]},
+           {"type":"rectangle","id":"b","name":"B"}"#,
+    );
+    let supported = diff_supported(&before, &after, &context()).unwrap();
+    assert!(matches!(supported.changes, EditChanges::Structure(_)));
+    assert_eq!(
+        canonical_document_hash(&replay(&before, &supported.txn)).unwrap(),
+        canonical_document_hash(&after).unwrap()
+    );
+}
+
+#[test]
+fn reduced_motion_needs_an_owner_that_understands_it() {
+    let before = child(r#"{"type":"rectangle","id":"base"}"#);
+    let mut after = before.clone();
+    after.motion = Some(jian_ops_schema::motion::MotionPreference::Reduced);
+    assert!(matches!(
+        diff_supported(&before, &after, &context()),
+        Err(DiffError::UnsupportedDocumentField { field }) if field == "motion"
+    ));
+    let session = SessionId::from(format!("{LARGE_EDIT_SESSION_PREFIX}-1"));
+    let supported = diff_supported(&before, &after, &context().in_session(&session)).unwrap();
+    assert_eq!(replay(&before, &supported.txn).motion, after.motion);
 }
 
 #[test]
@@ -192,7 +259,7 @@ fn owner_rejects_handcrafted_unsupported_replace_and_consumes_result() {
         )
         .unwrap();
     let replacement: PenNode =
-        serde_json::from_str(r#"{"type":"rectangle","id":"base","visible":false}"#).unwrap();
+        serde_json::from_str(r#"{"type":"rectangle","id":"base","enabled":false}"#).unwrap();
     let submit = Submit {
         client_op_id: ClientOpId {
             peer_id: PeerId::from("guest"),

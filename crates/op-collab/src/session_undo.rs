@@ -228,6 +228,7 @@ impl OwnerSessionCore {
                 next_id_counter: peer_next_id_counter,
                 limits,
                 max_txn_bytes: self.session_id.max_authored_txn_bytes(),
+                document_fields: self.session_id.accepts_large_edits(),
             },
         ) {
             Ok(supported) => supported,

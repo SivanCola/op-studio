@@ -253,7 +253,7 @@ fn unsupported_candidate_does_not_advance_id_high_water() {
                 page: PageRef::DocumentRoot,
                 node_id: "base".into(),
                 expected_hash: op_collab::canonical_node_hash(&initial.children[0]).unwrap(),
-                node: node(r#"{"type":"rectangle","id":"base","visible":false}"#),
+                node: node(r#"{"type":"rectangle","id":"base","enabled":false}"#),
             },
         ]),
     };

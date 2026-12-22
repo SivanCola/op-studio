@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::{
-    diff_index::{is_m1_basic_kind, node_kind, TreeIndex},
+    diff_index::{is_shared_kind, node_kind, TreeIndex},
     serde_context::{inline_node, to_isolated_value},
     DiffError, FieldValue, NodeFieldChange, SupportedNodeField,
 };
@@ -57,12 +57,6 @@ pub(crate) fn collect_property_changes(
                     field: key.to_owned(),
                 }
             })?;
-            if !field_allowed(before_entry.node, field) {
-                return Err(DiffError::UnsupportedNodeField {
-                    node_id: id.clone(),
-                    field: key.to_owned(),
-                });
-            }
             validate_field_value(id, field, after_value)?;
             // Editing a scene is supported; turning a layer into one, or
             // replacing one with other text, is not.
@@ -88,46 +82,24 @@ pub(crate) fn collect_property_changes(
 
 pub(crate) fn validate_new_node(node: &PenNode) -> Result<(), DiffError> {
     let id = crate::apply_tree::node_id_of(node);
-    if !is_m1_basic_kind(node) {
+    if !is_shared_kind(node) {
         return Err(DiffError::UnsupportedNodeKind {
             node_id: id.to_owned(),
             kind: node_kind(node).to_owned(),
         });
     }
     let map = node_map(node)?;
-    for forbidden in [
-        "role",
-        "constraints",
-        "enabled",
-        "visible",
-        "locked",
-        "flipX",
-        "flipY",
-        "mask",
-        "maskType",
-        "blendMode",
-        "theme",
-        "effects",
-        "state",
-        "bindings",
-        "events",
-        "lifecycle",
-        "semantics",
-        "gestures",
-        "route",
-        "screen",
-        "breakpoint",
-        "reusable",
-        "slot",
-        "iconId",
-        "imageSearchQuery",
-    ] {
-        if map.contains_key(forbidden) {
-            return Err(DiffError::UnsupportedNodeField {
-                node_id: id.to_owned(),
-                field: forbidden.to_owned(),
-            });
+    for (key, value) in &map {
+        if matches!(key.as_str(), "type" | "id" | "children") {
+            continue;
         }
+        let field = SupportedNodeField::from_wire_name(key).ok_or_else(|| {
+            DiffError::UnsupportedNodeField {
+                node_id: id.to_owned(),
+                field: key.to_owned(),
+            }
+        })?;
+        validate_field_value(id, field, Some(value))?;
     }
     let model = map.get(SupportedNodeField::Model3d.wire_name());
     if model.is_some_and(|value| !matches!(node, PenNode::Rectangle(_)) || !is_model_3d(value)) {
@@ -135,22 +107,6 @@ pub(crate) fn validate_new_node(node: &PenNode) -> Result<(), DiffError> {
             node_id: id.to_owned(),
             field: SupportedNodeField::Model3d.wire_name().to_owned(),
         });
-    }
-    for field in [
-        SupportedNodeField::Opacity,
-        SupportedNodeField::Width,
-        SupportedNodeField::Height,
-        SupportedNodeField::Gap,
-        SupportedNodeField::Padding,
-        SupportedNodeField::Fill,
-        SupportedNodeField::Stroke,
-        SupportedNodeField::Content,
-        SupportedNodeField::Animations,
-        SupportedNodeField::AudioTracks,
-    ] {
-        if let Some(value) = map.get(field.wire_name()) {
-            validate_field_value(id, field, Some(value))?;
-        }
     }
     Ok(())
 }
@@ -167,13 +123,6 @@ pub(crate) fn replacement_with_changes(
         set_field(object, change.field, &change.desired);
     }
     serde_json::from_value(value).map_err(DiffError::from)
-}
-
-pub(crate) fn apply_changes_to_node(
-    current: &PenNode,
-    changes: &[NodeFieldChange],
-) -> Result<PenNode, DiffError> {
-    replacement_with_changes(current, changes)
 }
 
 pub(crate) fn current_field_value(
@@ -195,71 +144,6 @@ fn set_field(object: &mut Map<String, Value>, field: SupportedNodeField, value: 
     }
 }
 
-fn field_allowed(node: &PenNode, field: SupportedNodeField) -> bool {
-    use SupportedNodeField as Field;
-    if matches!(
-        field,
-        Field::Name
-            | Field::X
-            | Field::Y
-            | Field::Rotation
-            | Field::Opacity
-            | Field::Transition
-            | Field::Animations
-    ) {
-        return true;
-    }
-    if field == Field::Model3d {
-        return matches!(node, PenNode::Rectangle(_));
-    }
-    match node {
-        PenNode::Frame(_) | PenNode::Group(_) | PenNode::Rectangle(_) => matches!(
-            field,
-            Field::AudioTracks
-                | Field::Width
-                | Field::Height
-                | Field::MinWidth
-                | Field::MaxWidth
-                | Field::MinHeight
-                | Field::MaxHeight
-                | Field::Layout
-                | Field::Gap
-                | Field::Padding
-                | Field::JustifyContent
-                | Field::AlignItems
-                | Field::ClipContent
-                | Field::CornerRadius
-                | Field::Fill
-                | Field::Stroke
-        ),
-        PenNode::Ellipse(_) | PenNode::Polygon(_) | PenNode::Path(_) => matches!(
-            field,
-            Field::Width
-                | Field::Height
-                | Field::MinWidth
-                | Field::MaxWidth
-                | Field::MinHeight
-                | Field::MaxHeight
-                | Field::CornerRadius
-                | Field::Fill
-                | Field::Stroke
-        ),
-        PenNode::Text(_) => matches!(
-            field,
-            Field::Width
-                | Field::Height
-                | Field::MinWidth
-                | Field::MaxWidth
-                | Field::MinHeight
-                | Field::MaxHeight
-                | Field::Fill
-                | Field::Content
-        ),
-        PenNode::Line(_) => matches!(field, Field::Stroke | Field::X2 | Field::Y2),
-        _ => false,
-    }
-}
-
 /// Only recordings embedded in the document travel to other people.
 fn supported_audio(tracks: &[AudioTrack]) -> bool {
     let ids: BTreeSet<&str> = tracks.iter().map(|track| track.id.as_str()).collect();
@@ -276,19 +160,25 @@ fn validate_field_value(
         return Ok(());
     };
     let supported = match field {
-        SupportedNodeField::Opacity => value.is_number(),
+        SupportedNodeField::Opacity | SupportedNodeField::Gap => {
+            value.is_number() || is_variable(value)
+        }
         SupportedNodeField::Animations => Vec::<NodeAnimation>::deserialize(value)
             .is_ok_and(|list| validate_animations(&list, "animations").is_ok()),
         SupportedNodeField::AudioTracks => {
             Vec::<AudioTrack>::deserialize(value).is_ok_and(|tracks| supported_audio(&tracks))
         }
         SupportedNodeField::Width | SupportedNodeField::Height => {
-            value.is_number() || matches!(value.as_str(), Some("fit_content" | "fill_container"))
+            value.is_number()
+                || value.as_str().is_some_and(|size| {
+                    size.starts_with("fit_content") || size.starts_with("fill_container")
+                })
         }
-        SupportedNodeField::Gap | SupportedNodeField::Padding => !value.is_string(),
-        SupportedNodeField::Fill => fills_are_solid(value),
-        SupportedNodeField::Stroke => stroke_is_solid(value),
+        SupportedNodeField::Padding => !value.is_string() || is_variable(value),
+        SupportedNodeField::Fill => fills_are_shared(value),
+        SupportedNodeField::Stroke => stroke_is_shared(value),
         SupportedNodeField::Content => value.is_string(),
+        SupportedNodeField::Plain("src") => value.as_str().is_some_and(is_shared_image),
         _ => true,
     };
     if supported {
@@ -312,27 +202,39 @@ fn is_model_3d(value: &Value) -> bool {
         })
 }
 
-fn fills_are_solid(value: &Value) -> bool {
-    value.as_array().is_some_and(|fills| {
-        fills.iter().all(|fill| {
-            fill.as_object().is_some_and(|fill| {
-                fill.get("type").and_then(Value::as_str) == Some("solid")
-                    && fill
-                        .get("color")
-                        .and_then(Value::as_str)
-                        .is_some_and(|color| !color.starts_with('$'))
-            })
-        })
-    })
+/// A `$name` reference. Variables cannot change during a session, so every
+/// participant resolves it to the same value.
+fn is_variable(value: &Value) -> bool {
+    value.as_str().is_some_and(|text| text.starts_with('$'))
 }
 
-fn stroke_is_solid(value: &Value) -> bool {
+/// Images others can load too: embedded or on the web, never a local path.
+/// The placeholder stands for a picture the search could not find.
+fn is_shared_image(source: &str) -> bool {
+    source.is_empty()
+        || ["data:image/", "https://", "http://", "placeholder://"]
+            .iter()
+            .any(|prefix| source.starts_with(prefix))
+}
+
+fn fills_are_shared(value: &Value) -> bool {
+    let shared = |fill: &Value| match fill.get("type").and_then(Value::as_str) {
+        Some("solid" | "linear_gradient" | "radial_gradient" | "mesh_gradient") => true,
+        Some("image") => (fill.get("url").and_then(Value::as_str)).is_some_and(is_shared_image),
+        _ => false,
+    };
+    value
+        .as_array()
+        .is_some_and(|fills| fills.iter().all(shared))
+}
+
+fn stroke_is_shared(value: &Value) -> bool {
     value
         .as_object()
-        .is_some_and(|stroke| stroke.get("fill").is_none_or(fills_are_solid))
+        .is_some_and(|stroke| stroke.get("fill").is_none_or(fills_are_shared))
 }
 
-fn field_value(value: Option<&Value>) -> FieldValue {
+pub(crate) fn field_value(value: Option<&Value>) -> FieldValue {
     value.map_or(FieldValue::Missing, |value| {
         FieldValue::Value(value.clone())
     })

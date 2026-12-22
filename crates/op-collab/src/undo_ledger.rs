@@ -3,12 +3,11 @@ use std::collections::{BTreeMap, VecDeque};
 use jian_ops_schema::PenDocument;
 
 use crate::{
-    apply_txn, canonical_node_hash,
-    diff_fields::{apply_changes_to_node, current_field_value},
     diff_index::TreeIndex,
+    document_field::{current_target, replace_fields, ReplaceError, DOCUMENT_ID},
     field_merge::{merge_change, FieldMerge},
-    ApplyContext, ApplyLimits, ClientOpId, CollabOp, CollabTxn, CommitSeq, EditChanges, FieldValue,
-    NodeFieldChange, PageRef, PeerId, SessionError, SupportedNodeField,
+    ApplyContext, ApplyLimits, ClientOpId, CommitSeq, EditChanges, FieldValue, NodeFieldChange,
+    PageRef, PeerId, SessionError, SupportedNodeField,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -213,14 +212,12 @@ impl UndoLedger {
         for change in &record.changes {
             let field_key = FieldKey::from_change(change);
             let latest = self.last_writer.get(&field_key) == Some(&target_key);
-            let Some(entry) = index.entry(&change.node_id) else {
-                continue;
+            let target =
+                current_target(document, &index, change).map_err(SessionError::UndoDiff)?;
+            let current = match target {
+                Some((page, current)) if page == change.page => current,
+                _ => continue,
             };
-            if entry.page != change.page {
-                continue;
-            }
-            let current =
-                current_field_value(entry.node, change.field).map_err(SessionError::UndoDiff)?;
             let undo = NodeFieldChange {
                 before: change.desired.clone(),
                 desired: change.before.clone(),
@@ -250,26 +247,22 @@ impl UndoLedger {
         }
 
         let mut candidate = document.clone();
-        for node_id in preorder {
+        for node_id in std::iter::once(DOCUMENT_ID.to_owned()).chain(preorder) {
             let Some(changes) = reverse_by_node.remove(&node_id) else {
                 continue;
             };
-            let current_index = TreeIndex::build(&candidate).map_err(SessionError::UndoDiff)?;
-            let entry = current_index.entry(&node_id).ok_or(SessionError::UndoDiff(
-                crate::DiffError::StructuralPlanningMismatch,
-            ))?;
-            let replacement =
-                apply_changes_to_node(entry.node, &changes).map_err(SessionError::UndoDiff)?;
-            let operation = CollabOp::ReplaceExact {
-                page: entry.page.clone(),
-                node_id,
-                expected_hash: canonical_node_hash(entry.node)?,
-                node: replacement,
-            };
             let mut context = ApplyContext::standalone_trusted();
             context.limits = limits;
-            candidate = apply_txn(&candidate, &CollabTxn::new(vec![operation]), &context)
-                .map_err(SessionError::UndoApply)?;
+            candidate = replace_fields(&candidate, &node_id, &changes, &context)
+                .map_err(|error| match error {
+                    ReplaceError::Missing => {
+                        SessionError::UndoDiff(crate::DiffError::StructuralPlanningMismatch)
+                    }
+                    ReplaceError::Diff(error) => SessionError::UndoDiff(error),
+                    ReplaceError::Hash(error) => error.into(),
+                    ReplaceError::Apply(error) => SessionError::UndoApply(error),
+                })?
+                .0;
         }
         debug_assert!(reverse_by_node.is_empty());
         Ok(UndoSelection {

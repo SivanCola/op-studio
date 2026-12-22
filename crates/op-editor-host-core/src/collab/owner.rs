@@ -312,12 +312,12 @@ impl OwnerEditorSession {
                     host.editor_state_mut().rollback_local_edit(completed)?;
                     return Err(OwnerEditorError::MissingOwnerProgress);
                 };
-                let mut diff_context = DiffContext::new(
+                let diff_context = DiffContext::new(
                     self.owner_namespace.clone(),
                     Role::Owner,
                     progress.next_id_counter,
-                );
-                diff_context.max_txn_bytes = self.core.session_id().max_authored_txn_bytes();
+                )
+                .in_session(self.core.session_id());
                 let supported =
                     match diff_supported(completed.before(), completed.after(), &diff_context) {
                         Ok(supported) => supported,

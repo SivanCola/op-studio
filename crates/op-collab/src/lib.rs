@@ -15,6 +15,7 @@ mod diff_fields;
 mod diff_index;
 mod diff_structure;
 mod diff_types;
+mod document_field;
 mod error;
 mod field_merge;
 mod finite;
@@ -78,15 +79,16 @@ pub use hash::{
 pub use op_util::collab_id::{CollabIdError, NamespacedId, PeerNamespace, MAX_PEER_NAMESPACE_LEN};
 pub use protocol::{
     Applied, Bye, ByeReason, CatchUp, ClientOpId, CollabMessage, CollabOp, CollabTxn, Commit,
-    CommitAuthor, CommitSeq, ConnectionPrincipal, Epoch, FrameEnvelope, OpaqueTicket, PageRef,
-    Participant, ParticipantId, ParticipantLeft, ParticipantPresence, PeerId, Point, Presence,
-    Reject, RejectCode, RenewTicket, Role, SessionId, Snapshot, Submit, SubmitAccepted,
-    UndoOutcome, UndoRequest, UndoRequestId, UndoResult, VerifiedAuthMetadata, Viewport, Welcome,
-    WireLimits, COLLAB_PROTOCOL_VERSION, LARGE_EDIT_SESSION_PREFIX, MAX_AUTHORED_TXN_BYTES,
-    MAX_COLLAB_PROFILE_AVATAR_URL_BYTES, MAX_COLLAB_PROFILE_DISPLAY_NAME_BYTES,
-    MAX_COLLAB_PROFILE_DISPLAY_NAME_CHARS, MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES,
-    MAX_IDENTIFIER_BYTES, MAX_LARGE_TXN_BYTES, MAX_OPAQUE_TICKET_BYTES, MAX_OPS_PER_TXN,
-    MAX_PRESENCE_BYTES, MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH, MAX_TXN_BYTES,
+    CommitAuthor, CommitSeq, ConnectionPrincipal, DocumentFieldChange, Epoch, FrameEnvelope,
+    OpaqueTicket, PageRef, Participant, ParticipantId, ParticipantLeft, ParticipantPresence,
+    PeerId, Point, Presence, Reject, RejectCode, RenewTicket, Role, SessionId, Snapshot, Submit,
+    SubmitAccepted, UndoOutcome, UndoRequest, UndoRequestId, UndoResult, VerifiedAuthMetadata,
+    Viewport, Welcome, WireLimits, COLLAB_PROTOCOL_VERSION, LARGE_EDIT_SESSION_PREFIX,
+    MAX_AUTHORED_TXN_BYTES, MAX_COLLAB_PROFILE_AVATAR_URL_BYTES,
+    MAX_COLLAB_PROFILE_DISPLAY_NAME_BYTES, MAX_COLLAB_PROFILE_DISPLAY_NAME_CHARS,
+    MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES, MAX_IDENTIFIER_BYTES, MAX_LARGE_TXN_BYTES,
+    MAX_OPAQUE_TICKET_BYTES, MAX_OPS_PER_TXN, MAX_PRESENCE_BYTES,
+    MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH, MAX_TXN_BYTES,
     MAX_VALIDATION_NODE_VISITS_PER_TXN,
 };
 pub use reapply::{reapply_property_changes, ReapplyError};

@@ -153,6 +153,7 @@ pub(crate) fn reject_code_for_apply(error: &CollabApplyError) -> RejectCode {
         | CollabApplyError::ReplacementIdChanged { .. }
         | CollabApplyError::ParentMismatch { .. }
         | CollabApplyError::IndexMismatch { .. }
+        | CollabApplyError::DocumentFieldMismatch
         | CollabApplyError::MoveWouldCycle { .. } => RejectCode::PreconditionFailed,
         CollabApplyError::EmptyTransaction
         | CollabApplyError::NonFiniteNumber

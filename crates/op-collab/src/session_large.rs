@@ -7,9 +7,9 @@
 use jian_ops_schema::PenDocument;
 
 use crate::{
-    codec::encoded_txn_len, session::OwnerSessionCore, CanonicalHash, CollabMessage, CollabTxn,
-    Commit, CommitSeq, FrameEnvelope, OwnerEffect, ProtocolError, SessionError, Snapshot,
-    SubmitAccepted,
+    codec::encoded_txn_len, session::OwnerSessionCore, CanonicalHash, CollabMessage, CollabOp,
+    CollabTxn, Commit, CommitSeq, FrameEnvelope, OwnerEffect, ProtocolError, SessionError,
+    Snapshot, SubmitAccepted,
 };
 
 impl Commit {
@@ -22,8 +22,12 @@ impl Commit {
 }
 
 impl OwnerSessionCore {
-    /// Whether `txn` exceeds the limit every guest was told in its Welcome.
+    /// Whether `txn` cannot be sent as a Commit: it exceeds the limit every
+    /// guest was told in its Welcome, or older guests cannot read it.
     pub(crate) fn is_large(&self, txn: &CollabTxn) -> Result<bool, SessionError> {
+        if (txn.ops.iter()).any(|op| matches!(op, CollabOp::SetDocument { .. })) {
+            return Ok(true);
+        }
         let size = encoded_txn_len(txn)
             .map_err(|error| SessionError::invalid_frame(ProtocolError::Encode(error)))?;
         Ok(size > self.config.wire_limits.max_txn_bytes as usize)

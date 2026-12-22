@@ -27,7 +27,9 @@ pub(crate) fn txn_has_external_image_ref(txn: &CollabTxn) -> bool {
         CollabOp::InsertExact { node, .. } | CollabOp::ReplaceExact { node, .. } => {
             node_has_external_image_ref(node)
         }
-        CollabOp::DeleteExact { .. } | CollabOp::MoveExact { .. } => false,
+        CollabOp::DeleteExact { .. }
+        | CollabOp::MoveExact { .. }
+        | CollabOp::SetDocument { .. } => false,
     })
 }
 

@@ -103,7 +103,9 @@ fn validate_txn_resource_shape_with_budget(
         validate_operation_references(operation, limits)?;
         let node = match operation {
             CollabOp::InsertExact { node, .. } | CollabOp::ReplaceExact { node, .. } => node,
-            CollabOp::DeleteExact { .. } | CollabOp::MoveExact { .. } => continue,
+            CollabOp::DeleteExact { .. }
+            | CollabOp::MoveExact { .. }
+            | CollabOp::SetDocument { .. } => continue,
         };
         let subtree = subtree_ids(node, limits, budget, operation_index, 0)?;
         payload_node_count = payload_node_count.saturating_add(subtree.node_count);
@@ -196,6 +198,7 @@ fn apply_op(
             operation_index,
             budget,
         ),
+        CollabOp::SetDocument { changes } => crate::document_field::apply(document, changes),
     }
 }
 
@@ -455,6 +458,7 @@ fn validate_operation_references(
                 .chain(new_parent.iter().map(String::as_str))
                 .collect(),
         ),
+        CollabOp::SetDocument { .. } => return Ok(()),
     };
     if matches!(page, PageRef::PageId(id) if id.is_empty()) || ids.iter().any(|id| id.is_empty()) {
         return Err(CollabApplyError::EmptyId);

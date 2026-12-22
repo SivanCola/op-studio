@@ -5,11 +5,14 @@ use serde_json::{Map, Value};
 
 use crate::{
     apply::validate_document_with_limits,
-    apply_txn, apply_txn_tracked, canonical_document_hash, canonical_node_hash,
+    apply_txn_tracked, canonical_document_hash,
     codec::encoded_txn_len,
-    diff_fields::{collect_property_changes, replacement_with_changes},
+    diff_fields::collect_property_changes,
     diff_index::TreeIndex,
     diff_structure::plan_structure,
+    document_field::{
+        document_changes, replace_fields, ReplaceError, DOCUMENT_FIELDS, DOCUMENT_ID,
+    },
     serde_context::{inline_document, to_isolated_value},
     ApplyContext, CollabOp, CollabTxn, DiffContext, DiffError, EditChanges, NodeFieldChange,
     StructuralChanges, StructuralMove, SupportedDiff,
@@ -52,14 +55,19 @@ pub fn diff_supported(
         }
     }
 
-    let property_changes = collect_property_changes(&before_index, &after_index)?;
-    let has_structure = !(added.is_empty() && deleted.is_empty() && moved.is_empty());
-    if has_structure && !property_changes.is_empty() {
-        return Err(DiffError::MixedPropertyAndStructure);
+    let mut property_changes = collect_property_changes(&before_index, &after_index)?;
+    for change in document_changes(before, after)? {
+        if !context.document_fields {
+            return Err(DiffError::UnsupportedDocumentField {
+                field: change.field.wire_name().to_owned(),
+            });
+        }
+        property_changes.push(change);
     }
+    let has_structure = !(added.is_empty() && deleted.is_empty() && moved.is_empty());
 
     let (planned, operations, changes) = if has_structure {
-        let (planned, operations) = plan_structure(
+        let (planned, mut operations) = plan_structure(
             before,
             &before_index,
             &after_index,
@@ -68,6 +76,10 @@ pub fn diff_supported(
             &moved,
             context,
         )?;
+        // Layers are in place first, so the property changes find them there.
+        let (planned, replacements) =
+            plan_property_changes(&planned, &after_index, &property_changes, context)?;
+        operations.extend(replacements);
         let moves = moved
             .iter()
             .map(|id| {
@@ -143,28 +155,22 @@ fn plan_property_changes(
 
     let mut working = before.clone();
     let mut operations = Vec::with_capacity(by_node.len());
-    for id in &after_index.preorder {
-        let Some(node_changes) = by_node.remove(id.as_str()) else {
+    let mut replay = ApplyContext::standalone_trusted();
+    replay.limits = context.limits;
+    let targets =
+        std::iter::once(DOCUMENT_ID).chain(after_index.preorder.iter().map(String::as_str));
+    for id in targets {
+        let Some(changes) = by_node.remove(id) else {
             continue;
         };
-        let current_index = TreeIndex::build(&working)?;
-        let current = current_index
-            .entry(id)
-            .ok_or(DiffError::StructuralPlanningMismatch)?;
-        let operation = CollabOp::ReplaceExact {
-            page: current.page.clone(),
-            node_id: id.clone(),
-            expected_hash: canonical_node_hash(current.node)?,
-            node: replacement_with_changes(current.node, &node_changes)?,
-        };
-        let mut apply_context = ApplyContext::standalone_trusted();
-        apply_context.limits = context.limits;
-        working = apply_txn(
-            &working,
-            &CollabTxn::new(vec![operation.clone()]),
-            &apply_context,
-        )
-        .map_err(DiffError::Replay)?;
+        let (next, operation) =
+            replace_fields(&working, id, &changes, &replay).map_err(|error| match error {
+                ReplaceError::Missing => DiffError::StructuralPlanningMismatch,
+                ReplaceError::Diff(error) => error,
+                ReplaceError::Hash(error) => error.into(),
+                ReplaceError::Apply(error) => DiffError::Replay(error),
+            })?;
+        working = next;
         operations.push(operation);
     }
     if !by_node.is_empty() {
@@ -205,7 +211,7 @@ fn validate_document_and_pages_unchanged(
         .map(String::as_str)
         .collect();
     for key in keys {
-        if matches!(key, "children" | "pages") {
+        if matches!(key, "children" | "pages") || DOCUMENT_FIELDS.contains(&key) {
             continue;
         }
         if before_object.get(key) != after_object.get(key) {

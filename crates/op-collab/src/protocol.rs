@@ -289,6 +289,18 @@ pub enum CollabOp {
         new_parent: Option<String>,
         new_index: u32,
     },
+    /// Change settings of the document itself. Only sent to owners that
+    /// accept large edits; guests receive the result as a snapshot.
+    SetDocument { changes: Vec<DocumentFieldChange> },
+}
+
+/// One document setting, by its file-format name. `None` is an absent field.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DocumentFieldChange {
+    pub field: String,
+    pub expected: Option<serde_json::Value>,
+    pub value: Option<serde_json::Value>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
