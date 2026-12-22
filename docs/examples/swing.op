@@ -1,0 +1,21 @@
+{
+  "version": "0.10.0",
+  "name": "Swing",
+  "children": [
+    {
+      "type": "rectangle",
+      "id": "n1",
+      "name": "Swing",
+      "explain": "op:3d {\"version\":1,\"parts\":[{\"id\":\"Stand\",\"kind\":\"cylinder\",\"skin\":{\"bone\":0},\"at\":[0.0,-38.0,0.0],\"size\":[12.0,80.0,12.0],\"rotate\":[0.0,0.0,0.0],\"color\":\"#577684\",\"metallic\":0.0,\"roughness\":0.72,\"emission\":0.0,\"finish\":\"plain\",\"tile_size\":12.0,\"bump\":1.0,\"smooth\":0.0},{\"id\":\"Arm\",\"kind\":\"box\",\"skin\":{\"bone\":1},\"at\":[29.0,3.0,0.0],\"size\":[62.0,10.0,10.0],\"rotate\":[0.0,0.0,0.0],\"color\":\"#E69A61\",\"metallic\":0.0,\"roughness\":0.72,\"emission\":0.0,\"finish\":\"plain\",\"tile_size\":12.0,\"bump\":1.0,\"smooth\":0.0}],\"active\":0,\"yaw\":32.0,\"pitch\":22.0,\"light\":-46.0,\"zoom\":1.0,\"spin\":false,\"rig\":{\"bones\":[{\"name\":\"Base\",\"parent\":null,\"pivot\":[0.0,-78.0,0.0]},{\"name\":\"Hinge\",\"parent\":0,\"pivot\":[0.0,3.0,0.0]}],\"clips\":[{\"name\":\"Swing\",\"duration\":2.0,\"tracks\":[{\"bone\":1,\"keys\":[{\"time\":0.0,\"translation\":[0.0,0.0,0.0],\"rotation\":[0.0,0.0,-25.0],\"scale\":[1.0,1.0,1.0]},{\"time\":1.0,\"translation\":[0.0,0.0,0.0],\"rotation\":[0.0,0.0,55.0],\"scale\":[1.0,1.0,1.0]},{\"time\":2.0,\"translation\":[0.0,0.0,0.0],\"rotation\":[0.0,0.0,-25.0],\"scale\":[1.0,1.0,1.0]}]}]}],\"active\":0,\"playing\":true,\"time\":0.0},\"shadows\":false,\"fov\":36.0,\"fill_light\":0.65}",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 300.0,
+      "height": 300.0,
+      "children": []
+    }
+  ],
+  "editorMeta": {
+    "activePageIndex": 0,
+    "preserveAuthoredGeometry": false
+  }
+}

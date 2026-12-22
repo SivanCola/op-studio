@@ -54,7 +54,7 @@
 
 [Cloudspire · 云阙](https://github.com/ZSeven-W/op-studio/releases/latest) includes the native 3D stage, custom surfaces, material controls and GLB export. Some release filenames still start with `OpenPencil-`. Choose the asset for your OS and CPU from **ZSeven-W/op-studio**.
 
-**On `main` since Cloudspire** — Build from source for the reference-image modeling skill, `op 3d` commands, layered finishes, the Pat tool, cross-page search and the portable editor. The examples below mark these additions explicitly.
+**On `main` since Cloudspire** — Build from source for the reference-image modeling skill, `op 3d` commands, layered finishes, skeletal animation, the Pat tool, cross-page search and the portable editor. The examples below mark these additions explicitly.
 
 ## Install
 
@@ -151,6 +151,16 @@ Try one edit before starting a new scene.
 4. Save the `.op` source. Choose **Export GLB** for another scene. Each visible part keeps a name, transform and material. The receiving tool can select the roof separately. The editing grid, axis handles and camera orbit stay in OP Studio.
 
 [Stage controls](./docs/3d-stage.md) · [Geometry, units and export details](./docs/NATIVE_3D.md) · [Jian, our Rust rendering framework](https://github.com/ZSeven-W/jian)
+
+### Animate a hinge (`main`)
+
+Open [swing.op](./docs/examples/swing.op) and enter the stage. The orange arm pivots around the top of the blue stand in a two-second loop.
+
+1. Click halfway along the timeline to pause near the highest point. Turn on **Bones** and select `Hinge`.
+2. Choose **Z** and click **+5°** to write a rotation key. Press **Play** to see the arm swing higher while the stand stays still.
+3. Use **Edit binding** to preview how a part follows a joint. Apply the change or cancel the preview. Save the `.op` file and export a GLB to keep the joints, skin weights and animation clip.
+
+[Build the same rig with the CLI](./docs/NATIVE_3D.md#native-skeletal-animation)
 
 ### Model from reference images with GPT (`main`)
 

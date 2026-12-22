@@ -41,6 +41,8 @@ OpenPencil теперь называется OP Studio. Старые файлы 
 
 В ветке `main` используйте несколько ракурсов и навык [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md), чтобы настроить форму и материалы через [CLI или MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). Для просмотра есть [веб-SDK](./packages/op-studio-web-sdk/README.md), для редактирования — [встраиваемый редактор](./packages/op-embedded-canvas/README.md).
 
+В ветке `main` откройте [пример с шарниром](./docs/examples/swing.op). Измените угол поворота `Hinge` в середине временной шкалы и экспортируйте [скелетную анимацию](./docs/NATIVE_3D.md#native-skeletal-animation) в GLB.
+
 ## Почему OP Studio
 
 <table>

@@ -41,6 +41,8 @@ OpenPencil artık OP Studio adını taşıyor. Mevcut `.op` dosyalarınızı aç
 
 `main` dalında farklı açılardan çekilmiş referans görsellerini ve [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) becerisini kullanarak [CLI veya MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) ile şekilleri ve malzemeleri düzenleyebilirsiniz. Görüntüleme için [Web SDK](./packages/op-studio-web-sdk/README.md), düzenleme için [gömülü düzenleyici](./packages/op-embedded-canvas/README.md) kullanın.
 
+`main` dalında [menteşe örneğini](./docs/examples/swing.op) açın. Zaman çizelgesinin ortasında `Hinge` ekleminin dönüş açısını değiştirin ve [iskelet animasyonunu](./docs/NATIVE_3D.md#native-skeletal-animation) GLB olarak dışa aktarın.
+
 ## Neden OP Studio
 
 <table>

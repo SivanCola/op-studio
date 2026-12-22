@@ -41,6 +41,8 @@ OpenPencil का नया नाम OP Studio है। आपकी पुर
 
 `main` शाखा पर कई कोणों की तस्वीरों और [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) कौशल से [CLI या MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) के ज़रिए आकृति और सामग्री बदलें। केवल देखने के लिए [Web SDK](./packages/op-studio-web-sdk/README.md) और बदलाव करने के लिए [एम्बेड किया गया संपादक](./packages/op-embedded-canvas/README.md) चुनें।
 
+`main` पर [कब्ज़े का उदाहरण](./docs/examples/swing.op) खोलें। टाइमलाइन के बीच में `Hinge` का घुमाव बदलें और [स्केलेटल ऐनिमेशन](./docs/NATIVE_3D.md#native-skeletal-animation) को GLB में एक्सपोर्ट करें।
+
 ## OP Studio क्यों
 
 <table>

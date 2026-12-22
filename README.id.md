@@ -41,6 +41,8 @@ OpenPencil kini bernama OP Studio. Berkas `.op` lama tetap bisa dibuka. Buka [co
 
 Di cabang `main`, gunakan beberapa sudut pandang dan panduan [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) untuk menyesuaikan bentuk serta bahan melalui [CLI atau MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). Gunakan [SDK web](./packages/op-studio-web-sdk/README.md) untuk melihat dan [editor tersemat](./packages/op-embedded-canvas/README.md) untuk mengedit.
 
+Di cabang `main`, buka [contoh engsel](./docs/examples/swing.op). Ubah rotasi `Hinge` di tengah lini masa, lalu ekspor [animasi kerangka](./docs/NATIVE_3D.md#native-skeletal-animation) ke GLB.
+
 ## Mengapa OP Studio
 
 <table>

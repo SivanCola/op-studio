@@ -41,6 +41,8 @@ OpenPencil heißt jetzt OP Studio. Bisherige `.op`-Dateien lassen sich weiterhin
 
 Auf `main` kannst du mehrere Ansichten als Vorlage verwenden und mit [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) über [CLI oder MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) Formen und Materialien bearbeiten. Für die Anzeige gibt es das [Web SDK](./packages/op-studio-web-sdk/README.md), zum Bearbeiten den [einbettbaren Editor](./packages/op-embedded-canvas/README.md).
 
+Öffne auf `main` das [Gelenkbeispiel](./docs/examples/swing.op). Ändere die Drehung von `Hinge` in der Mitte der Zeitleiste und exportiere die [Skelettanimation](./docs/NATIVE_3D.md#native-skeletal-animation) als GLB.
+
 ## Warum OP Studio
 
 <table>

@@ -41,6 +41,8 @@ OpenPencil เปลี่ยนชื่อเป็น OP Studio แล้ว 
 
 ในสาขา `main` ใช้ภาพอ้างอิงหลายมุมและทักษะ [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) เพื่อปรับรูปทรงและวัสดุผ่าน [CLI หรือ MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) ใช้ [Web SDK](./packages/op-studio-web-sdk/README.md) สำหรับดูอย่างเดียว หรือใช้[ตัวแก้ไขแบบฝัง](./packages/op-embedded-canvas/README.md) เพื่อแก้ไขเอกสาร
 
+บนสาขา `main` ให้เปิด[ตัวอย่างบานพับ](./docs/examples/swing.op) ปรับมุมหมุนของ `Hinge` ที่กึ่งกลางไทม์ไลน์ แล้วส่งออก[แอนิเมชันโครงกระดูก](./docs/NATIVE_3D.md#native-skeletal-animation) เป็น GLB
+
 ## ทำไมต้อง OP Studio
 
 <table>

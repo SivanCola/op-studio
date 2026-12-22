@@ -41,6 +41,8 @@ OpenPencil의 새 이름은 OP Studio입니다. 기존 `.op` 파일도 열 수 �
 
 `main`에서는 여러 각도의 참고 이미지와 [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md)를 사용해 [CLI 또는 MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model)로 모양과 재질을 편집할 수 있습니다. 보기 전용으로는 [Web SDK](./packages/op-studio-web-sdk/README.md)를, 직접 편집하려면 [내장 편집기](./packages/op-embedded-canvas/README.md)를 사용하세요.
 
+`main`에서 [경첩 예제](./docs/examples/swing.op)를 열고 타임라인 중간에서 `Hinge`의 회전 각도를 바꿔 보세요. [골격 애니메이션](./docs/NATIVE_3D.md#native-skeletal-animation)을 포함해 GLB로 내보낼 수 있습니다.
+
 ## OP Studio을 선택하는 이유
 
 <table>

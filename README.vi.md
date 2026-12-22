@@ -41,6 +41,8 @@ OpenPencil đã đổi tên thành OP Studio. Bạn vẫn có thể mở tệp `
 
 Trên nhánh `main`, dùng ảnh tham chiếu từ nhiều góc và kỹ năng [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) để chỉnh hình dạng và vật liệu qua [CLI hoặc MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). Dùng [Web SDK](./packages/op-studio-web-sdk/README.md) để xem hoặc [trình chỉnh sửa nhúng](./packages/op-embedded-canvas/README.md) để chỉnh sửa.
 
+Trên nhánh `main`, mở [ví dụ bản lề](./docs/examples/swing.op). Thay đổi góc xoay của `Hinge` ở giữa dòng thời gian rồi xuất [hoạt ảnh khung xương](./docs/NATIVE_3D.md#native-skeletal-animation) sang GLB.
+
 ## Tại sao chọn OP Studio
 
 <table>

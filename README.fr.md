@@ -41,6 +41,8 @@ OpenPencil devient OP Studio et ouvre vos fichiers `.op` existants. Dans le [pav
 
 Sur `main`, utilisez plusieurs vues de référence et le guide [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) pour régler la géométrie et les matériaux avec la [CLI ou MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). Utilisez le [SDK web](./packages/op-studio-web-sdk/README.md) pour la lecture seule ou [l’éditeur intégré](./packages/op-embedded-canvas/README.md) pour modifier les documents.
 
+Sur `main`, ouvrez [l’exemple de charnière](./docs/examples/swing.op). Modifiez la rotation de `Hinge` au milieu de la chronologie et exportez [l’animation du squelette](./docs/NATIVE_3D.md#native-skeletal-animation) au format GLB.
+
 ## Pourquoi OP Studio
 
 <table>

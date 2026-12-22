@@ -41,6 +41,8 @@ OpenPencil 已更名為 OP Studio，原有的 `.op` 檔案仍可開啟。下載[
 
 在 `main` 上，將正面、側面和背面參考圖交給支援視覺輸入的智慧代理，使用 [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) 技能和 [CLI 或 MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) 建立模型、調整材質並匯出。用 [Web SDK](./packages/op-studio-web-sdk/README.md) 唯讀預覽，或在宿主應用程式中使用[可編輯畫布](./packages/op-embedded-canvas/README.md)。
 
+在 `main` 版開啟[擺臂範例](./docs/examples/swing.op)，在時間軸中點調整 `Hinge` 關節的旋轉角度，再把[骨架動畫](./docs/NATIVE_3D.md#native-skeletal-animation)連同模型匯出成 GLB。
+
 ## 為什麼選擇 OP Studio
 
 <table>
