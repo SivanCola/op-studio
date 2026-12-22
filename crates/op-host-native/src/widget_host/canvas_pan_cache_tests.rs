@@ -70,3 +70,104 @@ fn zoom_gestures_and_rebuilt_scenes_start_over() {
         .source
         .is_none());
 }
+
+fn dense_host() -> WidgetHostNative {
+    use op_editor_ui::layout_scene::{NodeKind, SceneNode};
+
+    let mut host = host();
+    host.layout_scene.pages[0].children = (0..100)
+        .map(|board| {
+            let mut root = SceneNode::leaf(format!("board-{board}"), NodeKind::Frame);
+            root.children = (0..12)
+                .map(|i| SceneNode::leaf(format!("label-{board}-{i}"), NodeKind::Text))
+                .collect();
+            root
+        })
+        .collect();
+    host.editor_state_mut().viewport.zoom = 1.0;
+    host
+}
+
+#[test]
+fn dense_pinch_projects_one_anchor_then_retires_the_wake_after_one_exact_paint() {
+    let mut host = dense_host();
+    let v = &mut host.editor_state_mut().viewport;
+    v.pan_x = -100.0;
+    v.pan_y = 20.0;
+    let first = host.plan_pan_layer(canvas(), DPI).unwrap();
+    for (ms, zoom) in [(1_000, 1.125), (1_050, 0.875)] {
+        host.set_now_ms(ms);
+        host.note_viewport_zoom_gesture();
+        let v = &mut host.editor_state_mut().viewport;
+        v.zoom = zoom;
+        v.pan_x = -150.0;
+        v.pan_y = 5.0;
+        let preview = host.plan_pan_layer(canvas(), DPI).unwrap();
+        assert_eq!(preview.key, first.key);
+        assert_eq!(preview.preview_from_zoom, Some(1.0));
+        assert_eq!(
+            preview.bounds.origin.x,
+            canvas().origin.x - 150.0 + 100.0 * zoom
+        );
+        assert_eq!(
+            preview.bounds.origin.y,
+            canvas().origin.y + 5.0 - 20.0 * zoom
+        );
+        assert_eq!(preview.bounds.size.x, first.bounds.size.x * zoom);
+        assert_eq!(
+            host.next_animation_deadline_ms(),
+            Some(ms + super::super::host_requests::INTERACTION_HOT_MS)
+        );
+    }
+    let due = host.next_animation_deadline_ms().unwrap();
+    host.set_now_ms(due + 1);
+    assert_eq!(host.next_animation_deadline_ms(), Some(due));
+    let exact = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert_ne!(exact.key, first.key);
+    assert!(exact.source.is_none() && exact.preview_from_zoom.is_none());
+    assert_eq!(host.next_animation_deadline_ms(), None);
+    assert_eq!(host.plan_pan_layer(canvas(), DPI), Some(exact));
+}
+
+#[test]
+fn large_zoom_jumps_and_invalidations_discard_the_preview() {
+    let mut host = dense_host();
+    // A smaller root list is still expensive when boards have many children.
+    host.layout_scene.pages[0].children.truncate(90);
+    let first = host.plan_pan_layer(canvas(), DPI).unwrap();
+    host.note_viewport_zoom_gesture();
+    host.editor_state_mut().viewport.zoom = 2.0;
+    let next = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert_ne!(next.key, first.key);
+    assert!(next.preview_from_zoom.is_none());
+    host.editor_state_mut().viewport.zoom = 2.1;
+    assert_eq!(host.plan_pan_layer(canvas(), DPI).unwrap().key, next.key);
+    host.drop_pan_cache();
+    assert_eq!(host.next_animation_deadline_ms(), None);
+    assert_ne!(host.plan_pan_layer(canvas(), DPI).unwrap().key, next.key);
+}
+
+#[test]
+fn a_drag_background_is_reused_only_while_moving_the_same_selection() {
+    use op_editor_core::NodeId;
+    let mut host = dense_host();
+    let still = host.plan_pan_layer(canvas(), DPI).unwrap();
+    let mut drag = super::super::NodeDragState::at(500.0, 320.0);
+    drag.moved = true;
+    host.node_drag = Some(drag);
+    host.editor_state_mut()
+        .set_single_selection(NodeId::new("label-2-3"));
+    let moving = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert_ne!(moving.key, still.key);
+    assert!(moving.source.is_none());
+    assert_eq!(host.plan_pan_layer(canvas(), DPI), Some(moving));
+    host.editor_state_mut()
+        .set_single_selection(NodeId::new("board-7"));
+    let changed = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert_ne!(changed.key, moving.key);
+    host.node_drag = None;
+    let released = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert_ne!(released.key, changed.key);
+    assert!(released.source.is_none());
+    assert_eq!(host.next_animation_deadline_ms(), None);
+}

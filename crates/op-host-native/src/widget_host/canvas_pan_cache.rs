@@ -7,12 +7,28 @@
 //! a pan builds the next layer from the previous one shifted by whole
 //! device pixels and repaints only the strips it exposes, so a page with
 //! thousands of nodes costs work proportional to what scrolled into view.
-//! The layer is dropped when the scene rebuilds, and bypassed during zoom
-//! gestures, text editing, animation, or while images are still decoding.
+//! Dense pages also reuse the layer during zoom and single-node drags.
+//! Text editing, animation, scene changes and pending images prevent reuse.
 
 use super::WidgetHostNative;
+use op_editor_ui::layout_scene::SceneNode;
 use op_editor_ui::widgets::canvas_pan_layer::CanvasPanLayer;
 use op_editor_ui::{Point2D, Rect};
+
+// On small pages a direct, exact draw is cheaper than retaining a separate
+// drag background or scheduling a final sharp frame. Stop counting early.
+const DENSE_PAGE_ROOTS: usize = 100;
+const DENSE_PAGE_NODES: usize = 1024;
+
+fn dense_page(nodes: &[SceneNode], remaining: &mut usize) -> bool {
+    for node in nodes.iter().filter(|node| !node.hidden) {
+        *remaining -= 1;
+        if *remaining == 0 || dense_page(node.visible_children(), remaining) {
+            return true;
+        }
+    }
+    false
+}
 
 pub(in crate::widget_host) struct CanvasPanCache {
     key: u64,
@@ -23,23 +39,20 @@ pub(in crate::widget_host) struct CanvasPanCache {
     zoom: f32,
     dpi: f32,
     canvas_rect: Rect,
-}
-
-pub(in crate::widget_host) struct PanCacheRestore {
-    pub _tiles: Vec<Rect>,
+    // A drag background deliberately omits the moving board. Never use
+    // it as the source of a normal pan, another drag, or a zoom preview.
+    drag: Option<op_editor_core::NodeId>,
 }
 
 impl WidgetHostNative {
-    /// Whether the canvas may paint through the cached layer this frame.
+    /// Whether document content is stable enough to retain this frame.
     pub(in crate::widget_host) fn pan_cache_usable(&self) -> bool {
-        !(self.fast_interaction_active() && self.last_gesture_was_zoom)
-            && self.preview.is_none()
+        self.preview.is_none()
             && self
                 .layout_transition
                 .as_ref()
                 .is_none_or(|transition| !transition.is_active(self.now_ms))
             && op_editor_core::agent_indicators::snapshot_at_if_active(self.now_ms).is_none()
-            && self.node_drag.is_none()
             && self.editor_state.editor_ui.starter_ghost.is_none()
             && self.editor_state.ui.text_editing.is_none()
             && !op_editor_ui::shader_clock::animated_shader_on_screen()
@@ -56,10 +69,26 @@ impl WidgetHostNative {
         canvas_rect: Rect,
         dpi: f32,
     ) -> Option<CanvasPanLayer> {
-        if !self.pan_cache_usable() || canvas_rect.size.x <= 0.0 || canvas_rect.size.y <= 0.0 {
+        self.zoom_preview_pending = false;
+        let zooming = self.fast_interaction_active() && self.last_gesture_was_zoom;
+        let dragging = self.node_drag.is_some_and(|drag| drag.moved);
+        let unsupported_drag = dragging && (zooming || self.editor_state.selection_count() != 1);
+        let small_gesture = (zooming || dragging)
+            && !self.layout_scene.active_page().is_some_and(|page| {
+                let mut remaining = DENSE_PAGE_NODES;
+                page.children.len() >= DENSE_PAGE_ROOTS
+                    || dense_page(&page.children, &mut remaining)
+            });
+        if unsupported_drag
+            || small_gesture
+            || !self.pan_cache_usable()
+            || canvas_rect.size.x <= 0.0
+            || canvas_rect.size.y <= 0.0
+        {
             self.pan_cache = None;
             return None;
         }
+        let drag = dragging.then(|| self.editor_state.selection.anchor.clone());
         let dpi = dpi.max(0.5);
         let viewport = &self.editor_state.viewport;
         let zoom = viewport.zoom;
@@ -87,7 +116,31 @@ impl WidgetHostNative {
         let previous = self
             .pan_cache
             .take()
-            .filter(|c| c.zoom == zoom && c.dpi == dpi && c.canvas_rect == canvas_rect);
+            .filter(|c| c.dpi == dpi && c.canvas_rect == canvas_rect && c.drag == drag);
+        // Project the *original* sharp raster into the current viewport.
+        // Never re-sample a preview into the cache (progressive blur). Large
+        // changes get a fresh anchor to bound distortion and exposed area.
+        if let Some(cache) = previous.as_ref().filter(|c| zooming && c.zoom != zoom) {
+            let scale = zoom / cache.zoom;
+            if (0.75..=1.5).contains(&scale) {
+                let layer = CanvasPanLayer {
+                    key: cache.key,
+                    bounds: Rect::xywh(
+                        doc_origin.x + cache.offset_px.0 as f32 * scale / dpi,
+                        doc_origin.y + cache.offset_px.1 as f32 * scale / dpi,
+                        cache.size_px.0 as f32 * scale / dpi,
+                        cache.size_px.1 as f32 * scale / dpi,
+                    ),
+                    source: None,
+                    preview_from_zoom: Some(cache.zoom),
+                };
+                self.pan_cache = previous;
+                self.zoom_preview_pending = true;
+                self.pan_cache_blits += 1;
+                return Some(layer);
+            }
+        }
+        let previous = previous.filter(|c| c.zoom == zoom);
         if let Some(cache) = previous.as_ref() {
             if cache.offset_px == offset_px && cache.size_px == size_px {
                 self.pan_cache_blits += 1;
@@ -95,6 +148,7 @@ impl WidgetHostNative {
                     key: cache.key,
                     bounds: at(offset_px),
                     source: None,
+                    preview_from_zoom: None,
                 };
                 self.pan_cache = previous;
                 return Some(layer);
@@ -113,11 +167,13 @@ impl WidgetHostNative {
             zoom,
             dpi,
             canvas_rect,
+            drag,
         });
         Some(CanvasPanLayer {
             key,
             bounds: at(offset_px),
             source,
+            preview_from_zoom: None,
         })
     }
 
@@ -125,14 +181,14 @@ impl WidgetHostNative {
     /// image decodes captured placeholders, so it must not be reused.
     pub(in crate::widget_host) fn settle_pan_layer(&mut self) {
         if self.pan_cache.is_some() && images_still_loading() {
-            self.pan_cache = None;
+            self.drop_pan_cache();
         }
     }
 
     /// Clear any pan-cache bookkeeping state (called on document/scene mutation).
     pub(in crate::widget_host) fn drop_pan_cache(&mut self) {
         self.pan_cache = None;
-        self.pan_cache_restore = None;
+        self.zoom_preview_pending = false;
     }
 
     /// Observability: `(blit_frames, scroll_refreshes, layer_builds)` counters.
@@ -144,9 +200,7 @@ impl WidgetHostNative {
         )
     }
 
-    /// Observability: whether a pan/zoom gesture is hot. The canvas paints
-    /// at full quality either way; the slow-frame log uses this to tag
-    /// gesture frames.
+    /// Observability: whether a pan/zoom gesture is hot. Used by the slow-frame log.
     pub fn interaction_degrade_active(&self) -> bool {
         self.fast_interaction_active()
     }

@@ -405,13 +405,7 @@ impl DesktopApp {
                     .ensure_judge(Some(std::sync::Arc::from(provider)), model);
             }
         }
-        let (editor_state, layout_scene) = self.host.editor_state_mut_and_layout_scene();
-        self.image_search
-            .enqueue_missing_with_scene(editor_state, layout_scene);
-        if self
-            .image_search
-            .poll_into_with_scene(editor_state, layout_scene)
-        {
+        if self.image_search.pump_canvas(&mut self.host) {
             self.host.mark_editor_state_dirty();
             self.redraw_dirty = true;
         }

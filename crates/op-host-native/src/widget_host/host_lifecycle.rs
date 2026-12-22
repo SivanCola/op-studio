@@ -72,7 +72,7 @@ impl WidgetHostNative {
             now_ms: 0,
             interaction_hot_until_ms: 0,
             pan_cache: None,
-            pan_cache_restore: None,
+            zoom_preview_pending: false,
             pan_cache_blits: 0,
             pan_cache_scrolls: 0,
             pan_cache_builds: 0,

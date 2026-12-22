@@ -710,3 +710,33 @@ async fn fetch_first_image_url_smoke() {
     assert!(url.starts_with("data:image/"), "got {url}");
     assert!(url.contains(";base64,"), "got {url}");
 }
+
+#[test]
+fn node_drag_defers_slot_discovery_until_the_release_redraw() {
+    let doc = jian_ops_schema::load_str(
+        r#"{"version":"1.1","children":[{"type":"rectangle","id":"row","name":"Row",
+            "x":500,"y":120,"width":200,"height":60}]}"#,
+    )
+    .unwrap();
+    let mut host = op_host_native::WidgetHostNative::new();
+    host.install_imported_state(EditorState::from_document(doc.value));
+    let mut session = ImageSearchSession::new();
+    session.pump_canvas(&mut host);
+    assert_eq!(session.scan_count, 1);
+    let (x, y, _, _) = op_editor_ui::widgets::host_canvas_geometry::canvas_region(
+        host.editor_state(),
+        1440.0,
+        900.0,
+    );
+    host.apply_press(x + 550.0, y + 140.0, 1440.0, 900.0);
+    assert!(host.is_dragging_node());
+    for dx in [12.0, 25.0, 40.0] {
+        host.apply_cursor_move(x + 550.0 + dx, y + 140.0);
+        session.pump_canvas(&mut host);
+    }
+    assert_eq!(session.scan_count, 1);
+    assert!(host.apply_release_with_viewport(1440.0, 900.0));
+    session.pump_canvas(&mut host);
+    session.pump_canvas(&mut host);
+    assert_eq!(session.scan_count, 2);
+}

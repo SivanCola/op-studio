@@ -3,11 +3,11 @@
 //! pan gesture is live, instead of re-walking every node on every frame.
 //!
 //! The host owns content validity (`op-host-native`'s `canvas_pan_cache`):
-//! it hands the canvas a [`CanvasPanLayer`] only while a pure pan is hot,
-//! nothing on the page animates or decodes, and its key changes whenever
-//! the scene does. The canvas mixes its own visual inputs (zoom, rect,
-//! background, grid) into that key. Layer pixels never depend on hover,
-//! selection or the pen draft; those overlays keep painting live on top.
+//! it hands the canvas a [`CanvasPanLayer`] while the scene is stable and
+//! changes its key on content changes. A live drag excludes its moving
+//! root and a zoom can project a prior sharp layer for one frame. The
+//! canvas mixes its own visual inputs (zoom, rect, background, grid) into
+//! that key. Hover, selection and pen overlays keep painting live on top.
 
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
@@ -29,6 +29,9 @@ pub struct CanvasPanLayer {
     /// only the strips it does not cover. Both layers must sit on the same
     /// device-pixel grid so the copy is exact.
     pub source: Option<(u64, Rect)>,
+    /// A draw-only projection of an existing layer. Bounds describe its
+    /// destination, while this scale identifies the original raster.
+    pub preview_from_zoom: Option<f32>,
 }
 
 impl CanvasViewport<'_> {
@@ -39,48 +42,108 @@ impl CanvasViewport<'_> {
         let Some(layer) = self.pan_layer else {
             return false;
         };
-        // These paint into the document pass; the host already withholds
-        // the layer while they are live, so this is belt and braces.
         if self.starter_ghost.is_some()
-            || self.node_drag_overlay.is_some()
             || self.text_editing.is_some()
             || !cx.backend.supports_cached_layers()
         {
             return false;
         }
-        let key = self.pan_layer_key(layer.key, rect, cx.backend.dpi_scale());
-        if cx.backend.draw_cached_layer(key, layer.bounds) {
+        let moving = if self.node_drag_active {
+            let Some(root) = self.independent_drag_root() else {
+                return false;
+            };
+            Some(root)
+        } else if self.node_drag_overlay.is_some() {
+            return false;
+        } else {
+            None
+        };
+        let hidden = moving.map(|root| root.id.as_str());
+        let dpi = cx.backend.dpi_scale();
+        if let Some(zoom) = layer.preview_from_zoom {
+            let key = self.pan_layer_key(layer.key, rect, dpi, zoom, None);
+            if moving.is_some() || !cx.backend.draw_cached_layer(key, layer.bounds) {
+                return false;
+            }
+            // Zooming out reveals strips outside the projected raster.
+            self.paint_exposed(cx, rect, rect, layer.bounds, None);
             return true;
         }
-        if !cx.backend.begin_cached_layer(key, layer.bounds) {
-            return false;
-        }
-        let source = layer.source.filter(|(source_key, source_bounds)| {
-            let source_key = self.pan_layer_key(*source_key, rect, cx.backend.dpi_scale());
-            cx.backend.draw_cached_layer(source_key, *source_bounds)
-        });
-        match source {
-            Some((_, source_bounds)) => {
-                for strip in rect_difference(layer.bounds, source_bounds) {
-                    cx.backend.save();
-                    cx.backend.clip_rect(strip);
-                    self.paint_document_layer(cx, rect, strip);
-                    cx.backend.restore();
-                }
+        let key = self.pan_layer_key(layer.key, rect, dpi, self.viewport.zoom, hidden);
+        if !cx.backend.draw_cached_layer(key, layer.bounds) {
+            if !cx.backend.begin_cached_layer(key, layer.bounds) {
+                return false;
             }
-            None => self.paint_document_layer(cx, rect, layer.bounds),
+            let source = layer.source.filter(|(source_key, source_bounds)| {
+                let source_key =
+                    self.pan_layer_key(*source_key, rect, dpi, self.viewport.zoom, hidden);
+                cx.backend.draw_cached_layer(source_key, *source_bounds)
+            });
+            match source {
+                Some((_, bounds)) => self.paint_exposed(cx, rect, layer.bounds, bounds, hidden),
+                None => self.paint_document_layer(cx, rect, layer.bounds, hidden),
+            }
+            cx.backend.end_cached_layer();
+            if !cx.backend.draw_cached_layer(key, layer.bounds) {
+                return false;
+            }
         }
-        cx.backend.end_cached_layer();
-        cx.backend.draw_cached_layer(key, layer.bounds)
+        if let Some(root) = moving {
+            // Paint the whole board so nested clips and transforms remain
+            // intact. The viewport paints the floating flex child separately.
+            let overlay = self
+                .node_drag_overlay
+                .as_ref()
+                .map(|drag| drag.node_id.as_str());
+            self.paint_roots(cx, rect, rect, std::slice::from_ref(root), overlay);
+        }
+        true
     }
 
-    fn pan_layer_key(&self, host_key: u64, rect: Rect, dpi: f32) -> u64 {
+    fn independent_drag_root(&self) -> Option<&SceneNode> {
+        let [id] = self.selected_set.as_slice() else {
+            return None;
+        };
+        let roots = self.focused_roots(self.scene.active_page()?);
+        if roots.len() < 2 {
+            return None;
+        }
+        let index = roots.iter().position(|root| root.find(id).is_some())?;
+        super::canvas_viewport_paint::can_replay_root(roots, index, self.viewport.zoom)
+            .then(|| &roots[index])
+    }
+
+    fn paint_exposed(
+        &self,
+        cx: &mut PaintCx<'_>,
+        rect: Rect,
+        target: Rect,
+        source: Rect,
+        hidden: Option<&str>,
+    ) {
+        for strip in rect_difference(target, source) {
+            cx.backend.save();
+            cx.backend.clip_rect(strip);
+            self.paint_document_layer(cx, rect, strip, hidden);
+            cx.backend.restore();
+        }
+    }
+
+    fn pan_layer_key(
+        &self,
+        host_key: u64,
+        rect: Rect,
+        dpi: f32,
+        zoom: f32,
+        hidden: Option<&str>,
+    ) -> u64 {
         let mut hasher = DefaultHasher::new();
         host_key.hash(&mut hasher);
+        hidden.hash(&mut hasher);
         let grid = self.theme.muted_foreground;
         let bg = self.canvas_background;
         for value in [
-            self.viewport.zoom,
+            zoom,
             rect.origin.x,
             rect.origin.y,
             rect.size.x,
@@ -102,7 +165,13 @@ impl CanvasViewport<'_> {
         hasher.finish()
     }
 
-    fn paint_document_layer(&self, cx: &mut PaintCx<'_>, rect: Rect, bounds: Rect) {
+    fn paint_document_layer(
+        &self,
+        cx: &mut PaintCx<'_>,
+        rect: Rect,
+        bounds: Rect,
+        hidden: Option<&str>,
+    ) {
         cx.backend.fill_rect(bounds, self.canvas_background);
         if self.show_grid {
             super::canvas_viewport_grid::paint_grid_from(
@@ -116,9 +185,20 @@ impl CanvasViewport<'_> {
         let Some(page) = self.scene.active_page() else {
             return;
         };
+        self.paint_roots(cx, rect, bounds, self.focused_roots(page), hidden);
+    }
+
+    fn paint_roots(
+        &self,
+        cx: &mut PaintCx<'_>,
+        rect: Rect,
+        bounds: Rect,
+        roots: &[SceneNode],
+        hidden: Option<&str>,
+    ) {
         let _ = paint_scene_nodes_with_options_hiding(
             cx,
-            self.focused_roots(page),
+            roots,
             self.viewport_origin(rect),
             self.viewport.zoom,
             None,
@@ -127,7 +207,7 @@ impl CanvasViewport<'_> {
             None,
             None,
             None,
-            None,
+            hidden,
             self.now_ms,
             None,
             None,

@@ -150,29 +150,36 @@ fn collect_from_children(
     // cover). Do not search sibling container subtrees or inherit text across
     // levels: at a rail/list boundary those words belong to cousin cards, not
     // to this slot.
-    for (index, node) in children.iter().enumerate() {
-        let context: Vec<String> = children
+    // Only anonymous rectangles and frames consume this text, so a slot
+    // can never be one of the text nodes it reads. Share a single lazy
+    // scan per sibling list, even on wide pages with no text (#349).
+    let context = std::cell::LazyCell::new(|| {
+        if has_non_media_context(parent_names) {
+            return String::new();
+        }
+        children
             .iter()
-            .enumerate()
-            .filter(|(other_index, _)| *other_index != index)
-            .filter_map(|(_, other)| match other {
+            .filter_map(|other| match other {
                 PenNode::Text(text) => match &text.content {
-                    TextContent::Plain(value) if !value.trim().is_empty() => {
-                        Some(value.trim().to_string())
-                    }
+                    TextContent::Plain(value) if !value.trim().is_empty() => Some(value.trim()),
                     _ => None,
                 },
                 _ => None,
             })
             .take(2)
-            .collect();
-
+            .collect::<Vec<_>>()
+            .join(" ")
+    });
+    for node in children {
+        let slot_subject = is_bare_anonymous_slot(node)
+            .then(|| context.as_str())
+            .filter(|subject| !subject.is_empty());
         if let Some(target) = image_search_target_for(
             node,
             known_node_ids,
             resolved_sizes,
             parent_names,
-            &context,
+            slot_subject,
             ancestors,
             document_name,
         ) {
@@ -211,7 +218,7 @@ fn image_search_target_for(
     known_node_ids: &HashSet<String>,
     resolved_sizes: &HashMap<String, (f64, f64)>,
     parent_names: &[String],
-    sibling_text: &[String],
+    slot_subject: Option<&str>,
     ancestors: &[&PenNode],
     document_name: Option<&str>,
 ) -> Option<ImageSearchTarget> {
@@ -224,21 +231,18 @@ fn image_search_target_for(
     // carries text siblings — DeepSeek V4 builds whole album grids this
     // way with no names and no G() bindings (measured test0711-2-ds); the
     // sibling text is the only, and a good, subject source.
-    let bare_slot_with_context = !sibling_text.is_empty()
-        && !has_non_media_context(parent_names)
-        && is_bare_anonymous_slot(node);
     let needs_image = match node {
         PenNode::Image(image) => is_placeholder_src(&image.src),
         PenNode::Frame(_) => {
             is_frame_placeholder_still_unfilled(node)
-                || bare_slot_with_context
+                || slot_subject.is_some()
                 || has_empty_image_fill(node)
         }
         // (rectangles fall through to the arm below)
         PenNode::Rectangle(_) => {
             is_image_area_rectangle_by_heuristic(node)
                 || is_unnamed_media_slot_in_context(node, parent_names)
-                || bare_slot_with_context
+                || slot_subject.is_some()
                 || has_empty_image_fill(node)
         }
         _ => false,
@@ -250,7 +254,7 @@ fn image_search_target_for(
     let fallback = fallback_intent::for_node(node);
     let intent_node = fallback.as_ref().map_or(node, |intent| &intent.restored);
     let mut query = extract_query_for_node(intent_node, parent_names);
-    if bare_slot_with_context {
+    if let Some(subject) = slot_subject {
         // The generic name-derived fallback ("placeholder") loses to the
         // card's own text; an EXPLICIT imageSearchQuery binding still wins.
         let explicit = match node {
@@ -273,7 +277,7 @@ fn image_search_target_for(
         } else if let Some(name) = parent_semantic_name(parent_names) {
             name
         } else {
-            sibling_text.join(" ")
+            subject.to_owned()
         });
     }
     if query.text.is_empty() {
@@ -540,9 +544,6 @@ fn is_unnamed_media_slot_in_context(node: &PenNode, parent_names: &[String]) -> 
     let PenNode::Rectangle(rect) = node else {
         return false;
     };
-    if has_non_media_context(parent_names) {
-        return false;
-    }
     if rect
         .base
         .name
@@ -562,6 +563,9 @@ fn is_unnamed_media_slot_in_context(node: &PenNode, parent_names: &[String]) -> 
         .as_ref()
         .is_some_and(|children| !children.is_empty())
     {
+        return false;
+    }
+    if has_non_media_context(parent_names) {
         return false;
     }
     const CONTEXT_WORDS: [&str; 6] = ["player", "art", "cover", "album", "media", "track"];

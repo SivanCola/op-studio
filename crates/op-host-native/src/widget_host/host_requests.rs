@@ -124,10 +124,8 @@ impl WidgetHostNative {
         self.last_gesture_was_zoom = false;
     }
 
-    /// Record a live canvas ZOOM gesture tick. Same hot window as a
-    /// pan, but the pan bitmap cache must NOT rebuild per tick — the
-    /// zoom invalidates it every frame, so building (2× a plain frame)
-    /// would be pure loss; zoom frames paint direct.
+    /// A dense canvas may project its retained layer until the last zoom
+    /// tick settles. Small canvases continue to paint directly.
     pub(in crate::widget_host) fn note_viewport_zoom_gesture(&mut self) {
         self.interaction_hot_until_ms = self.now_ms.saturating_add(INTERACTION_HOT_MS);
         self.last_gesture_was_zoom = true;
@@ -190,11 +188,10 @@ impl WidgetHostNative {
         if self.preview_mode_transition.is_some() {
             next = bookkeeping::earliest(next, self.now_ms.saturating_add(16));
         }
-        // Progressive quality restore: one tile per frame until the
-        // visible region is sharp again. Gestures paint at full quality,
-        // so a pan or drag ending needs no restore wake of its own.
-        if self.pan_cache_restore.is_some() {
-            next = bookkeeping::earliest(next, self.now_ms.saturating_add(16));
+        // Keep the deadline visible to the native wake gate until paint
+        // consumes it, even if the event loop wakes slightly late.
+        if self.zoom_preview_pending {
+            next = bookkeeping::earliest(next, self.interaction_hot_until_ms);
         }
         // Home's 加链接 hint erases itself: wake once when it expires.
         // So does a failed website import's hint over Send.

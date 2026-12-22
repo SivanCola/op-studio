@@ -1,7 +1,8 @@
-//! Frame-time probe for large documents (issue #309).
+//! Frame-time probes for large documents (issues #309 and #349).
 //!
-//! Ignored by default: point `OP_PERF_DOC` at a `.op` file and run
-//! `cargo test --release -p op-host-native --test large_doc_frame_probe -- --ignored --nocapture`.
+//! The drag/pinch probe generates its own document. For the pan probe
+//! also point `OP_PERF_DOC` at a `.op` file. Run both with
+//! `cargo test --release -p op-host-native --features desktop-host --test large_doc_frame_probe -- --ignored --nocapture`.
 //! It fits the document into a HiDPI viewport, then times still frames and
 //! wheel-pan frames through the real headless `wgpu` renderer.
 
@@ -126,4 +127,89 @@ fn large_doc_frame_times() {
         let png = op_host_native::encode_rgba8_to_png(&rgba, w, h).expect("png");
         std::fs::write(out, png).expect("write png");
     }
+}
+
+/// Model the dense board overview in #349. Assert cache reuse and eventual
+/// quiescence rather than a machine-specific wall-clock threshold.
+#[test]
+#[ignore = "requires a headless wgpu adapter"]
+fn dense_board_drag_and_pinch() {
+    use serde_json::json;
+
+    let boards: Vec<_> = (0..100)
+        .map(|i| {
+            let rows: Vec<_> = (0..100)
+                .map(|j| {
+                    let mut row = json!({
+                        "id": format!("{i}-{j}"), "name": format!("Row {j}"),
+                        "x": 20 + j % 5 * 280, "y": 16 + j / 5 * 43,
+                        "width": 252, "height": 32, "fill": [{"type":"solid","color":"#354657"}]
+                    });
+                    if j % 3 == 0 {
+                        row["type"] = json!("rectangle");
+                    } else {
+                        row["type"] = json!("text");
+                        row["content"] = json!(format!("用户操作 {j} 等待处理"));
+                        row["fontSize"] = json!(16);
+                    }
+                    row
+                })
+                .collect();
+            json!({
+                "id": format!("board-{i}"), "name": format!("运营后台 / 用户列表 / {i}"),
+                "type": "frame", "layout": "none", "clipContent": true, "children": rows,
+                "x": i % 10 * 1550, "y": i / 10 * 1030, "width": 1440, "height": 900,
+                "fill": [{"type":"solid","color":"#f0f5ff"}]
+            })
+        })
+        .collect();
+    let doc = json!({"version":"1.1", "children":boards}).to_string();
+    let mut host = WidgetHostNative::new();
+    host.install_imported_state(EditorState::from_document(
+        jian_ops_schema::load_str(&doc).unwrap().value,
+    ));
+    host.fit_content_to_viewport(WIDTH, HEIGHT);
+    let mut renderer = WgpuDesktopRenderer::new_headless(WIDTH as u32, HEIGHT as u32, DPI).unwrap();
+    let mut paint = |host: &mut WidgetHostNative| {
+        let start = Instant::now();
+        renderer.paint_host_to_rgba8(host).unwrap();
+        start.elapsed()
+    };
+    paint(&mut host);
+    let (left, top, _, _) = op_editor_ui::widgets::host_canvas_geometry::canvas_region(
+        host.editor_state(),
+        WIDTH,
+        HEIGHT,
+    );
+    let v = &host.editor_state().viewport;
+    // Cell zero of board 56, clear of editor chrome.
+    let x = left + v.pan_x + (6.0 * 1550.0 + 150.0) * v.zoom;
+    let y = top + v.pan_y + (5.0 * 1030.0 + 30.0) * v.zoom;
+    let start = Instant::now();
+    host.apply_press(x, y, WIDTH, HEIGHT);
+    assert_eq!(host.editor_state().selection.anchor.as_str(), "56-0");
+    let mut drag = Vec::new();
+    for i in 1..=25 {
+        host.set_now_ms(start.elapsed().as_millis() as u64);
+        host.apply_cursor_move(x + i as f32, y + i as f32);
+        drag.push(paint(&mut host));
+    }
+    summarize("drag", &mut drag);
+    assert!(host.pan_cache_stats().0 > 0);
+    host.apply_release_with_viewport(WIDTH, HEIGHT);
+    host.set_now_ms(start.elapsed().as_millis() as u64 + 1_000);
+    paint(&mut host);
+    let before = host.pan_cache_stats();
+    let mut pinch = Vec::new();
+    for i in 0..35 {
+        host.set_now_ms(start.elapsed().as_millis() as u64 + 1_000);
+        let delta = if i % 20 < 10 { 20.0 } else { -20.0 };
+        assert!(host.apply_pinch_gesture(x, y, delta, WIDTH, HEIGHT));
+        pinch.push(paint(&mut host));
+    }
+    summarize("pinch", &mut pinch);
+    assert!(host.pan_cache_stats().0 > before.0);
+    host.set_now_ms(host.next_animation_deadline_ms().expect("pinch restore"));
+    eprintln!("settle: {:?}", paint(&mut host));
+    assert_eq!(host.next_animation_deadline_ms(), None);
 }

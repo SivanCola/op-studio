@@ -499,22 +499,19 @@ pub struct WidgetHostNative {
     /// any other host (mobile / browser) installs its own clock.
     pub(in crate::widget_host) now_ms: u64,
     /// Millisecond deadline until which a pan/zoom gesture counts as
-    /// live. The canvas still paints at full quality during it; the
-    /// window only feeds gesture observability (`interaction_degrade_active`).
+    /// live. A dense zoom preview expires at this deadline.
     pub(in crate::widget_host) interaction_hot_until_ms: u64,
-    /// Offscreen canvas layer serving pure-pan frames during a live
-    /// gesture. See `widget_host/canvas_pan_cache.rs`.
+    /// Retained canvas layer for navigation and drag gestures. See `widget_host/canvas_pan_cache.rs`.
     pub(in crate::widget_host) pan_cache: Option<canvas_pan_cache::CanvasPanCache>,
-    /// Progressive gesture-end quality restore over `pan_cache`.
-    pub(in crate::widget_host) pan_cache_restore: Option<canvas_pan_cache::PanCacheRestore>,
+    /// One exact repaint is due after the last resampled zoom frame.
+    pub(in crate::widget_host) zoom_preview_pending: bool,
     /// Frames served by a pan-cache blit (test observability).
     pub(in crate::widget_host) pan_cache_blits: u64,
     /// In-place scroll refreshes performed (test observability).
     pub(in crate::widget_host) pan_cache_scrolls: u64,
     /// Full expanded-layer builds performed (test observability).
     pub(in crate::widget_host) pan_cache_builds: u64,
-    /// Whether the most recent gesture tick was a zoom — zoom frames
-    /// never build the pan cache (each tick would invalidate it).
+    /// Distinguish a live pinch from pixel-aligned pan updates.
     pub(in crate::widget_host) last_gesture_was_zoom: bool,
     /// Whether the shift key is currently held. Runners update
     /// this via `set_modifier_shift` on every modifier change.

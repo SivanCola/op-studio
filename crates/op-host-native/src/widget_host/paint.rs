@@ -24,6 +24,9 @@ impl WidgetHostNative {
         viewport_width: f32,
         viewport_height: f32,
     ) {
+        // Consume the one-shot wake even if Home, preview or a modal has
+        // replaced the canvas. Only another preview can arm it again.
+        self.zoom_preview_pending = false;
         self.image_input_geometry = None;
         let _shader_frame = op_editor_ui::shader_clock::begin_frame(self.now_ms);
         self.publish_viewport_geometry(viewport_width, viewport_height);
@@ -204,7 +207,11 @@ impl WidgetHostNative {
                     self.paint_screen_switcher(frame, canvas_rect);
                 }
             } else {
-                let pan_layer = self.plan_pan_layer(canvas_rect, frame.dpi_scale());
+                let pan_layer = if frame.supports_cached_layers() {
+                    self.plan_pan_layer(canvas_rect, frame.dpi_scale())
+                } else {
+                    None
+                };
                 op_editor_ui::widgets::canvas_paint_scene::paint_editor_canvas_with_pan_layer(
                     &self.editor_state,
                     &self.layout_scene,

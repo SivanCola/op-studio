@@ -392,6 +392,21 @@ impl ImageSearchSession {
         self.enqueue_missing_with_optional_scene(state, None)
     }
 
+    /// Drag ticks change the document revision even when no image slot
+    /// changed. Coalesce discovery into the release redraw, without
+    /// blocking completion or stale-intent checks for existing jobs.
+    pub(crate) fn pump_canvas(&mut self, host: &mut op_host_native::WidgetHostNative) -> bool {
+        let dragging = host.is_dragging_node();
+        if dragging && self.jobs.is_empty() {
+            return false;
+        }
+        let (state, scene) = host.editor_state_mut_and_layout_scene();
+        if !dragging {
+            self.enqueue_missing_with_scene(state, scene);
+        }
+        self.poll_into_with_scene(state, scene)
+    }
+
     /// Production redraw path: reuse the host's already-current active-page
     /// scene instead of resolving the same page a second time just to obtain
     /// image-slot dimensions. This matters for very large Figma pages where a
