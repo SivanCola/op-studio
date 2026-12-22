@@ -125,6 +125,7 @@ pub(crate) fn command_marks_document_dirty(cmd: &EditorCommand) -> bool {
             | C::SetSelectionSet { .. }
             | C::ToggleNodeSelection { .. }
             | C::SetActivePage { .. }
+            | C::SetActivePageById(_)
             | C::SetActiveAxisValue { .. }
             | C::CycleActiveAxisValue { .. }
     )
@@ -233,4 +234,59 @@ pub(super) fn apply_kit_component_on_page(
         }
     }
     changed
+}
+
+impl EditorState {
+    pub(super) fn apply_page_command(
+        &mut self,
+        cmd: EditorCommand,
+        allocator: &mut dyn IdAllocator,
+    ) -> Result<bool, IdAllocError> {
+        Ok(match cmd {
+            EditorCommand::SetActivePageById(id) => self
+                .page_index_for_group(&id)
+                .is_some_and(|index| self.set_active_page(index)),
+            EditorCommand::OrganizePages { layout, change } => {
+                layout.matches(self) && self.apply_page_change(change)
+            }
+            EditorCommand::InsertGroupedPage {
+                group_id,
+                duplicate_id,
+                name,
+                children,
+            } => {
+                if !self.can_organize_pages() || self.page_group(&group_id).is_none() {
+                    return Ok(false);
+                }
+                let index = if let Some(source) = duplicate_id {
+                    let Some(index) = self.page_index_for_group(&source) else {
+                        return Ok(false);
+                    };
+                    self.duplicate_page_with_allocator(index, name, allocator)?
+                } else {
+                    self.add_page_with_allocator(name, children, allocator)?
+                };
+                let Some(index) = index else { return Ok(false) };
+                self.apply_page_change(crate::page_groups::Change::Move(
+                    crate::page_groups::Entry::Page(index),
+                    crate::page_groups::Slot::Inside(group_id, usize::MAX),
+                ));
+                self.reveal_group_page(self.ui.active_page_index);
+                true
+            }
+            EditorCommand::SetActivePage { index } => self.set_active_page(index as usize),
+            EditorCommand::AddPage { name, children } => self
+                .add_page_with_allocator(name, children, allocator)?
+                .is_some(),
+            EditorCommand::RenamePage { index, name } => self.rename_page(index as usize, name),
+            EditorCommand::DeletePage { index } => self.remove_page(index as usize),
+            EditorCommand::DuplicatePage { index, name } => self
+                .duplicate_page_with_allocator(index as usize, name, allocator)?
+                .is_some(),
+            EditorCommand::ReorderPage { from, to } => {
+                self.reorder_page(from as usize, to as usize)
+            }
+            _ => unreachable!(),
+        })
+    }
 }

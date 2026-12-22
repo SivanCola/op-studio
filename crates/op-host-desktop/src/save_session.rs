@@ -32,7 +32,7 @@ enum SavePayload {
     Canonical(Box<op_host_services::doc_io::CanonicalSaveSnapshot>),
     CleanBoundOp {
         source_path: PathBuf,
-        editor_meta: op_pen_loader::EditorMeta,
+        editor_meta: Box<op_pen_loader::EditorMeta>,
     },
 }
 
@@ -66,7 +66,7 @@ impl SaveSnapshot {
         Self {
             payload: SavePayload::CleanBoundOp {
                 source_path,
-                editor_meta: op_pen_loader::EditorMeta::from_state(state),
+                editor_meta: Box::new(op_pen_loader::EditorMeta::from_state(state)),
             },
             document_epoch,
             generation: state.document_generation(),
@@ -342,7 +342,7 @@ impl SaveSession {
                     } => op_host_services::doc_io::copy_clean_document_with_editor_meta_to_path(
                         source_path,
                         &worker_path,
-                        editor_meta.clone(),
+                        editor_meta.as_ref().clone(),
                     ),
                 }
                 // `doc_io` belongs to `op-host-services`, a crate this pass

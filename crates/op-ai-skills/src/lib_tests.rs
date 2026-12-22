@@ -250,6 +250,13 @@ fn guideline_for_unknown_topic_returns_none() {
 }
 
 #[test]
+fn page_groups_guide_uses_ids_without_triggering_design_repairs() {
+    let guide = guideline_for("page-groups").unwrap();
+    assert!(guide.contains("list_pages") && guide.contains("confirmPageIds"));
+    assert!(!guide.contains("finalize_design"));
+}
+
+#[test]
 fn guideline_for_extended_topics_resolve() {
     // landing-page composes the landing domain + design craft.
     let lp = guideline_for("landing-page").expect("landing-page guideline present");

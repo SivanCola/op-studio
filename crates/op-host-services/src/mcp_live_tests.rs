@@ -126,6 +126,8 @@ fn list_pages_fast_path_requests_only_page_metadata() {
         panic!("list_pages must not request a full EditorState snapshot");
     };
     ack.send(op_mcp::ListPages {
+        groups: Vec::new(),
+        roots: Vec::new(),
         page_count: 70,
         active_page_index: 42,
         pages: vec![
@@ -333,6 +335,7 @@ fn pump_flags_document_replaced_only_for_replace_document_requests() {
         .send(UiRequest::ReplaceDocument {
             doc: Box::new(replacement_doc),
             editor_meta: op_pen_loader::EditorMeta {
+                page_groups: Default::default(),
                 active_page_index: 1,
                 preserve_authored_geometry: true,
                 scenario: None,
@@ -359,6 +362,7 @@ fn pump_flags_document_replaced_only_for_replace_document_requests() {
     req_tx
         .send(UiRequest::UpdateEditorMeta {
             editor_meta: op_pen_loader::EditorMeta {
+                page_groups: Default::default(),
                 active_page_index: 0,
                 preserve_authored_geometry: false,
                 scenario: None,

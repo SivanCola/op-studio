@@ -64,6 +64,9 @@ pub(super) fn pages_from_state(state: &EditorState, rename: &RenameView<'_>) -> 
         let renaming = rename.page.map(|(p, _)| p == i).unwrap_or(false);
         PageItem {
             page_index: i,
+            root: i,
+            header: None,
+            member: None,
             label: match rename.page {
                 Some((p, draft)) if p == i => draft.to_string(),
                 _ => name.to_string(),
@@ -72,14 +75,71 @@ pub(super) fn pages_from_state(state: &EditorState, rename: &RenameView<'_>) -> 
             renaming,
         }
     };
-    match state.doc.pages.as_ref() {
-        Some(pages) if !pages.is_empty() => pages
-            .iter()
-            .enumerate()
-            .map(|(i, p)| build(i, &p.name))
-            .collect(),
-        _ => vec![build(0, "Page 1")],
+    let name = |index: usize| {
+        state
+            .doc
+            .pages
+            .as_ref()
+            .and_then(|pages| pages.get(index))
+            .map_or("Page 1", |page| page.name.as_str())
+    };
+    if state.page_groups.is_empty() {
+        return (0..state.page_count())
+            .map(|index| build(index, name(index)))
+            .collect();
     }
+    let groups: std::collections::HashMap<_, _> = state
+        .page_groups
+        .iter()
+        .map(|group| (group.id.as_str(), group))
+        .collect();
+    let mut rows = Vec::new();
+    for (root, block) in state.page_blocks().into_iter().enumerate() {
+        if let Some(id) = block.group.as_deref() {
+            let group = groups[id];
+            let closed = state.page_nav.collapsed.contains(id);
+            let current = closed && block.pages.contains(&active);
+            let label = if current {
+                format!("{} · {}", group.name, name(active))
+            } else {
+                group.name.clone()
+            };
+            rows.push(PageItem {
+                page_index: usize::MAX,
+                label,
+                active: current,
+                renaming: false,
+                root,
+                header: Some((id.to_owned(), closed, block.pages.len())),
+                member: None,
+            });
+            if closed {
+                continue;
+            }
+            if block.pages.is_empty() {
+                rows.push(PageItem {
+                    page_index: usize::MAX,
+                    label: super::editor_state_ext::translate(&state.editor_ui, "pages.empty")
+                        .to_string(),
+                    active: false,
+                    renaming: false,
+                    root,
+                    header: None,
+                    member: Some((id.to_owned(), 0, 0)),
+                });
+            }
+        }
+        for (position, index) in block.pages.iter().copied().enumerate() {
+            let mut page = build(index, name(index));
+            page.root = root;
+            page.member = block
+                .group
+                .as_ref()
+                .map(|id| (id.clone(), position, block.pages.len()));
+            rows.push(page);
+        }
+    }
+    rows
 }
 
 /// Apply the active layer-rename draft onto the matching row.

@@ -15,7 +15,7 @@ impl WidgetHostNative {
     /// Typed-char router: settings → rename → text-edit → variable
     /// row → property → chat.
     pub fn apply_text(&mut self, c: char) -> bool {
-        if self.editor_state.find.is_some() && !c.is_control() {
+        if self.editor_state.navigation_open() && !c.is_control() {
             return op_editor_ui::widgets::document_find::input(self, &c.to_string());
         }
         if self.editor_state.editor_ui.home.visible

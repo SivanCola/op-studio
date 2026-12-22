@@ -340,6 +340,27 @@ pub const TOOL_PROFILES: &[ToolProfile] = &[
     ToolProfile::new("rename_component", ToolAccess::Write, ToolSurface::InMemory),
     ToolProfile::new("rename_page", ToolAccess::Write, ToolSurface::InMemory),
     ToolProfile::new("rename_variable", ToolAccess::Write, ToolSurface::InMemory),
+    ToolProfile::new(
+        "create_page_group",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
+        "rename_page_group",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new("move_pages", ToolAccess::Write, ToolSurface::InMemory),
+    ToolProfile::new(
+        "reorder_page_group",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
+    ToolProfile::new(
+        "delete_page_group",
+        ToolAccess::Write,
+        ToolSurface::InMemory,
+    ),
     ToolProfile::new("reorder_page", ToolAccess::Write, ToolSurface::InMemory),
     ToolProfile::new("reorder_selected", ToolAccess::Write, ToolSurface::InMemory),
     ToolProfile::new(

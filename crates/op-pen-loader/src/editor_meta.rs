@@ -20,6 +20,8 @@ pub struct EditorMeta {
     /// Zero-based active page index at save time.
     #[serde(default, alias = "active_page_index")]
     pub active_page_index: usize,
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
+    pub page_groups: serde_json::Value,
     /// Use the numeric parent-local geometry authored by a Preserve-mode
     /// Figma import instead of resolving the tree through flex layout.
     #[serde(default, alias = "preserve_authored_geometry")]
@@ -80,6 +82,7 @@ impl EditorMeta {
     pub fn from_state(state: &op_editor_core::EditorState) -> Self {
         Self {
             active_page_index: state.ui.active_page_index,
+            page_groups: state.serialized_page_groups(),
             preserve_authored_geometry: state.editor_ui.preserve_authored_geometry,
             scenario: state.editor_ui.scenario,
             work_family: state.editor_ui.home.work_family.or_else(|| {
@@ -170,6 +173,8 @@ mod pinned_style_guide_serde {
 struct WireEditorMeta {
     #[serde(default, alias = "active_page_index")]
     active_page_index: usize,
+    #[serde(default)]
+    page_groups: serde_json::Value,
     #[serde(default, alias = "preserve_authored_geometry")]
     preserve_authored_geometry: Option<bool>,
     #[serde(default, with = "scenario_serde")]
@@ -212,6 +217,7 @@ pub fn extract_editor_meta_with_report(src: &str) -> Option<EditorMetaExtraction
     Some(EditorMetaExtraction {
         meta: EditorMeta {
             active_page_index: wire.active_page_index,
+            page_groups: wire.page_groups,
             // A short-lived writer version emitted editorMeta without this
             // field for Preserve-mode Figma imports. Recover only when the
             // canonical first page carries op-figma's unambiguous generated
@@ -361,6 +367,7 @@ pub fn apply_editor_meta(state: &mut op_editor_core::EditorState, meta: EditorMe
         .map(|pages| pages.len())
         .unwrap_or(1)
         .max(1);
+    state.load_page_groups(meta.page_groups);
     state.ui.active_page_index = meta.active_page_index.min(page_count - 1);
     state.editor_ui.preserve_authored_geometry = meta.preserve_authored_geometry;
     state.editor_ui.scenario = meta.scenario;
@@ -383,6 +390,7 @@ pub fn apply_editor_meta_or_legacy_fallback(
         apply_editor_meta(state, meta);
         return;
     }
+    state.install_page_groups(Vec::new());
     state.editor_ui.preserve_authored_geometry = false;
     // No metadata means nothing is KNOWN about what the document is for, and
     // an unknown scenario must read as `None` rather than inherit whatever

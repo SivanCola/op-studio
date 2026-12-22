@@ -341,6 +341,11 @@ pub(super) fn register_pointer_and_viewport_listeners(
                 let Ok(mut tr) = tracker.try_borrow_mut() else {
                     return;
                 };
+                if let Ok(mut shell) = inner.try_borrow_mut() {
+                    if shell.host.editor_state_mut().page_nav.drag.take().is_some() {
+                        crate::repaint_coalescer::request();
+                    }
+                }
                 tr.on_pointer_cancel(evt.pointer_id(), now_ms)
             };
             if !actions.is_empty() {
@@ -374,6 +379,11 @@ pub(super) fn register_pointer_and_viewport_listeners(
                 let Ok(mut tr) = tracker.try_borrow_mut() else {
                     return;
                 };
+                if let Ok(mut shell) = inner.try_borrow_mut() {
+                    if shell.host.editor_state_mut().page_nav.drag.take().is_some() {
+                        crate::repaint_coalescer::request();
+                    }
+                }
                 tr.reset_all()
             };
             if !actions.is_empty() {
@@ -400,6 +410,11 @@ pub(super) fn register_pointer_and_viewport_listeners(
                 let Ok(mut tr) = tracker.try_borrow_mut() else {
                     return;
                 };
+                if let Ok(mut shell) = inner.try_borrow_mut() {
+                    if shell.host.editor_state_mut().page_nav.drag.take().is_some() {
+                        crate::repaint_coalescer::request();
+                    }
+                }
                 tr.reset_all()
             };
             if !actions.is_empty() {

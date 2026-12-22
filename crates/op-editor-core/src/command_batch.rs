@@ -100,7 +100,10 @@ fn batchable(cmd: &EditorCommand) -> bool {
         | C::RenameComponent { .. }
         | C::InstantiateKitComponent { .. }
         | C::SetActivePage { .. }
+        | C::SetActivePageById(_)
         | C::AddPage { .. }
+        | C::OrganizePages { .. }
+        | C::InsertGroupedPage { .. }
         | C::RenamePage { .. }
         | C::DeletePage { .. }
         | C::DuplicatePage { .. }

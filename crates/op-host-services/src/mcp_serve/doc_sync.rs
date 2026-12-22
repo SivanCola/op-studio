@@ -43,6 +43,7 @@ impl DocumentSyncRequest<'_> {
     ) -> op_pen_loader::EditorMeta {
         let embedded = embedded.unwrap_or_default();
         op_pen_loader::EditorMeta {
+            page_groups: embedded.page_groups,
             active_page_index: self.active_page_index.unwrap_or(embedded.active_page_index),
             preserve_authored_geometry: self
                 .preserve_authored_geometry

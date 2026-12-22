@@ -229,6 +229,7 @@ pub fn document_fingerprint(state: &EditorState) -> u64 {
         Ok(bytes) => {
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             bytes.hash(&mut hasher);
+            state.page_groups.hash(&mut hasher);
             hasher.finish()
         }
         Err(_) => 0,

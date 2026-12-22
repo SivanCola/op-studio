@@ -22,8 +22,18 @@ impl DesktopApp {
             self.request_redraw(true);
             return;
         }
-        if !self.alt_modifier && (self.host.editor_state().find.is_some() || self.zoom_modifier) {
+        if !self.alt_modifier
+            && (self.host.editor_state().navigation_open()
+                || self.host.editor_state().page_nav.focused_group.is_some()
+                || self.host.editor_state().page_nav.drag.is_some()
+                || self.zoom_modifier)
+        {
             let key = match logical_key {
+                Key::Named(NamedKey::Tab) => "Tab",
+                Key::Named(NamedKey::F2) => "F2",
+                Key::Named(NamedKey::F10) => "F10",
+                Key::Named(NamedKey::ContextMenu) => "ContextMenu",
+                Key::Named(NamedKey::Space) => " ",
                 Key::Named(NamedKey::Escape) => "Escape",
                 Key::Named(NamedKey::Enter) => "Enter",
                 Key::Named(NamedKey::ArrowDown) => "ArrowDown",
@@ -46,7 +56,7 @@ impl DesktopApp {
                 self.request_redraw(true);
                 return;
             }
-            if self.host.editor_state().find.is_some()
+            if self.host.editor_state().navigation_open()
                 && (self.zoom_modifier || matches!(logical_key, Key::Named(NamedKey::Space)))
             {
                 if self.zoom_modifier && key.eq_ignore_ascii_case("v") {

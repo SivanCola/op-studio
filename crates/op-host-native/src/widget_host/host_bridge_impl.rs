@@ -55,6 +55,9 @@ impl EditorHostSurface for WidgetHostNative {
     ) -> Option<&op_editor_ui::widgets::text_input::SingleLinePaintGeometry> {
         self.find_input_geometry.as_ref()
     }
+    fn host_refit_page(&mut self) {
+        self.fit_active_page_after_switch(self.last_viewport_w, self.last_viewport_h);
+    }
     fn host_mark_dirty(&mut self) {
         self.mark_dirty();
     }
@@ -244,9 +247,6 @@ impl ImagePanelHostSurface for WidgetHostNative {
 impl PropertyDispatchHostSurface for WidgetHostNative {
     fn prop_collab_allows_action(&mut self, action: &PropertyPanelAction) -> bool {
         self.collab_allows_user_action(prop_dispatch::collab_gate_action(action))
-    }
-    fn prop_fit_active_page_after_switch(&mut self) {
-        self.fit_active_page_after_switch(self.last_viewport_w, self.last_viewport_h);
     }
     fn prop_resolved_selected_sizing_axis(&mut self, width_axis: bool) -> Option<f64> {
         self.resolved_selected_sizing_axis(width_axis)

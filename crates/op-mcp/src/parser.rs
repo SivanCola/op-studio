@@ -516,6 +516,8 @@ fn structured_arg_allowed(tool: &str, key: &str) -> bool {
             | ("export_nodes", "nodeIds")
             | ("get_screenshot", "nodeIds")
             | ("simulate_prototype", "tapIds" | "expectedRoutes")
+            | ("create_page_group" | "move_pages", "pageIds")
+            | ("delete_page_group", "confirmPageIds")
             | ("set_prototype_connection" | "upsert_flow_annotation", "routing")
             | ("set_node_animation", "animation")
             | ("set_node_transition", "transition")

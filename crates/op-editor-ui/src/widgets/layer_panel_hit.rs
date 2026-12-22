@@ -126,6 +126,19 @@ impl LayerPanel {
         if add_page_target(rect, r.pages_header_y, self.metrics).contains(point) {
             return Some(LayerPanelHit::AddPage);
         }
+        {
+            let mut button = add_page_target(rect, r.pages_header_y, self.metrics);
+            for hit in [LayerPanelHit::NewGroup, LayerPanelHit::Organize] {
+                button.origin.x -= if self.metrics.touch {
+                    button.size.x.max(36.)
+                } else {
+                    28.
+                };
+                if button.contains(point) {
+                    return Some(hit);
+                }
+            }
+        }
         // Bounded Pages / Layers viewports — a row only counts as a
         // hit when the cursor is inside its (clipped) viewport, so a
         // row scrolled out of view can't be clicked through.
@@ -142,6 +155,19 @@ impl LayerPanel {
                 origin: Point2D::new(rect.origin.x, y),
                 size: Point2D::new(rect.size.x, self.metrics.page_row_height),
             };
+            if let Some((id, _, _)) = &page.header {
+                let right = rect.origin.x + rect.size.x - point.x;
+                return Some(if right < 34. {
+                    LayerPanelHit::GroupMenu(id.clone())
+                } else if right < 62. {
+                    LayerPanelHit::GroupAdd(id.clone())
+                } else {
+                    LayerPanelHit::Group(id.clone())
+                });
+            }
+            if let Some((id, _, 0)) = &page.member {
+                return Some(LayerPanelHit::GroupAdd(id.clone()));
+            }
             let actions_visible = self.metrics.touch || self.is_page_hovered(page.page_index);
             if row.contains(point)
                 && actions_visible

@@ -369,6 +369,7 @@ fn document_sync_document_json_borrows_the_request_slice() {
 #[test]
 fn document_sync_metadata_overrides_nested_fields_independently() {
     let embedded = op_pen_loader::EditorMeta {
+        page_groups: Default::default(),
         active_page_index: 5,
         preserve_authored_geometry: true,
         scenario: None,
@@ -385,6 +386,7 @@ fn document_sync_metadata_overrides_nested_fields_independently() {
     assert_eq!(
         page_override.resolved_editor_meta(Some(embedded.clone())),
         op_pen_loader::EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 2,
             preserve_authored_geometry: true,
             scenario: None,
@@ -402,6 +404,7 @@ fn document_sync_metadata_overrides_nested_fields_independently() {
     assert_eq!(
         geometry_override.resolved_editor_meta(Some(embedded.clone())),
         op_pen_loader::EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 5,
             preserve_authored_geometry: false,
             scenario: None,
@@ -428,6 +431,7 @@ fn document_sync_metadata_overrides_nested_fields_independently() {
     assert_eq!(
         nested.resolved_editor_meta(nested.embedded_editor_meta.clone()),
         op_pen_loader::EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 2,
             preserve_authored_geometry: true,
             scenario: None,

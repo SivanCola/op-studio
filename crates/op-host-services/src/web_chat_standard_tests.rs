@@ -180,6 +180,7 @@ fn parse_standard_turn_body_reads_canvas_snapshot_fields() {
     assert_eq!(
         req.editor_meta,
         Some(op_pen_loader::EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 3,
             preserve_authored_geometry: true,
             scenario: None,

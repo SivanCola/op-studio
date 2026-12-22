@@ -34,6 +34,12 @@ impl DesktopApp {
     /// epilogue, exactly as the inlined `return` did.
     pub(super) fn on_redraw_requested(&mut self, event_loop: &ActiveEventLoop) -> bool {
         let now_ms = self.clock_start.elapsed().as_millis() as u64;
+        if !self.host.editor_state().page_groups.is_empty() {
+            crate::window_state::sync_page_groups(
+                self.host.editor_state_mut(),
+                self.current_path.as_deref(),
+            );
+        }
         if self
             .audio_preview
             .poll(&mut self.host, self.mcp_wake_proxy.clone(), now_ms)

@@ -72,6 +72,9 @@ pub struct LayerItem {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageItem {
     pub page_index: usize,
+    pub root: usize,
+    pub header: Option<(String, bool, usize)>,
+    pub member: Option<(String, usize, usize)>,
     pub label: String,
     pub active: bool,
     pub renaming: bool,
@@ -96,6 +99,9 @@ pub struct LayerPanel {
     pub selection: SelectionState,
     pub hovered_layer: Option<NodeId>,
     pub hovered_page: Option<usize>,
+    pub focused_group: Option<String>,
+    pub hovered_group: Option<String>,
+    pub emphasis: Option<(String, u64)>,
     /// Scroll state for the bounded Pages / Layers regions.
     pub pages_scroll: LayerScrollSnapshot,
     pub layers_scroll: LayerScrollSnapshot,
@@ -133,8 +139,20 @@ impl LayerPanel {
     /// change reuses the cached rows.
     pub fn from_editor_owned(state: &EditorState, owner: u64) -> Self {
         let metrics = LayerPanelMetrics::for_ui(&state.editor_ui);
-        let rows =
-            layer_panel_cache::resolve_owned(owner, state, || build_layer_rows(state, metrics));
+        let rows = layer_panel_cache::resolve_owned(owner, state, |previous| {
+            if let Some(previous) = previous {
+                let pages = pages_from_state(state, &RenameView::from_state(state));
+                CachedLayerRows {
+                    pages_content_width: pages_content_width(&pages, LAYER_PANEL_WIDTH, metrics),
+                    pages: Rc::new(pages),
+                    items: previous.items.clone(),
+                    root_rows: previous.root_rows.clone(),
+                    layers_content_width: previous.layers_content_width,
+                }
+            } else {
+                build_layer_rows(state, metrics)
+            }
+        });
         Self::assemble(
             state,
             metrics,
@@ -186,6 +204,9 @@ impl LayerPanel {
             rename_input: state.ui.layer_rename.as_ref().map(|r| r.input.clone()),
             selection: super::stage_layers::selection(state),
             hovered_layer: state.editor_ui.hovered_layer_id.clone(),
+            focused_group: state.page_nav.focused_group.clone(),
+            hovered_group: state.page_nav.hovered_group.clone(),
+            emphasis: state.page_nav.emphasis.clone(),
             hovered_page: state.editor_ui.hovered_page_index,
             pages_scroll: LayerScrollSnapshot::new(
                 state.editor_ui.layer_pages_scroll,
@@ -283,6 +304,9 @@ impl LayerPanel {
             selection: SelectionState::empty(),
             hovered_layer: None,
             hovered_page: None,
+            focused_group: None,
+            hovered_group: None,
+            emphasis: None,
             pages_scroll: LayerScrollSnapshot::default(),
             layers_scroll: LayerScrollSnapshot::default(),
             pages_height: None,
@@ -374,6 +398,11 @@ pub enum LayerPanelHit {
     ToggleLocked(NodeId),
     ToggleCollapsed(NodeId),
     AddPage,
+    Organize,
+    NewGroup,
+    Group(String),
+    GroupAdd(String),
+    GroupMenu(String),
     DeletePage(usize),
 }
 
@@ -391,6 +420,8 @@ pub struct DropTarget {
     pub indicator_y: f32,
 }
 
+#[path = "page_row_paint.rs"]
+mod page_row_paint;
 impl Widget for LayerPanel {
     fn id(&self) -> WidgetId {
         self.id
@@ -420,114 +451,8 @@ impl Widget for LayerPanel {
         );
 
         let r = self.regions(rect);
-        let mut y = r.pages_header_y;
-
-        // Pages section header.
-        paint_section_header_with_metrics(
-            cx,
-            &self.theme,
-            rect.origin.x,
-            y,
-            rect.size.x,
-            self.pages_label,
-            self.metrics,
-        );
-        // "+" add-page affordance, top-right of header row.
-        let plus = glyph_rect_in(
-            add_page_target(rect, y, self.metrics),
-            self.metrics.glyph_size,
-        );
-        draw_icon(
-            cx.backend,
-            Icon::Plus,
-            plus.origin,
-            self.metrics.glyph_size,
-            self.theme.muted_foreground,
-            1.4,
-        );
-        // Page rows — clipped + scrolled inside the bounded viewport.
-        cx.backend.save();
-        cx.backend.clip_rect(Rect {
-            origin: Point2D::new(rect.origin.x, r.pages_rows_top),
-            size: Point2D::new(rect.size.x, r.pages_view_h),
-        });
-        for index in visible_row_range(
-            self.pages.len(),
-            r.pages.offset,
-            r.pages_view_h,
-            self.metrics.page_row_height,
-        ) {
-            let page = &self.pages[index];
-            y = r.pages_rows_top - r.pages.offset + index as f32 * self.metrics.page_row_height;
-            let row = Rect {
-                origin: Point2D::new(rect.origin.x + 6.0, y + 2.0),
-                size: Point2D::new(rect.size.x - 12.0, self.metrics.page_row_height - 4.0),
-            };
-            let page_hovered = self.is_page_hovered(index);
-            if page.active {
-                paint_row_surface(cx, &self.theme, row, 6.0, self.theme.row_selected, None);
-            } else if page_hovered {
-                paint_row_surface(cx, &self.theme, row, 6.0, self.theme.button_hover, None);
-            }
-            let label_x = row.origin.x + 12.0;
-            let delete_target = delete_page_target(rect, y, self.metrics);
-            let label_max_x = if self.metrics.touch {
-                delete_target.origin.x - 4.0
-            } else {
-                rect.origin.x + rect.size.x - self.metrics.row_pad_x - 18.0
-            };
-            let available_w = (label_max_x - label_x).max(0.0);
-            if page.renaming {
-                paint_rename_input_with_metrics(
-                    cx,
-                    &self.theme,
-                    self.rename_input.as_ref().expect("renaming row has input"),
-                    label_x,
-                    y + 2.0,
-                    available_w.max(40.0),
-                    self.now_ms,
-                    self.metrics,
-                );
-            } else {
-                let display = truncate_to_fit(&page.label, self.metrics.row_font, available_w);
-                let label = TextLayout::single_run(
-                    &display,
-                    "system-ui",
-                    self.metrics.row_font,
-                    (if page.active {
-                        self.theme.foreground
-                    } else {
-                        self.theme.muted_foreground
-                    })
-                    .to_jian(),
-                    Point2D::new(0.0, 0.0),
-                );
-                let baseline = if self.metrics.touch {
-                    jian_widgets::centered_text_baseline_y(row, self.metrics.row_font)
-                } else {
-                    row.origin.y + 19.0
-                };
-                cx.backend
-                    .draw_text(&label, Point2D::new(label_x, baseline));
-            }
-            // Hover-reveal × delete button on the trailing edge —
-            // matches TS page-row hover affordance. Hit-test geometry
-            // mirrors the paint exactly.
-            if page_hovered || self.metrics.touch {
-                let close = glyph_rect_in(delete_target, self.metrics.glyph_size);
-                draw_icon(
-                    cx.backend,
-                    Icon::Close,
-                    close.origin,
-                    self.metrics.glyph_size,
-                    self.theme.muted_foreground,
-                    1.4,
-                );
-            }
-        }
-        cx.backend.restore();
-
-        y = r.layers_header_y;
+        self.paint_page_rows(cx, rect, &r);
+        let mut y = r.layers_header_y;
         // Draggable hairline between the Pages and Layers sections.
         self.paint_split_divider(cx, rect, &r);
 
@@ -794,6 +719,16 @@ impl Widget for LayerPanel {
     fn access_node(&self) -> accesskit::Node {
         let mut node = accesskit::Node::new(accesskit::Role::Tree);
         node.set_label("Layers");
+        if let Some(page) = self.pages.iter().find(|page| {
+            page.header
+                .as_ref()
+                .is_some_and(|(id, _, _)| Some(id) == self.focused_group.as_ref())
+        }) {
+            if let Some((_, closed, count)) = &page.header {
+                node.set_value(format!("{} ({})", page.label, count));
+                node.set_expanded(!closed);
+            }
+        }
         node
     }
 }

@@ -120,6 +120,7 @@ struct LayerRowKey {
     revision: u64,
     active_page_index: usize,
     collapsed_fp: u64,
+    group_fp: u64,
     rename_fp: u64,
     touch_density: bool,
 }
@@ -130,6 +131,11 @@ impl LayerRowKey {
             revision: state.document_revision(),
             active_page_index: state.ui.active_page_index,
             collapsed_fp: collapsed_fingerprint(state),
+            group_fp: state.page_nav.collapsed.iter().fold(0u64, |acc, id| {
+                let mut hash = DefaultHasher::new();
+                id.hash(&mut hash);
+                acc.wrapping_add(hash.finish())
+            }),
             rename_fp: rename_fingerprint(state),
             touch_density: state.editor_ui.touch_chrome(),
         }
@@ -237,12 +243,12 @@ fn rows_unchanged(state: &EditorState, epoch: DocEpoch, rows: &CachedLayerRows) 
 pub(crate) fn resolve_owned(
     owner: u64,
     state: &EditorState,
-    build: impl FnOnce() -> CachedLayerRows,
+    build: impl FnOnce(Option<Rc<CachedLayerRows>>) -> CachedLayerRows,
 ) -> Rc<CachedLayerRows> {
     if owner == UNOWNED {
         // Bypass: a fresh build that never reads or writes the shared
         // slot, so it can never cross-pair with an owned panel's rows.
-        return Rc::new(build());
+        return Rc::new(build(None));
     }
     let key = LayerRowKey::new(state);
     // Fast path: same owner AND same key → clone the Rc out (the borrow
@@ -278,7 +284,16 @@ pub(crate) fn resolve_owned(
     if let Some(rows) = hit {
         return rows;
     }
-    let built = Rc::new(build());
+    let reusable = CACHE.with(|cell| {
+        let cache = cell.borrow();
+        let (previous_owner, previous_key, _, rows) = cache.as_ref()?;
+        let candidate = LayerRowKey {
+            group_fp: key.group_fp,
+            ..*previous_key
+        };
+        (*previous_owner == owner && candidate == key).then(|| rows.clone())
+    });
+    let built = Rc::new(build(reusable));
     BUILD_COUNT.with(|c| c.set(c.get() + 1));
     CACHE.with(|cell| {
         *cell.borrow_mut() = Some((owner, key, state.doc.epoch(), built.clone()));

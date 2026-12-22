@@ -56,6 +56,7 @@ pub(crate) fn convert_fig_json(body: &str) -> Result<String> {
         &thumbnails,
         "editorMeta",
         &op_pen_loader::EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 0,
             preserve_authored_geometry: true,
             // A Figma import is whatever the source file was; nothing here

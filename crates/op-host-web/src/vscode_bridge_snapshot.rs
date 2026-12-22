@@ -86,6 +86,7 @@ mod tests {
         assert_eq!(
             op_pen_loader::extract_editor_meta(&snapshot.externalized_json()),
             Some(EditorMeta {
+                page_groups: Default::default(),
                 active_page_index: 2,
                 preserve_authored_geometry: true,
                 scenario: None,

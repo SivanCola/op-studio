@@ -54,6 +54,8 @@ pub struct EditorSnapshot {
     pub selection: SelectionState,
     /// Active page index at snapshot time.
     pub active_page_index: usize,
+    pub page_groups: Vec<crate::page_groups::PageGroup>,
+    pub preserved_page_groups: Option<serde_json::Value>,
     /// Runtime component registry mirrored from reusable document nodes
     /// and explicit component commands, shared by `Arc` per prototype.
     pub components: SharedComponents,
@@ -153,6 +155,8 @@ impl EditorState {
             doc: SharedDoc::capture_live(&self.doc, anchor.map(|snapshot| &snapshot.doc)),
             selection: self.selection.clone(),
             active_page_index: self.ui.active_page_index,
+            page_groups: self.page_groups.clone(),
+            preserved_page_groups: self.preserved_page_groups.clone(),
             components: SharedComponents::capture(
                 &self.components,
                 anchor.map(|snapshot| &snapshot.components),
@@ -196,6 +200,10 @@ impl EditorState {
     pub(crate) fn restore(&mut self, snapshot: EditorSnapshot) {
         let epoch = snapshot.doc.epoch();
         self.doc.restore(snapshot.doc.materialize(), epoch);
+        self.page_groups = snapshot.page_groups;
+        self.preserved_page_groups = snapshot.preserved_page_groups;
+        self.page_nav.dialog = None;
+        self.page_nav.drag = None;
         self.selection = snapshot.selection;
         self.ui.active_page_index = snapshot.active_page_index;
         self.components = snapshot.components.materialize();

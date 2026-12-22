@@ -50,6 +50,75 @@ fn point_for_page_row(host: &WidgetHostNative, page_index: usize) -> Point2D {
 }
 
 #[test]
+fn page_group_native_dialog_ime_create_rename_and_delete_confirmation() {
+    use op_editor_core::page_navigation::Panel;
+    let mut host = page_switch_host();
+    let rect = host.layers_content_rect(VIEWPORT_W, VIEWPORT_H);
+    let panel = host.layer_panel();
+    let area = panel.regions(rect);
+    let header = area.pages_header_y + (area.pages_rows_top - area.pages_header_y) * 0.5;
+    let group_button = rect.origin.x + rect.size.x - 46.;
+    assert_eq!(
+        panel.hit_test(rect, Point2D::new(group_button, header)),
+        Some(LayerPanelHit::NewGroup)
+    );
+    assert!(host.apply_press(group_button, header, VIEWPORT_W, VIEWPORT_H));
+    host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H);
+    assert_eq!(
+        host.editor_state.page_nav.dialog.as_ref().unwrap().panel,
+        Panel::Create
+    );
+    assert!(host.apply_ime_commit("机票预订"));
+    assert!(host.document_find_key("Enter", false, false));
+    assert_eq!(host.editor_state.page_groups[0].name, "机票预订");
+    let id = host.editor_state.page_groups[0].id.clone();
+    let menu_left = rect.origin.x + rect.size.x - 20.;
+    let menu_top = area.pages_rows_top + 32. * 2.5;
+    let press = |host: &mut WidgetHostNative, left, top| {
+        assert!(host.apply_press(left, top, VIEWPORT_W, VIEWPORT_H));
+        host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H);
+    };
+    press(&mut host, menu_left, menu_top);
+    press(&mut host, menu_left + 32., menu_top + 86.);
+    assert_eq!(
+        host.editor_state.page_nav.dialog.as_ref().unwrap().panel,
+        Panel::Rename(id.clone())
+    );
+    assert!(host.apply_ime_commit("订单"));
+    assert!(host.document_find_key("Enter", false, false));
+    assert_eq!(host.editor_state.page_groups[0].name, "订单");
+    for confirm in [false, true] {
+        press(&mut host, menu_left, menu_top);
+        press(&mut host, menu_left + 32., menu_top + 182.);
+        assert_eq!(
+            host.editor_state.page_nav.dialog.as_ref().unwrap().panel,
+            Panel::Delete(id.clone())
+        );
+        if confirm {
+            assert!(host.document_find_key("Tab", false, false));
+        }
+        assert!(host.document_find_key("Enter", false, false));
+        assert_eq!(host.editor_state.page_groups.is_empty(), confirm);
+    }
+    assert_eq!(host.editor_state.page_count(), 2);
+    assert!(host.editor_state.undo());
+    assert_eq!(host.editor_state.page_groups[0].id, id);
+}
+
+#[test]
+fn page_group_native_drag_non_active_page_without_switching() {
+    let mut host = page_switch_host();
+    let from = point_for_page_row(&host, 1);
+    let to = point_for_page_row(&host, 0);
+    assert!(host.apply_press(from.x, from.y, VIEWPORT_W, VIEWPORT_H));
+    assert!(host.apply_cursor_move(to.x, to.y));
+    assert!(host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H));
+    let pages = host.editor_state.doc.pages.as_ref().unwrap();
+    assert_eq!(pages[0].id, "p2");
+    assert_eq!(pages[host.editor_state.ui.active_page_index].id, "p1");
+}
+
+#[test]
 fn page_row_switch_fits_new_page_after_cached_scene() {
     let mut host = page_switch_host();
 
@@ -68,6 +137,8 @@ fn page_row_switch_fits_new_page_after_cached_scene() {
 
     let page_row = point_for_page_row(&host, 1);
     assert!(host.apply_press(page_row.x, page_row.y, VIEWPORT_W, VIEWPORT_H,));
+    assert_eq!(host.editor_state.ui.active_page_index, 0);
+    assert!(host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H));
     assert_eq!(host.editor_state().ui.active_page_index, 1);
 
     let far_rows = host.layer_panel().items;
@@ -125,6 +196,8 @@ fn clicking_active_page_row_preserves_viewport() {
 
     let active_page_row = point_for_page_row(&host, 0);
     assert!(host.apply_press(active_page_row.x, active_page_row.y, VIEWPORT_W, VIEWPORT_H,));
+    assert_eq!(host.editor_state.ui.active_page_index, 0);
+    assert!(host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H));
 
     assert_eq!(host.editor_state().ui.active_page_index, 0);
     assert_eq!(

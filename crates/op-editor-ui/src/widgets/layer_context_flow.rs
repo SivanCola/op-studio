@@ -166,11 +166,19 @@ fn apply_layer_context_ids(
             }
         }
         (A::MovePageUp, T::Page(idx)) => {
-            core_press::with_doc_history(state, |s| s.move_page_up(idx));
+            super::page_organizer::step(
+                state,
+                op_editor_core::page_groups::Entry::Page(idx),
+                false,
+            );
             LayerContextStep::Done
         }
         (A::MovePageDown, T::Page(idx)) => {
-            core_press::with_doc_history(state, |s| s.move_page_down(idx));
+            super::page_organizer::step(state, op_editor_core::page_groups::Entry::Page(idx), true);
+            LayerContextStep::Done
+        }
+        (A::PageGroups, T::Page(idx)) => {
+            super::page_organizer::page_menu(state, idx);
             LayerContextStep::Done
         }
         (A::DeletePage, T::Page(idx)) => {

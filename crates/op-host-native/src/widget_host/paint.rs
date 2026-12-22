@@ -27,6 +27,30 @@ impl WidgetHostNative {
         // Consume the one-shot wake even if Home, preview or a modal has
         // replaced the canvas. Only another preview can arm it again.
         self.zoom_preview_pending = false;
+        if self
+            .editor_state
+            .page_nav
+            .drag
+            .as_ref()
+            .is_some_and(|drag| drag.scroll_delta != 0.)
+        {
+            let panel = self.layer_panel();
+            let rect = self.layers_content_rect(viewport_width, viewport_height);
+            op_editor_ui::widgets::page_organizer::scroll_drag(&mut self.editor_state, panel, rect);
+        }
+        if std::mem::take(&mut self.editor_state.page_nav.show_group_warning) {
+            self.editor_state.editor_ui.show_toast(
+                "pages.invalidGroups",
+                vec![],
+                op_editor_core::editor_toast::EditorToastLevel::Warn,
+                self.now_ms,
+            );
+        }
+        if self.editor_state.page_nav.reveal.is_some() {
+            let panel = self.layer_panel();
+            let rect = self.layers_content_rect(viewport_width, viewport_height);
+            op_editor_ui::widgets::page_organizer::reveal(&mut self.editor_state, &panel, rect);
+        }
         self.image_input_geometry = None;
         self.slide_thumbs.settle();
         let _shader_frame = op_editor_ui::shader_clock::begin_frame(self.now_ms);

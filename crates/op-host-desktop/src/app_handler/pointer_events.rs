@@ -48,7 +48,9 @@ impl DesktopApp {
             return false;
         }
         let model_picker_open = self.host.editor_state().editor_ui.chat_model_picker.open;
-        let over_layer_panel = !model_picker_open
+        let page_dialog = self.host.editor_state().page_nav.dialog.is_some();
+        let over_layer_panel = !page_dialog
+            && !model_picker_open
             && self.host.cursor_over_layer_panel(
                 self.cursor_x,
                 self.cursor_y,
@@ -74,7 +76,15 @@ impl DesktopApp {
                     return false;
                 }
             }
-            if self.host.dragging_frame_label() {
+            if self.host.dragging_frame_label()
+                || self
+                    .host
+                    .editor_state()
+                    .page_nav
+                    .drag
+                    .as_ref()
+                    .is_some_and(|drag| drag.active)
+            {
                 window.set_cursor(winit::window::CursorIcon::Move);
             } else if self.host.is_dragging_node() {
                 window.set_cursor(winit::window::CursorIcon::Default);
@@ -98,7 +108,9 @@ impl DesktopApp {
                 // the scene stale (`editor_state_dirty`), so refresh it
                 // only when the pointer is outside the LayerPanel and a
                 // canvas/overlay hint could need scene geometry.
-                let _ = self.host.layout_scene();
+                if !page_dialog {
+                    let _ = self.host.layout_scene();
+                }
                 let viewport_w = window.inner_size().width as f32 / self.dpi;
                 let viewport_h = window.inner_size().height as f32 / self.dpi;
                 let hint =
@@ -245,13 +257,18 @@ impl DesktopApp {
         // snapshots immediately before the host can mutate the document;
         // ordered remote frames queue until the matching release below.
         self.collab_runtime.begin_local_edit(&mut self.host);
+        let page_dialog = self.host.editor_state().page_nav.dialog.is_some();
         let consumed = self.host.apply_press(
             self.cursor_x,
             self.cursor_y,
             self.viewport_width,
             self.viewport_height,
         );
-        if self.host.is_panning_canvas() || self.host.dragging_frame_label() {
+        if page_dialog
+            || self.host.editor_state().page_nav.dialog.is_some()
+            || self.host.is_panning_canvas()
+            || self.host.dragging_frame_label()
+        {
             self.refresh_pointer_cursor();
         }
         // Press may focus/blur an input or reposition its caret.
@@ -458,6 +475,7 @@ impl DesktopApp {
     /// so leaving it open would starve a queued action (an admission approval,
     /// for example) until some later unrelated click happened to close it.
     pub(super) fn on_focus_lost(&mut self) {
+        self.host.editor_state_mut().page_nav.drag = None;
         self.host.set_deep_select(false);
         self.host.set_space_pan(false);
         if self.host.is_panning_canvas() {
@@ -506,7 +524,10 @@ impl DesktopApp {
         if self.drain_pending_cursor_move() {
             self.redraw_dirty = true;
         }
-        let refresh = self.host.is_panning_canvas() || self.host.dragging_frame_label();
+        let refresh = self.host.editor_state().page_nav.dialog.is_some()
+            || self.host.is_panning_canvas()
+            || self.host.dragging_frame_label()
+            || self.host.editor_state().page_nav.drag.is_some();
         let consumed = self
             .host
             .apply_release_with_viewport(self.viewport_width, self.viewport_height);

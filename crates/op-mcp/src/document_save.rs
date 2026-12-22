@@ -15,6 +15,8 @@ pub struct SaveDocument {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct EditorMeta {
+    #[serde(skip_serializing_if = "serde_json::Value::is_null")]
+    page_groups: serde_json::Value,
     active_page_index: usize,
     preserve_authored_geometry: bool,
 }
@@ -57,6 +59,7 @@ pub fn save_document_snapshot(state: &EditorState) -> SaveDocument {
         &thumbnails,
         "editorMeta",
         &EditorMeta {
+            page_groups: state.serialized_page_groups(),
             active_page_index: state.ui.active_page_index,
             preserve_authored_geometry: state.editor_ui.preserve_authored_geometry,
         },

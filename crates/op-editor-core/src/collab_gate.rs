@@ -470,6 +470,7 @@ impl EditorCommand {
             C::InstantiateKitComponent { .. } => A::Document(D::Unsupported(U::UIKit)),
 
             C::SetActivePage { .. }
+            | C::SetActivePageById(_)
             | C::ClearSelection
             | C::SetSelection { .. }
             | C::SetSelectionSet { .. }
@@ -478,6 +479,8 @@ impl EditorCommand {
             | C::SetActiveTool { .. }
             | C::CopySelected => A::LocalUi,
             C::AddPage { .. }
+            | C::OrganizePages { .. }
+            | C::InsertGroupedPage { .. }
             | C::RenamePage { .. }
             | C::DeletePage { .. }
             | C::DuplicatePage { .. }

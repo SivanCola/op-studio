@@ -136,11 +136,19 @@ pub struct BatchInsertItem {
 pub enum EditorCommand {
     /// Set a color variable's value by name. Routes through the active-
     /// theme discipline (`set_variable_color`).
-    SetVariableColor { name: String, hex: String },
+    SetVariableColor {
+        name: String,
+        hex: String,
+    },
     /// Pin a theme axis to a specific value.
-    SetActiveAxisValue { axis: String, value: String },
+    SetActiveAxisValue {
+        axis: String,
+        value: String,
+    },
     /// Advance a theme axis to its next declared value (wrapping).
-    CycleActiveAxisValue { axis: String },
+    CycleActiveAxisValue {
+        axis: String,
+    },
     /// Create a fresh leaf node on the active page.
     InsertNode {
         kind: String,
@@ -313,9 +321,14 @@ pub enum EditorCommand {
         default_value: String,
     },
     /// Delete a variable by name.
-    DeleteVariable { name: String },
+    DeleteVariable {
+        name: String,
+    },
     /// Rename a variable.
-    RenameVariable { old_name: String, new_name: String },
+    RenameVariable {
+        old_name: String,
+        new_name: String,
+    },
     /// Merge or replace the full document variables map.
     SetVariables {
         variables: BTreeMap<String, VariableDefinition>,
@@ -348,7 +361,9 @@ pub enum EditorCommand {
         state: BTreeMap<String, jian_ops_schema::state::StateEntry>,
     },
     /// Replace the document's persisted design.md spec.
-    SetDesignMd { spec: Box<DesignMdSpec> },
+    SetDesignMd {
+        spec: Box<DesignMdSpec>,
+    },
     /// Create or replace a component master and its conversion ledger entry.
     UpsertComponent {
         key: String,
@@ -365,13 +380,23 @@ pub enum EditorCommand {
         source_hash: Option<String>,
     },
     /// Instantiate a registered component onto the active page.
-    InstantiateComponent { component_id: NodeId },
+    InstantiateComponent {
+        component_id: NodeId,
+    },
     /// Promote an active-page Frame / Group / Rectangle to a component.
-    CreateComponent { node_id: NodeId, name: String },
+    CreateComponent {
+        node_id: NodeId,
+        name: String,
+    },
     /// Remove a component registration.
-    DeleteComponent { component_id: NodeId },
+    DeleteComponent {
+        component_id: NodeId,
+    },
     /// Rename a component registration.
-    RenameComponent { component_id: NodeId, name: String },
+    RenameComponent {
+        component_id: NodeId,
+        name: String,
+    },
     /// Instantiate a UIKit component. The kit / component lookup
     /// happens against [`crate::EditorState::ui_kits`] at apply time;
     /// `(doc_x, doc_y)` default to `(0, 0)` when the caller does not
@@ -389,7 +414,20 @@ pub enum EditorCommand {
         overrides_json: Option<String>,
     },
     /// Switch the active page.
-    SetActivePage { index: u32 },
+    SetActivePage {
+        index: u32,
+    },
+    SetActivePageById(String),
+    OrganizePages {
+        layout: Box<crate::page_groups::PageLayout>,
+        change: crate::page_groups::Change,
+    },
+    InsertGroupedPage {
+        group_id: String,
+        duplicate_id: Option<String>,
+        name: Option<String>,
+        children: Option<Vec<PenNode>>,
+    },
     /// Append a fresh page + switch to it. When `children` is omitted,
     /// the page gets the default blank frame; when supplied, external
     /// child ids are remapped before insertion.
@@ -398,22 +436,39 @@ pub enum EditorCommand {
         children: Option<Vec<PenNode>>,
     },
     /// Set a page's display name.
-    RenamePage { index: u32, name: String },
+    RenamePage {
+        index: u32,
+        name: String,
+    },
     /// Remove a page by index.
-    DeletePage { index: u32 },
+    DeletePage {
+        index: u32,
+    },
     /// Duplicate the page at `index` (clone + insert after).
-    DuplicatePage { index: u32, name: Option<String> },
+    DuplicatePage {
+        index: u32,
+        name: Option<String>,
+    },
     /// Move the page at `from` to `to`.
-    ReorderPage { from: u32, to: u32 },
+    ReorderPage {
+        from: u32,
+        to: u32,
+    },
     /// Clear the multi-selection.
     ClearSelection,
     /// Select a single node by id.
-    SetSelection { node_id: NodeId },
+    SetSelection {
+        node_id: NodeId,
+    },
     /// Replace the multi-selection with the supplied ids; unknown ids
     /// are dropped silently.
-    SetSelectionSet { node_ids: Vec<NodeId> },
+    SetSelectionSet {
+        node_ids: Vec<NodeId>,
+    },
     /// Toggle one node's membership in the multi-selection.
-    ToggleNodeSelection { node_id: NodeId },
+    ToggleNodeSelection {
+        node_id: NodeId,
+    },
     /// Set canvas pan + zoom. Any axis `None` is left untouched.
     SetViewport {
         pan_x: Option<i32>,
@@ -447,9 +502,15 @@ pub enum EditorCommand {
     /// Append a visual effect to a node. `kind` is one of `"shadow"`
     /// / `"blur"` / `"background_blur"`; the effect lands with sensible
     /// default parameters.
-    AddNodeEffect { node_id: NodeId, kind: String },
+    AddNodeEffect {
+        node_id: NodeId,
+        kind: String,
+    },
     /// Remove the effect at `index` from a node's effect list.
-    RemoveNodeEffect { node_id: NodeId, index: u32 },
+    RemoveNodeEffect {
+        node_id: NodeId,
+        index: u32,
+    },
     /// Set one scalar parameter of the effect at `index` on a node.
     SetEffectParam {
         node_id: NodeId,
@@ -465,37 +526,67 @@ pub enum EditorCommand {
         hex: String,
     },
     /// Set the active canvas tool.
-    SetActiveTool { tool: String },
+    SetActiveTool {
+        tool: String,
+    },
     /// Undo the last change.
     Undo,
     /// Redo the last undone change.
     Redo,
     /// Duplicate the selection + select the clone.
-    DuplicateSelected { offset_px: i32 },
+    DuplicateSelected {
+        offset_px: i32,
+    },
     /// Delete the selection.
     DeleteSelected,
     /// Translate the selection by `(dx, dy)` doc-px.
-    NudgeSelected { dx: i32, dy: i32 },
+    NudgeSelected {
+        dx: i32,
+        dy: i32,
+    },
     /// `Cmd+G` — wrap the multi-selected siblings in a new Group.
     GroupSelected,
     /// `Cmd+Shift+G` — replace a selected Group with its children.
     UngroupSelected,
     /// Move the selection up / down in z-order.
-    ReorderSelected { direction: ReorderDirection },
+    ReorderSelected {
+        direction: ReorderDirection,
+    },
     /// Set rotation (degrees) on a node.
-    SetNodeRotation { node_id: NodeId, degrees: f32 },
+    SetNodeRotation {
+        node_id: NodeId,
+        degrees: f32,
+    },
     /// Set the text content on a Text-kind node.
-    SetNodeText { node_id: NodeId, text: String },
+    SetNodeText {
+        node_id: NodeId,
+        text: String,
+    },
     /// Set corner-radius (doc-px) on a node.
-    SetNodeCornerRadius { node_id: NodeId, radius: f32 },
+    SetNodeCornerRadius {
+        node_id: NodeId,
+        radius: f32,
+    },
     /// Set the font size (doc-px) on a Text-kind node.
-    SetNodeFontSize { node_id: NodeId, font_size: f32 },
+    SetNodeFontSize {
+        node_id: NodeId,
+        font_size: f32,
+    },
     /// Set the font weight (1..=1000) on a Text-kind node.
-    SetNodeFontWeight { node_id: NodeId, font_weight: u16 },
+    SetNodeFontWeight {
+        node_id: NodeId,
+        font_weight: u16,
+    },
     /// Set the stroke color on a node by id.
-    SetNodeStrokeHex { node_id: NodeId, hex: String },
+    SetNodeStrokeHex {
+        node_id: NodeId,
+        hex: String,
+    },
     /// Set the stroke width (doc-px) on a node by id.
-    SetNodeStrokeWidth { node_id: NodeId, width: f32 },
+    SetNodeStrokeWidth {
+        node_id: NodeId,
+        width: f32,
+    },
     /// Set one side's stroke width (doc-px) on a node by id.
     SetNodeStrokeSideWidth {
         node_id: NodeId,
@@ -503,13 +594,24 @@ pub enum EditorCommand {
         width: f32,
     },
     /// Apply alignment / distribution to the selection.
-    AlignSelected { action: String },
+    AlignSelected {
+        action: String,
+    },
     /// Set the fill color on a node by id.
-    SetNodeFillHex { node_id: NodeId, hex: String },
+    SetNodeFillHex {
+        node_id: NodeId,
+        hex: String,
+    },
     /// Rename a node by id.
-    SetNodeName { node_id: NodeId, name: String },
+    SetNodeName {
+        node_id: NodeId,
+        name: String,
+    },
     /// Set the URL of an image node's optional video metadata.
-    SetImageVideoSrc { node_id: NodeId, src: String },
+    SetImageVideoSrc {
+        node_id: NodeId,
+        src: String,
+    },
     /// Set one boolean playback policy field on an image node's video.
     SetImageVideoPlayback {
         node_id: NodeId,
@@ -517,15 +619,21 @@ pub enum EditorCommand {
         value: bool,
     },
     /// Attach default video metadata to an image node.
-    AddImageVideo { node_id: NodeId },
+    AddImageVideo {
+        node_id: NodeId,
+    },
     /// Remove video metadata from an image node.
-    RemoveImageVideo { node_id: NodeId },
+    RemoveImageVideo {
+        node_id: NodeId,
+    },
     /// `Cmd+C` — deep-clone the selection into the clipboard.
     CopySelected,
     /// `Cmd+X` — copy the selection, then delete it.
     CutSelected,
     /// `Cmd+V` — paste the clipboard as top-level siblings.
-    PasteClipboard { offset_px: i32 },
+    PasteClipboard {
+        offset_px: i32,
+    },
     /// Parse an SVG document + insert the resulting nodes on the
     /// active page, offset by `(x, y)` doc-px.
     ImportSvg {
@@ -559,7 +667,10 @@ pub enum EditorCommand {
     /// ASCII-case-insensitive and understands quoted CSS family stacks. Both
     /// top-level roots and every page are included, along with explicit
     /// per-segment font families in styled text.
-    ReplaceFontFamily { from: String, to: String },
+    ReplaceFontFamily {
+        from: String,
+        to: String,
+    },
     /// Replace all matching style property values under one or more
     /// parent ids. Mirrors the TS MCP `replace_all_matching_properties`
     /// operation.
@@ -585,7 +696,9 @@ pub enum EditorCommand {
     /// nested `Batch`es are rejected up front at apply time: the whole
     /// batch fails with zero state change before any sub-command runs.
     /// See `command_batch.rs` for the classification.
-    Batch { commands: Vec<EditorCommand> },
+    Batch {
+        commands: Vec<EditorCommand>,
+    },
     /// Run the "semantic upgrade" migration: promote explicitly-marked
     /// legacy frames (`role:"input"` / `semantics.role == Input`, etc.)
     /// into first-class widget nodes, persisting the rewrite into the

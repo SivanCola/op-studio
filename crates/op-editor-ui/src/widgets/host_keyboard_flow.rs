@@ -29,7 +29,7 @@ pub fn git_any_input_focused(state: &EditorState) -> bool {
 
 /// True when a chrome text-input surface owns keyboard focus.
 pub fn editor_input_active_shared(state: &EditorState, variables_search_active: bool) -> bool {
-    if state.find.is_some() {
+    if state.navigation_open() {
         return true;
     }
     let ui = &state.ui;

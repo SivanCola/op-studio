@@ -64,6 +64,8 @@ fn page_row_switch_fits_new_page_after_cached_scene() {
 
     let page_row = point_for_page_row(&host, 1);
     assert!(host.apply_press(page_row.x, page_row.y, VIEWPORT_W, VIEWPORT_H,));
+    assert_eq!(host.editor_state.ui.active_page_index, 0);
+    assert!(host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H));
     assert_eq!(host.editor_state.ui.active_page_index, 1);
 
     let far_rows = host.layer_panel().items;
@@ -121,6 +123,8 @@ fn clicking_active_page_row_preserves_viewport() {
 
     let active_page_row = point_for_page_row(&host, 0);
     assert!(host.apply_press(active_page_row.x, active_page_row.y, VIEWPORT_W, VIEWPORT_H,));
+    assert_eq!(host.editor_state.ui.active_page_index, 0);
+    assert!(host.apply_release_with_viewport(VIEWPORT_W, VIEWPORT_H));
 
     assert_eq!(host.editor_state.ui.active_page_index, 0);
     assert_eq!(

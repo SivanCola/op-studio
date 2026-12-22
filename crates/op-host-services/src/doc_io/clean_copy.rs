@@ -168,6 +168,7 @@ mod tests {
             &source,
             &target,
             EditorMeta {
+                page_groups: Default::default(),
                 active_page_index: 4,
                 preserve_authored_geometry: true,
                 scenario: None,
@@ -201,6 +202,7 @@ mod tests {
             &source,
             &target,
             EditorMeta {
+                page_groups: Default::default(),
                 active_page_index: 2,
                 preserve_authored_geometry: false,
                 scenario: None,

@@ -129,6 +129,19 @@ pub fn base_animation_deadline_ms(
     now_ms: u64,
 ) -> Option<u64> {
     let mut next = op_editor_core::agent_indicators::next_reveal_deadline_ms(now_ms);
+    if let Some((_, until)) = &state.page_nav.emphasis {
+        if *until > now_ms {
+            next = earliest(next, *until);
+        }
+    }
+    if state
+        .page_nav
+        .drag
+        .as_ref()
+        .is_some_and(|drag| drag.scroll_delta != 0.)
+    {
+        next = earliest(next, now_ms.saturating_add(16));
+    }
     if let Some(deadline) =
         op_editor_core::agent_indicators::next_generation_scan_deadline_ms(now_ms)
     {
@@ -138,9 +151,11 @@ pub fn base_animation_deadline_ms(
         next = earliest(next, deadline);
     }
     if let Some(input) = state
-        .find
-        .as_ref()
-        .map(|find| &find.input)
+        .page_nav
+        .dialog
+        .as_deref()
+        .and_then(|dialog| dialog.active_field())
+        .or_else(|| state.find.as_ref().map(|find| &find.input))
         .or_else(|| state.active_text_input())
     {
         next = earliest(next, input.next_blink_flip_ms(now_ms));

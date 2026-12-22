@@ -62,6 +62,7 @@ pub enum LayerContextAction {
     MovePageUp,
     MovePageDown,
     DeletePage,
+    PageGroups,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -147,6 +148,12 @@ const LAYER_ROWS: &[Row] = &[
 
 const PAGE_ROWS: &[Row] = &[
     Row {
+        icon: Icon::FolderOpen,
+        action: LayerContextAction::PageGroups,
+        label_key: "pages.moveToGroup",
+        destructive: false,
+    },
+    Row {
         icon: Icon::Pencil,
         action: LayerContextAction::RenamePage,
         label_key: "common.rename",
@@ -187,6 +194,15 @@ pub struct LayerContextMenu {
     locale: op_editor_core::Locale,
 }
 
+#[test]
+fn page_group_command_is_only_present_for_page_targets() {
+    let has_group = |rows: &[Row]| {
+        rows.iter()
+            .any(|item| item.action == LayerContextAction::PageGroups)
+    };
+    assert!(has_group(PAGE_ROWS));
+    assert!(!has_group(LAYER_ROWS));
+}
 impl LayerContextMenu {
     pub fn for_state(state: &EditorState, menu: LayerContextMenuState) -> Self {
         let boolean_ok = super::align_toolbar::can_boolean_op(state);

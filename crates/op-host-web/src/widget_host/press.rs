@@ -29,6 +29,12 @@ impl WidgetHost {
     /// Right-click handler — opens the LayerPanel context menu on
     /// a layer or page row.
     pub fn apply_right_press(&mut self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> bool {
+        if self.editor_state.page_nav.drag.take().is_some()
+            || self.editor_state.page_nav.dialog.take().is_some()
+        {
+            self.mark_dirty();
+            return true;
+        }
         self.editor_state.editor_ui.control_hint = None;
         // Same as native: a right-click hands Up / Down back too.
         self.editor_state

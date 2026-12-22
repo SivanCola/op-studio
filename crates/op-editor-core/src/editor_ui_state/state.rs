@@ -289,9 +289,9 @@ pub struct EditorUiState {
     // --- Toolbar shape slot ----------------------------------------
     /// Toolbar shape-tool dropdown state.
     pub shape_picker: jian_widgets::components::select::SelectState,
-    /// Toolbar button currently hovered — drives the per-button
-    /// `theme.button_hover` wash on the vertical tool column.
+    /// Hovered toolbar button, used for the vertical toolbar's hover background.
     pub toolbar_hover: Option<crate::toolbar_state::ToolbarHover>,
+    pub page_hint: Option<String>,
     pub control_hint: Option<crate::toolbar_state::ControlHint>,
     pub hint_pointer_down: bool,
     /// Last-selected shape tool — drives the toolbar shape slot's

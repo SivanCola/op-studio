@@ -109,6 +109,7 @@ const GUIDELINE_TOPICS: &[(&str, &[&str], &[&str])] = &[
     ("form", &["form-ui"], &["form-ui"]),
     ("design-system", &[], &["design-system-composition"]),
     ("interactivity", &[], &["interactivity"]),
+    ("page-groups", &[], &["page-groups"]),
     // The page-scroll contract for external agents driving the MCP tools:
     // K3 and Grok over MCP built a 900 px clipped viewport root when the
     // prompt did not spell the contract out (2026-09-03 matrix), because
@@ -178,7 +179,7 @@ pub fn guideline_for(topic: &str) -> Option<String> {
     let (_, _, skill_names) = GUIDELINE_TOPICS
         .iter()
         .find(|(name, aliases, _)| *name == topic || aliases.contains(&topic))?;
-    if topic == IMAGE_TO_3D {
+    if topic == IMAGE_TO_3D || topic == "page-groups" {
         return compose_skills(skill_names);
     }
     compose_skills(skill_names).map(|mut guideline| {

@@ -25,6 +25,7 @@ pub struct GetEditorState {
     pub active_page_index: usize,
     /// Id string of the active page ("0" for single-page docs).
     pub active_page_id: String,
+    pub active_group: Option<(String, String)>,
     /// Total page count (≥ 1).
     pub page_count: usize,
     /// Comma-separated ids of the current selection set (empty = no selection).
@@ -47,6 +48,10 @@ impl McpTool for GetEditorState {
             "active_page_index".into(),
             self.active_page_index.to_string(),
         );
+        if let Some((id, name)) = &self.active_group {
+            out.insert("active_page_group_id".into(), id.clone());
+            out.insert("active_page_group_name".into(), name.clone());
+        }
         out.insert("active_page_id".into(), self.active_page_id.clone());
         out.insert("page_count".into(), self.page_count.to_string());
         out.insert("selection_ids".into(), self.selection_ids.clone());
@@ -115,6 +120,9 @@ pub fn get_editor_state_snapshot(state: &EditorState) -> GetEditorState {
     GetEditorState {
         active_page_index: doc_snap.active_page_index,
         active_page_id,
+        active_group: state
+            .group_at_page(state.ui.active_page_index)
+            .map(|group| (group.id.clone(), group.name.clone())),
         page_count: doc_snap.page_count,
         selection_ids,
         selection_count,

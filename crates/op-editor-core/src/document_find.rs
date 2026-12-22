@@ -37,6 +37,8 @@ pub struct DocumentFind {
     index: Arc<[Entry]>,
     origin: (Option<String>, SelectionState, Viewport),
     revision: u64,
+    collapsed: std::collections::HashSet<String>,
+    page_scroll: jian_core::scroll::ScrollState,
 }
 
 fn entry(
@@ -228,6 +230,8 @@ impl EditorState {
             index: index(self),
             origin: (page, self.selection.clone(), self.viewport),
             revision: self.document_revision(),
+            collapsed: self.page_nav.collapsed.clone(),
+            page_scroll: self.editor_ui.layer_pages_scroll,
         });
     }
     pub fn refresh_document_find(&mut self) {
@@ -255,6 +259,7 @@ impl EditorState {
         if !self.set_active_page(hit.page) {
             return None;
         }
+        self.reveal_group_page(hit.page);
         if let Some(id) = hit.node.as_ref() {
             self.set_single_selection(id.clone());
         } else {
@@ -290,6 +295,14 @@ impl EditorState {
             }
             self.selection = selection;
             self.viewport = viewport;
+            self.page_nav.collapsed = self
+                .page_groups
+                .iter()
+                .filter(|group| f.collapsed.contains(&group.id))
+                .map(|group| group.id.clone())
+                .collect();
+            self.page_nav.reveal = None;
+            self.editor_ui.layer_pages_scroll = f.page_scroll;
         }
     }
 }

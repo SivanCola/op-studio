@@ -46,6 +46,40 @@ pub(super) struct ShellInner {
 
 impl ShellInner {
     pub(super) fn repaint(&mut self) {
+        let state = self.host.editor_state_mut();
+        if !state.page_groups.is_empty() {
+            if let Some(document) = self
+                .canvas
+                .get_attribute("data-document-id")
+                .filter(|id| !id.trim().is_empty())
+            {
+                use std::hash::{DefaultHasher, Hash, Hasher};
+                let mut hasher = DefaultHasher::new();
+                document.hash(&mut hasher);
+                self.canvas
+                    .get_attribute("data-workspace-id")
+                    .hash(&mut hasher);
+                if let op_editor_core::account_state::AccountState::SignedIn { username, .. } =
+                    &state.editor_ui.account
+                {
+                    username.hash(&mut hasher);
+                }
+                let key = hasher.finish();
+                if state.page_nav.preferences_key.is_some_and(|old| old != key) {
+                    state.page_nav.preferences_loaded = false;
+                    state.page_nav.preferences_dirty = false;
+                    state.page_nav.preferred = None;
+                }
+                let storage = format!("openpencil.pageGroups.{key:016x}");
+                state.sync_group_preferences(
+                    key,
+                    || crate::web_storage::storage_get(&storage),
+                    |data| {
+                        crate::web_storage::storage_set_checked(&storage, data);
+                    },
+                );
+            }
+        }
         if crate::web_asset_fetch::reconcile_pending_locale(
             &mut self.host.editor_state_mut().editor_ui,
         ) {

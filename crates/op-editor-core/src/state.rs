@@ -76,6 +76,9 @@ pub struct EditorState {
     pub tool: Tool,
     /// Infinite-canvas pan / zoom.
     pub viewport: Viewport,
+    pub page_groups: Vec<crate::page_groups::PageGroup>,
+    pub preserved_page_groups: Option<serde_json::Value>,
+    pub page_nav: crate::page_navigation::PageNavigation,
     pub find: Option<crate::document_find::DocumentFind>,
     /// Undo / redo stacks.
     pub history: History,
@@ -165,6 +168,9 @@ impl EditorState {
             selection: SelectionState::empty(),
             tool: Tool::default(),
             viewport: Viewport::IDENTITY,
+            page_groups: Vec::new(),
+            preserved_page_groups: None,
+            page_nav: Default::default(),
             find: None,
             history: History::new(),
             revision: 0,
@@ -221,26 +227,12 @@ impl EditorState {
     /// layers/guides/in-progress property edits, all keyed by old node ids) are
     /// cleared via [`EditorUiState::clear_document_derived`].
     pub fn replace_document(&mut self, doc: jian_ops_schema::PenDocument) {
-        self.components = ComponentLibrary::from_document(&doc);
-        let old_doc = std::mem::replace(&mut self.doc, doc.into()).into_inner();
-        jian_ops_schema::image_thumbs::activate_for_document(&self.doc);
-        self.selection = SelectionState::empty();
         self.history = History::new();
         self.revision = 0;
         self.saved_revision = 0;
         self.revision_counter = 0;
-        self.document_generation = self.document_generation.saturating_add(1);
-        self.find = None;
-        self.editor_ui.image_panel.receipts = Default::default();
         self.history_push_count = 0;
-        self.ui = UiDraftState::new();
-        self.editor_ui.clear_document_derived();
-        self.codegen.reset_for_document_replacement();
-        self.sync_dirty_flag();
-        // Generation-run ownership is doc-scoped; clear on whole-doc replace.
-        self.app_state_owner.clear();
-        self.instance_write_virtual_anchor = None;
-        drop_document_after_replace(old_doc);
+        self.install_replacement(doc);
     }
 
     /// Like [`Self::replace_document`], but records the pre-replace
@@ -255,13 +247,20 @@ impl EditorState {
     /// local edit uses, so it can't resurrect mid-edit drafts.
     pub fn replace_document_with_undo(&mut self, doc: jian_ops_schema::PenDocument) {
         let snap = self.snapshot_for_history();
+        self.history_push_past(snap);
+        self.install_replacement(doc);
+    }
+
+    fn install_replacement(&mut self, doc: jian_ops_schema::PenDocument) {
         self.components = ComponentLibrary::from_document(&doc);
         let old_doc = std::mem::replace(&mut self.doc, doc.into()).into_inner();
         jian_ops_schema::image_thumbs::activate_for_document(&self.doc);
         self.selection = SelectionState::empty();
-        self.history_push_past(snap);
         self.document_generation = self.document_generation.saturating_add(1);
         self.find = None;
+        self.page_groups.clear();
+        self.preserved_page_groups = None;
+        self.page_nav = Default::default();
         self.editor_ui.image_panel.receipts = Default::default();
         self.ui = UiDraftState::new();
         self.editor_ui.clear_document_derived();
@@ -634,6 +633,8 @@ mod tests {
         let mut pre_sync = empty_document();
         pre_sync.name = Some("PRE-SYNC".to_string());
         s.ui.pending_pen_history = Some(crate::history::EditorSnapshot {
+            page_groups: Vec::new(),
+            preserved_page_groups: None,
             doc: crate::history_snapshot::SharedDoc::capture(&pre_sync, None),
             selection: SelectionState::empty(),
             active_page_index: 0,

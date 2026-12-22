@@ -3,12 +3,26 @@
 use super::*;
 
 #[test]
+fn page_groups_corrupt_rows_leave_valid_metadata_and_order_intact() {
+    let meta=extract_editor_meta(r#"{"editorMeta":{"activePageIndex":1,"pageGroups":[null,42,{"name":"Only"},{"id":"one","name":"A","pageIds":["p2","lost","p1"]},{"id":"dup","name":"B","pageIds":["p1"]}]}}"#).unwrap();
+    assert_eq!(meta.active_page_index, 1);
+    let mut state = op_editor_core::EditorState::from_document(serde_json::from_value(serde_json::json!({"version":"1.0","pages":[{"id":"p1","name":"A","children":[]},{"id":"p2","name":"B","children":[]}]})).unwrap());
+    let raw = meta.page_groups.clone();
+    apply_editor_meta(&mut state, meta);
+    assert!(!state.can_organize_pages());
+    assert_eq!(EditorMeta::from_state(&state).page_groups, raw);
+    let groups = state.page_groups;
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].page_ids, ["p1", "p2"]);
+}
+#[test]
 fn extracts_camel_and_legacy_snake_case_fields() {
     assert_eq!(
         extract_editor_meta(
             r#"{"version":"1","editorMeta":{"activePageIndex":3,"preserveAuthoredGeometry":true},"children":[]}"#,
         ),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 3,
             preserve_authored_geometry: true,
             scenario: None,
@@ -23,6 +37,7 @@ fn extracts_camel_and_legacy_snake_case_fields() {
             r#"{"editorMeta":{"active_page_index":2,"preserve_authored_geometry":true}}"#,
         ),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 2,
             preserve_authored_geometry: true,
             scenario: None,
@@ -39,6 +54,7 @@ fn absent_preserve_field_keeps_legacy_false_semantics() {
     assert_eq!(
         extract_editor_meta(r#"{"editorMeta":{"activePageIndex":7},"children":[]}"#),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 7,
             preserve_authored_geometry: false,
             scenario: None,
@@ -57,6 +73,7 @@ fn missing_preserve_field_recovers_figma_geometry_from_canonical_page_id() {
             r#"{"version":"1","pages":[{"id":"figma-page-12","name":"Imported","children":[]}],"children":[],"editorMeta":{"activePageIndex":0}}"#,
         ),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 0,
             preserve_authored_geometry: true,
             scenario: None,
@@ -71,6 +88,7 @@ fn missing_preserve_field_recovers_figma_geometry_from_canonical_page_id() {
             r#"{"editorMeta":{"active_page_index":0},"pages":[{"id":"figma-page-0","name":"Imported","children":[]}],"children":[]}"#,
         ),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 0,
             preserve_authored_geometry: true,
             scenario: None,
@@ -94,6 +112,7 @@ fn explicit_false_overrides_figma_page_migration_for_both_spellings() {
         assert_eq!(
             extract_editor_meta(&src),
             Some(EditorMeta {
+                page_groups: Default::default(),
                 active_page_index: 0,
                 preserve_authored_geometry: false,
                 scenario: None,
@@ -127,6 +146,7 @@ fn figma_like_but_noncanonical_page_id_does_not_trigger_migration() {
             r#"{"version":"1","pages":[{"id":"figma-page-preview","name":"Ordinary","children":[]}],"children":[],"editorMeta":{"activePageIndex":0}}"#,
         ),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 0,
             preserve_authored_geometry: false,
             scenario: None,
@@ -150,6 +170,7 @@ fn applying_metadata_clamps_page_and_restores_geometry_mode() {
     apply_editor_meta(
         &mut state,
         EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 99,
             preserve_authored_geometry: true,
             scenario: None,
@@ -197,6 +218,7 @@ fn escaped_strings_nested_values_and_duplicate_keys_are_bounded_correctly() {
     assert_eq!(
         extract_editor_meta(src),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 4,
             preserve_authored_geometry: true,
             scenario: None,
@@ -237,6 +259,7 @@ fn streaming_rewrite_preserves_legacy_document_bytes_outside_editor_meta() {
         &mut output,
         src,
         EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 7,
             preserve_authored_geometry: true,
             scenario: None,
@@ -257,6 +280,7 @@ fn streaming_rewrite_preserves_legacy_document_bytes_outside_editor_meta() {
     assert_eq!(
         extract_editor_meta(&output),
         Some(EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 7,
             preserve_authored_geometry: true,
             scenario: None,
@@ -285,6 +309,7 @@ fn streaming_rewrite_appends_metadata_to_empty_and_nonempty_roots() {
             &mut output,
             src,
             EditorMeta {
+                page_groups: Default::default(),
                 active_page_index: 2,
                 preserve_authored_geometry: false,
                 scenario: None,
@@ -316,6 +341,7 @@ fn current_schema_rewrite_preserves_nested_unknown_fields() {
         &mut output,
         source,
         EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 2,
             preserve_authored_geometry: true,
             scenario: None,

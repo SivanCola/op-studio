@@ -150,6 +150,23 @@ impl DesktopApp {
 
     pub(crate) fn drain_pending_cursor_move(&mut self) -> bool {
         if let Some((cx, cy)) = self.pending_cursor_move.take() {
+            let nav = &self.host.editor_state().page_nav;
+            if nav.dialog.is_some() || nav.drag.is_some() {
+                let pending = nav.drag.as_ref().is_some_and(|drag| !drag.active);
+                let changed = self.host.apply_cursor_move(cx, cy);
+                if pending
+                    && self
+                        .host
+                        .editor_state()
+                        .page_nav
+                        .drag
+                        .as_ref()
+                        .is_some_and(|drag| drag.active)
+                {
+                    self.refresh_pointer_cursor();
+                }
+                return changed;
+            }
             let model_picker_open = self.host.editor_state().editor_ui.chat_model_picker.open;
             let over_layer_panel = !self.host.home_visible()
                 && !model_picker_open
@@ -191,7 +208,8 @@ impl DesktopApp {
                 && !self.host.is_resizing_layer_split()
                 && !overlay_open
             {
-                false
+                self.host
+                    .update_rail_hint(cx, cy, self.viewport_width, self.viewport_height)
             } else {
                 self.host.apply_cursor_move(cx, cy)
             };
@@ -249,3 +267,6 @@ impl DesktopApp {
         should_paint
     }
 }
+
+#[cfg(test)]
+mod page_group_rail;

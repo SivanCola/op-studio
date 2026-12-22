@@ -159,7 +159,12 @@ impl WidgetHostNative {
                         op_editor_core::CollabUnsupportedFeature::PageStructure,
                     ))
                 }
-                op_editor_ui::widgets::LayerPanelHit::Page(_)
+                op_editor_ui::widgets::LayerPanelHit::NewGroup
+                | op_editor_ui::widgets::LayerPanelHit::Organize
+                | op_editor_ui::widgets::LayerPanelHit::Group(_)
+                | op_editor_ui::widgets::LayerPanelHit::GroupAdd(_)
+                | op_editor_ui::widgets::LayerPanelHit::GroupMenu(_)
+                | op_editor_ui::widgets::LayerPanelHit::Page(_)
                 | op_editor_ui::widgets::LayerPanelHit::Layer(_)
                 | op_editor_ui::widgets::LayerPanelHit::ToggleCollapsed(_) => None,
             };

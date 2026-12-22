@@ -190,6 +190,44 @@ pub fn centered_on(size: (u32, u32), monitor: MonitorRect) -> (i32, i32) {
     (cx, cy)
 }
 
+pub(crate) fn sync_page_groups(
+    state: &mut op_editor_core::EditorState,
+    path: Option<&std::path::Path>,
+) {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let Some(path) = path else {
+        return;
+    };
+    if state.page_nav.source_path.as_deref() == Some(path)
+        && !state.page_nav.preferences_dirty
+        && state.page_nav.preferences_loaded
+    {
+        return;
+    }
+    let mut hasher = DefaultHasher::new();
+    path.canonicalize()
+        .unwrap_or_else(|_| path.to_owned())
+        .hash(&mut hasher);
+    state.page_nav.source_path = Some(path.to_owned());
+    let key = hasher.finish();
+    if state.page_nav.preferences_key == Some(key) && !state.page_nav.preferences_dirty {
+        return;
+    }
+    let Some(base) = state_path().and_then(|file| file.parent().map(|dir| dir.join("page-groups")))
+    else {
+        return;
+    };
+    let file = base.join(format!("{key:016x}.json"));
+    state.sync_group_preferences(
+        key,
+        || std::fs::read_to_string(&file).ok(),
+        |data| {
+            if std::fs::create_dir_all(&base).is_ok() {
+                let _ = std::fs::write(&file, data);
+            }
+        },
+    );
+}
 #[cfg(test)]
 mod tests {
     use super::*;

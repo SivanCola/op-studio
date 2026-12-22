@@ -199,6 +199,11 @@ fn a_read_only_credential_may_read_but_not_write() {
     }
     for write_tool in [
         "add_page",
+        "create_page_group",
+        "rename_page_group",
+        "move_pages",
+        "reorder_page_group",
+        "delete_page_group",
         "insert_node",
         "delete_node",
         "undo",

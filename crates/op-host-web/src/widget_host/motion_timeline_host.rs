@@ -44,6 +44,18 @@ impl WidgetHost {
             return "move";
         }
         let point = op_editor_ui::Point2D::new(x, y);
+        if let Some(hint) = op_editor_ui::widgets::page_organizer::cursor_hint(
+            &self.editor_state,
+            point,
+            self.last_viewport_w,
+            self.last_viewport_h,
+        ) {
+            return match hint {
+                jian_core::CursorHint::Text => "text",
+                jian_core::CursorHint::Pointer => "pointer",
+                _ => "",
+            };
+        }
         let split = op_editor_ui::widgets::layer_split_flow::drag_cursor(&self.editor_state)
             .or_else(|| {
                 self.editor_state.editor_ui.sidebar_open.then(|| {

@@ -134,6 +134,8 @@ fn target(
     viewport: Point2D,
     git: Option<Rect>,
     layer_owner: u64,
+    page_hint: &mut Option<String>,
+    hovered_group: &mut Option<String>,
 ) -> Option<ControlHint> {
     let ui = &state.editor_ui;
     if blocked(ui) {
@@ -244,11 +246,62 @@ fn target(
     {
         use super::LayerPanelHit;
         let rect = super::slides_panel_flow::layers_content_rect(state, rail);
-        if !rect.contains(point) || point.x < rect.origin.x + rect.size.x - 72.0 {
+        if !rect.contains(point) {
             return None;
         }
         let panel = super::LayerPanel::from_editor_owned(state, layer_owner);
-        let key = match panel.hit_test(rect, point)? {
+        let hit = panel.hit_test(rect, point)?;
+        match &hit {
+            LayerPanelHit::Group(id)
+            | LayerPanelHit::GroupAdd(id)
+            | LayerPanelHit::GroupMenu(id) => *hovered_group = Some(id.clone()),
+            _ => {}
+        }
+        let key = match hit {
+            LayerPanelHit::Group(id) => {
+                let group = state.page_group(&id)?;
+                let mut label = group.name.clone();
+                if state.page_nav.collapsed.contains(&id) {
+                    if let Some(page) = state
+                        .doc
+                        .pages
+                        .as_ref()
+                        .and_then(|pages| pages.get(state.ui.active_page_index))
+                        .filter(|page| group.page_ids.contains(&page.id))
+                    {
+                        label.push_str(" › ");
+                        label.push_str(&page.name);
+                    }
+                }
+                *page_hint = Some(label);
+                "pages.group"
+            }
+            LayerPanelHit::Page(index) => {
+                let page = state.doc.pages.as_ref()?.get(index)?;
+                if page.name.chars().count() as f32 * panel.metrics.row_font < rect.size.x - 72. {
+                    return None;
+                }
+                *page_hint = Some(page.name.clone());
+                "pages.title"
+            }
+            LayerPanelHit::NewGroup => "pages.newGroup",
+            LayerPanelHit::Organize | LayerPanelHit::GroupMenu(_) => "pages.organize",
+            LayerPanelHit::GroupAdd(id) => {
+                *page_hint = Some(format!(
+                    "{} · {}",
+                    super::editor_state_ext::translate(ui, "pages.addToGroup"),
+                    state.page_group(&id)?.name
+                ));
+                "pages.addToGroup"
+            }
+            LayerPanelHit::AddPage if state.group_at_page(state.ui.active_page_index).is_some() => {
+                *page_hint = Some(format!(
+                    "{} · {}",
+                    super::editor_state_ext::translate(ui, "pages.addToGroup"),
+                    state.group_at_page(state.ui.active_page_index)?.name
+                ));
+                "pages.addToGroup"
+            }
             LayerPanelHit::AddPage => "pages.addPage",
             LayerPanelHit::DeletePage(_) => "common.delete",
             LayerPanelHit::ToggleLocked(_) => "layerMenu.toggleLock",
@@ -304,7 +357,21 @@ pub fn update(
     layer_owner: u64,
     now_ms: u64,
 ) -> bool {
-    let mut next = target(state, point, viewport, git, layer_owner);
+    let mut page_hint = None;
+    let mut hovered = None;
+    let mut next = target(
+        state,
+        point,
+        viewport,
+        git,
+        layer_owner,
+        &mut page_hint,
+        &mut hovered,
+    );
+    let page_changed =
+        state.page_nav.hovered_group != hovered || state.editor_ui.page_hint != page_hint;
+    state.page_nav.hovered_group = hovered;
+    state.editor_ui.page_hint = page_hint;
     let current = &mut state.editor_ui.control_hint;
     if let Some(new) = &mut next {
         new.since_ms = current
@@ -325,7 +392,7 @@ pub fn update(
             }
         }
     }
-    let changed = *current != next;
+    let changed = page_changed || *current != next;
     *current = next;
     changed
 }
@@ -357,7 +424,13 @@ pub fn paint(
         return None;
     }
     let count_label;
-    let label = if hint.key == "git.push.tooltip_other" {
+    let label = if let Some(label) = ui
+        .page_hint
+        .as_deref()
+        .filter(|_| hint.group == HintGroup::Layers && hint.key.starts_with("pages."))
+    {
+        label
+    } else if hint.key == "git.push.tooltip_other" {
         count_label = op_i18n::translate_with(
             ui.effective_locale(),
             if ui.git_panel.ahead == 1 {

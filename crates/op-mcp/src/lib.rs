@@ -142,6 +142,7 @@ mod node_shape_defaults;
 pub mod open_document;
 #[cfg(test)]
 mod open_document_tests;
+pub mod page_groups;
 pub mod page_tools;
 pub mod parser;
 pub mod read_nodes;

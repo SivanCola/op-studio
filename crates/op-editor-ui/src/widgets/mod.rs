@@ -472,6 +472,7 @@ pub mod motion_timeline_paint;
 pub(crate) mod motion_timeline_rows;
 pub mod overlay_hover_flow;
 pub mod overlay_press_flow;
+pub mod page_organizer;
 pub mod property_panel_color_variables;
 #[cfg(test)]
 mod property_panel_color_variables_tests;

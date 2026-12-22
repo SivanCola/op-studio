@@ -520,18 +520,15 @@ impl EditorState {
             EditorCommand::CycleActiveAxisValue { axis } => self.cycle_active_axis_value(&axis),
 
             // --- Pages ---------------------------------------------
-            EditorCommand::SetActivePage { index } => self.set_active_page(index as usize),
-            EditorCommand::AddPage { name, children } => self
-                .add_page_with_allocator(name, children, allocator)?
-                .is_some(),
-            EditorCommand::RenamePage { index, name } => self.rename_page(index as usize, name),
-            EditorCommand::DeletePage { index } => self.remove_page(index as usize),
-            EditorCommand::DuplicatePage { index, name } => self
-                .duplicate_page_with_allocator(index as usize, name, allocator)?
-                .is_some(),
-            EditorCommand::ReorderPage { from, to } => {
-                self.reorder_page(from as usize, to as usize)
-            }
+            EditorCommand::SetActivePageById(_)
+            | EditorCommand::OrganizePages { .. }
+            | EditorCommand::InsertGroupedPage { .. }
+            | EditorCommand::SetActivePage { .. }
+            | EditorCommand::AddPage { .. }
+            | EditorCommand::RenamePage { .. }
+            | EditorCommand::DeletePage { .. }
+            | EditorCommand::DuplicatePage { .. }
+            | EditorCommand::ReorderPage { .. } => self.apply_page_command(cmd, allocator)?,
 
             // --- Selection -----------------------------------------
             EditorCommand::ClearSelection => {

@@ -55,6 +55,7 @@ impl WidgetHostNative {
             | Action::DuplicatePage
             | Action::MovePageUp
             | Action::MovePageDown
+            | Action::PageGroups
             | Action::DeletePage => Mutation::Unsupported(Unsupported::PageStructure),
         };
         if !self.collab_allows_document_mutation(mutation) {
@@ -98,6 +99,12 @@ impl WidgetHostNative {
     /// Right-click handler — opens the LayerPanel context menu on
     /// a layer row OR page row.
     pub fn apply_right_press(&mut self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> bool {
+        if self.editor_state.page_nav.drag.take().is_some()
+            || self.editor_state.page_nav.dialog.take().is_some()
+        {
+            self.mark_dirty();
+            return true;
+        }
         self.editor_state.editor_ui.control_hint = None;
         let cancelled = self.cancel_native_touch_gestures();
         // A right-click is a press too: it hands Up / Down back to the

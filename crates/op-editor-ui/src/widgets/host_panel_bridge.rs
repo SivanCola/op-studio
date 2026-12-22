@@ -44,7 +44,6 @@ pub trait PropertyDispatchHostSurface:
         let _ = action;
         true
     }
-    fn prop_fit_active_page_after_switch(&mut self);
     fn prop_resolved_selected_sizing_axis(&mut self, width_axis: bool) -> Option<f64>;
     fn prop_split_dispatch_mut(&mut self) -> PropertyDispatchSplit<'_>;
     fn prop_ensure_system_fonts_loaded(&mut self) {}
@@ -67,7 +66,7 @@ pub trait PropertyDispatchHostExt: PropertyDispatchHostSurface {
             match prop_support::prepare_property_dispatch(self.host_editor_state_mut(), &action) {
                 prop_support::PropertyDispatchPrep::InstanceLifecycle { page_switched } => {
                     if page_switched {
-                        self.prop_fit_active_page_after_switch();
+                        self.host_refit_page();
                     }
                     self.host_mark_dirty();
                     return;

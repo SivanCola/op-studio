@@ -48,7 +48,7 @@ fn tools_list_response_includes_all_registered_tools() {
     // TOOL_SCHEMAS without being added to the list below.
     assert_eq!(
         TOOL_SCHEMAS.len(),
-        170,
+        175,
         "tools/list catalog count must match the registered tools — add the new tool to this test"
     );
     // Production catalog excludes debug tools (we removed the
@@ -226,6 +226,11 @@ fn tools_list_response_includes_all_registered_tools() {
         "delete_page",
         "remove_page",
         "duplicate_page",
+        "create_page_group",
+        "rename_page_group",
+        "move_pages",
+        "reorder_page_group",
+        "delete_page_group",
         "reorder_page",
         "set_variable_color",
         "set_active_axis_value",

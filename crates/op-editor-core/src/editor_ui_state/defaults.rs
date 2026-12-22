@@ -100,6 +100,7 @@ impl Default for EditorUiState {
             login_modal_status: None,
             shape_picker: jian_widgets::components::select::SelectState::default(),
             toolbar_hover: None,
+            page_hint: None,
             control_hint: None,
             hint_pointer_down: false,
             shape_tool: Tool::Rect,

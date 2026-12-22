@@ -34,6 +34,7 @@ pub trait EditorHostSurface {
         None
     }
     fn host_mark_dirty(&mut self);
+    fn host_refit_page(&mut self);
     fn host_refresh_layout_scene(&mut self);
     fn host_invalidate_scene_cache(&mut self);
     /// Split mutable access to `(editor_state, layout_scene)` for flows that
@@ -48,8 +49,16 @@ pub trait EditorHostSurfaceExt: EditorHostSurface {
     /// The find overlay owns its selection drag ahead of canvas gestures,
     /// including releases where the host has no viewport dimensions.
     fn release_find_or_canvas_gesture(&mut self) -> bool {
+        let now_ms = self.host_now_ms();
         let (state, scene) = self.host_state_and_scene_mut();
         state.editor_ui.hint_pointer_down = false;
+        if let Some(result) = super::page_organizer::release(state, now_ms) {
+            if result == super::press_flow::LayerPanelClick::Refit {
+                self.host_refit_page();
+            }
+            self.host_mark_dirty();
+            return true;
+        }
         if super::document_find::release(state) {
             return true;
         }

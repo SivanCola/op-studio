@@ -1,4 +1,4 @@
-use super::{load_editor_state, load_editor_state_from_source, save_to_path};
+use super::{document_fingerprint, load_editor_state, load_editor_state_from_source, save_to_path};
 use op_editor_core::EditorState;
 use std::path::PathBuf;
 
@@ -11,6 +11,30 @@ fn temp_op_path() -> PathBuf {
             .unwrap_or_default()
             .as_nanos()
     ))
+}
+
+#[test]
+fn page_group_roundtrip_preserves_structure_not_local_preferences() {
+    use op_editor_core::page_groups::Change;
+    let mut state = EditorState::new();
+    state.add_page();
+    state.add_page();
+    let old = document_fingerprint(&state);
+    assert!(state.organize_pages(Change::Create("酒店".into(), vec![2, 0])));
+    assert!(state.organize_pages(Change::Create("空组".into(), vec![])));
+    let grouped = document_fingerprint(&state);
+    assert_ne!(old, grouped);
+    let id = state.page_groups[0].id.clone();
+    assert!(state.organize_pages(Change::Rename(id.clone(), "机票".into())));
+    assert_ne!(grouped, document_fingerprint(&state));
+    state.page_nav.collapsed.insert(id);
+    let path = temp_op_path();
+    save_to_path(&state, &path).unwrap();
+    let reloaded = load_editor_state(&path, op_editor_core::Locale::EnUs).unwrap();
+    assert_eq!(reloaded.page_groups, state.page_groups);
+    assert_eq!(reloaded.page_blocks(), state.page_blocks());
+    assert!(reloaded.page_nav.collapsed.is_empty());
+    let _ = std::fs::remove_file(path);
 }
 
 #[test]

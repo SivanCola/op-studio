@@ -84,6 +84,8 @@ fn a_tokenless_tool_call_is_served() {
     let responder = thread::spawn(move || match req_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(UiRequest::ListPages { ack }) => ack
             .send(op_mcp::ListPages {
+                groups: Vec::new(),
+                roots: Vec::new(),
                 page_count: 3,
                 active_page_index: 1,
                 pages: vec![("p1".to_string(), "One".to_string())],
@@ -108,6 +110,8 @@ fn authenticated_tool_call_is_served() {
     let responder = thread::spawn(move || match req_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(UiRequest::ListPages { ack }) => ack
             .send(op_mcp::ListPages {
+                groups: Vec::new(),
+                roots: Vec::new(),
                 page_count: 3,
                 active_page_index: 1,
                 pages: vec![("p1".to_string(), "One".to_string())],
@@ -139,6 +143,8 @@ fn cli_request_without_origin_or_host_port_is_served() {
     let responder = thread::spawn(move || match req_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(UiRequest::ListPages { ack }) => ack
             .send(op_mcp::ListPages {
+                groups: Vec::new(),
+                roots: Vec::new(),
                 page_count: 1,
                 active_page_index: 0,
                 pages: vec![("p1".to_string(), "One".to_string())],

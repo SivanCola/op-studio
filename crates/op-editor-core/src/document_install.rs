@@ -137,6 +137,21 @@ impl EditorState {
         let local_snapshot = (origin == EditOrigin::Local).then(|| self.snapshot_for_history());
 
         let old_doc = std::mem::replace(&mut self.doc, doc.into()).into_inner();
+        if matches!(origin, EditOrigin::Snapshot) {
+            self.page_groups.clear();
+            self.preserved_page_groups = None;
+        }
+        self.page_groups = crate::page_groups::normalize(
+            std::mem::take(&mut self.page_groups),
+            &self
+                .doc
+                .pages
+                .iter()
+                .flatten()
+                .map(|page| page.id.clone())
+                .collect::<Vec<_>>(),
+        );
+        self.page_nav = Default::default();
         self.components = prepared.components;
         self.selection = prepared.selection;
         self.clear_document_drafts(prepared.variables.active_theme);

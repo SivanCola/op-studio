@@ -104,6 +104,9 @@ pub fn release(state: &mut EditorState) -> bool {
 }
 
 pub fn input(host: &mut impl EditorHostSurface, text: &str) -> bool {
+    if super::page_organizer::input(host, text) {
+        return true;
+    }
     let now_ms = host.host_now_ms();
     let state = host.host_editor_state_mut();
     if state.find.is_none() {
@@ -157,6 +160,9 @@ pub fn key(
     w: f32,
     h: f32,
 ) -> bool {
+    if super::page_organizer::key(host, key, shortcut, shift, w, h) {
+        return true;
+    }
     let now_ms = host.host_now_ms();
     let state = host.host_editor_state_mut();
     if shortcut && !shift && key.eq_ignore_ascii_case("f") {
@@ -222,6 +228,9 @@ pub fn key(
     true
 }
 pub fn press(host: &mut impl EditorHostSurface, x: f32, y: f32, w: f32, h: f32) -> bool {
+    if super::page_organizer::press(host, x, y, w, h) {
+        return true;
+    }
     let now_ms = host.host_now_ms();
     let Some(f) = host.host_editor_state_mut().find.as_mut() else {
         return false;
@@ -252,6 +261,9 @@ pub fn press(host: &mut impl EditorHostSurface, x: f32, y: f32, w: f32, h: f32) 
     true
 }
 pub fn wheel(host: &mut impl EditorHostSurface, x: f32, y: f32, dy: f32, w: f32, h: f32) -> bool {
+    if super::page_organizer::wheel(host, dy, w, h) {
+        return true;
+    }
     let (panel, rows) = layout(w, h);
     if !panel.contains(Point2D::new(x, y)) {
         return false;
@@ -273,6 +285,10 @@ pub fn paint(
     h: f32,
     now_ms: u64,
 ) -> Option<SingleLinePaintGeometry> {
+    let page_geometry = super::page_organizer::paint(state, theme, backend, w, h, now_ms);
+    if state.page_nav.dialog.is_some() {
+        return page_geometry;
+    }
     let f = state.find.as_ref()?;
     let zh = matches!(
         state.editor_ui.effective_locale(),
@@ -358,6 +374,11 @@ pub fn paint(
             muted,
         );
     }
+    let owners: std::collections::HashMap<_, _> = state
+        .page_groups
+        .iter()
+        .flat_map(|group| group.page_ids.iter().map(move |id| (id, group)))
+        .collect();
     for (i, hit) in f.hits.iter().skip(f.top).take(rows).enumerate() {
         let yy = y + HEADER + i as f32 * ROW;
         let rect = Rect::xywh(x + 9., yy, width - 18., ROW - 2.);
@@ -366,7 +387,18 @@ pub fn paint(
         }
         backend.save();
         backend.clip_rect(rect);
-        let trail = format!("{}  {}  ›  {}", hit.page + 1, hit.page_name, hit.trail);
+        let group = state
+            .doc
+            .pages
+            .as_ref()
+            .and_then(|pages| pages.get(hit.page))
+            .and_then(|page| owners.get(&page.id))
+            .map_or_else(String::new, |group| format!("{}  ›  ", group.name));
+        let mut trail = format!("{}  {group}{}", hit.page + 1, hit.page_name);
+        if !hit.trail.is_empty() {
+            trail.push_str("  ›  ");
+            trail.push_str(&hit.trail);
+        }
         text(backend, &trail, x + 17., yy + 17., 11., muted);
         text(backend, &hit.excerpt, x + 17., yy + 36., 13., fg);
         backend.restore();
@@ -411,6 +443,35 @@ mod tests {
     use super::*;
     use crate::widgets::test_capture_backend::CaptureBackend;
     use crate::widgets::test_family_gap_backend::FamilyGapBackend;
+
+    #[test]
+    fn page_group_find_distinguishes_same_named_pages_even_when_collapsed() {
+        let mut state = EditorState::new();
+        state.add_page();
+        for (index, name) in ["Hotels", "Flights"].into_iter().enumerate() {
+            state.rename_page(index, "Refund request");
+            assert!(
+                state.organize_pages(op_editor_core::page_groups::Change::Create(
+                    name.into(),
+                    vec![index]
+                ))
+            );
+        }
+        state
+            .page_nav
+            .collapsed
+            .insert(state.page_groups[1].id.clone());
+        state.open_document_find();
+        state.find.as_mut().unwrap().insert("Refund");
+        let mut backend = CaptureBackend::default();
+        paint(&state, &Theme::dark(), &mut backend, 1200., 800., 0);
+        for row in [
+            "1  Hotels  ›  Refund request",
+            "2  Flights  ›  Refund request",
+        ] {
+            assert!(backend.texts.iter().any(|(text, _)| text == row));
+        }
+    }
 
     #[test]
     fn document_find_keeps_scrolled_text_inside_the_border_and_caret_visible() {

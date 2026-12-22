@@ -45,6 +45,9 @@ impl EditorHostSurface for WidgetHost {
     fn host_refresh_layout_scene(&mut self) {
         self.refresh_layout_scene();
     }
+    fn host_refit_page(&mut self) {
+        self.fit_active_page_after_switch(self.last_viewport_w, self.last_viewport_h);
+    }
     fn host_mark_dirty(&mut self) {
         self.mark_dirty();
     }
@@ -275,9 +278,6 @@ impl PropertyDispatchHostSurface for WidgetHost {
     }
     fn prop_resolved_selected_sizing_axis(&mut self, width_axis: bool) -> Option<f64> {
         self.selected_resolved_size(width_axis)
-    }
-    fn prop_fit_active_page_after_switch(&mut self) {
-        self.fit_active_page_after_switch(self.last_viewport_w, self.last_viewport_h);
     }
 }
 

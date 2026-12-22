@@ -25,6 +25,18 @@ impl McpTool for SetActivePage {
         "set_active_page"
     }
     fn call(&self, args: &BTreeMap<String, String>) -> ToolOutcome {
+        if let Some(id) = args.get("pageId") {
+            if id.is_empty() || args.contains_key("index") {
+                return ToolOutcome::Err(
+                    ToolErrorCode::InvalidArgument,
+                    "Specify either pageId or index".into(),
+                );
+            }
+            return ToolOutcome::OkWithCommand(
+                BTreeMap::from([("wrote".into(), "true".into())]),
+                EditorCommand::SetActivePageById(id.clone()),
+            );
+        }
         let index = match parse_u32_arg(args, "index") {
             Ok(v) => v,
             Err(e) => return e,
@@ -148,6 +160,17 @@ impl McpTool for AddPage {
         };
         let mut out = BTreeMap::new();
         out.insert("wrote".into(), "true".into());
+        if let Some(group_id) = args.get("groupId") {
+            return ToolOutcome::OkWithCommand(
+                out,
+                EditorCommand::InsertGroupedPage {
+                    group_id: group_id.clone(),
+                    duplicate_id: None,
+                    name,
+                    children,
+                },
+            );
+        }
         ToolOutcome::OkWithCommand(out, EditorCommand::AddPage { name, children })
     }
 }
@@ -258,6 +281,23 @@ impl McpTool for DuplicatePage {
         };
         let mut out = BTreeMap::new();
         out.insert("wrote".into(), "true".into());
+        if let Some(group_id) = args.get("groupId") {
+            let Some((source, _)) = self.page_ids.iter().find(|(_, at)| **at == index) else {
+                return ToolOutcome::Err(
+                    ToolErrorCode::InvalidArgument,
+                    "Unknown source page".into(),
+                );
+            };
+            return ToolOutcome::OkWithCommand(
+                out,
+                EditorCommand::InsertGroupedPage {
+                    group_id: group_id.clone(),
+                    duplicate_id: Some(source.clone()),
+                    name,
+                    children: None,
+                },
+            );
+        }
         ToolOutcome::OkWithCommand(out, EditorCommand::DuplicatePage { index, name })
     }
 }

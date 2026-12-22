@@ -23,7 +23,7 @@ impl WidgetHost {
     /// Push a typed character into the focused chat / settings input.
     /// Returns true if anything changed.
     pub fn apply_text(&mut self, c: char) -> bool {
-        if self.editor_state.find.is_some() && !c.is_control() {
+        if self.editor_state.navigation_open() && !c.is_control() {
             return op_editor_ui::widgets::document_find::input(self, &c.to_string());
         }
         // Studio Home IS the composer while it is up (the settings modal

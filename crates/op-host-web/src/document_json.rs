@@ -197,6 +197,7 @@ mod tests {
         let serialized = serde_json::to_string(&host.borrow().doc).expect("serialize bridge doc");
         assert_eq!(op_pen_loader::extract_editor_meta(&serialized), None);
         let meta = EditorMeta {
+            page_groups: Default::default(),
             active_page_index: 1,
             preserve_authored_geometry: true,
             scenario: None,

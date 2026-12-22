@@ -253,6 +253,8 @@ fn active_page_id(state: &EditorState) -> String {
 /// First-party `list_pages` tool — page count, active index, and the
 /// `{id,name}` of every page as a nested JSON array.
 pub struct ListPages {
+    pub groups: Vec<op_editor_core::page_groups::PageGroup>,
+    pub roots: Vec<op_editor_core::page_groups::Block>,
     pub page_count: usize,
     pub active_page_index: usize,
     pub pages: Vec<(String, String)>,
@@ -263,24 +265,48 @@ impl McpTool for ListPages {
         "list_pages"
     }
     fn call(&self, _args: &BTreeMap<String, String>) -> ToolOutcome {
+        let by_page: std::collections::HashMap<_, _> = self
+            .groups
+            .iter()
+            .flat_map(|group| group.page_ids.iter().map(move |id| (id, &group.id)))
+            .collect();
         let pages: Vec<Value> = self
             .pages
             .iter()
-            .map(|(id, name)| json!({ "id": id, "name": name }))
-            .collect();
-        ToolOutcome::OkJson(
-            json!({
-                "pageCount": self.page_count,
-                "activePageIndex": self.active_page_index,
-                "pages": pages,
+            .map(|(id, name)| {
+                let mut page = json!({"id":id,"name":name});
+                if let Some(group) = by_page.get(id) {
+                    page["groupId"] = json!(group);
+                }
+                page
             })
-            .to_string(),
-        )
+            .collect();
+        let mut result = json!({
+            "pageCount": self.page_count,
+            "activePageIndex": self.active_page_index,
+            "pages": pages,
+        });
+        if !self.groups.is_empty() {
+            result["pageGroups"] = json!(self.groups);
+            result["rootOrder"] = Value::Array(
+                self.roots
+                    .iter()
+                    .filter_map(|block| {
+                        if let Some(id) = &block.group {
+                            Some(json!({"groupId":id}))
+                        } else {
+                            Some(json!({"pageId":self.pages.get(*block.pages.first()?)?.0}))
+                        }
+                    })
+                    .collect(),
+            );
+        }
+        ToolOutcome::OkJson(result.to_string())
     }
 }
 
 pub fn list_pages_snapshot(state: &EditorState) -> ListPages {
-    let pages = match state.doc.pages.as_ref() {
+    let pages = match state.doc.pages.as_ref().filter(|pages| !pages.is_empty()) {
         Some(pages) => pages
             .iter()
             .map(|p| (p.id.clone(), p.name.clone()))
@@ -289,6 +315,12 @@ pub fn list_pages_snapshot(state: &EditorState) -> ListPages {
         None => vec![("0".to_string(), "Page 1".to_string())],
     };
     ListPages {
+        groups: state.page_groups.clone(),
+        roots: if state.page_groups.is_empty() {
+            Vec::new()
+        } else {
+            state.page_blocks()
+        },
         page_count: state.page_count(),
         active_page_index: state.ui.active_page_index,
         pages,

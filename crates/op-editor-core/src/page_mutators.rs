@@ -51,6 +51,22 @@ impl EditorState {
     /// `Some([])` (via the read/write fallback in `active_children`)
     /// would be stranded the moment `add_page` minted a fresh Page 1
     /// alongside them.
+    pub(crate) fn ensure_group_page_ids(&mut self) -> bool {
+        if self
+            .doc
+            .pages
+            .as_ref()
+            .is_some_and(|pages| !pages.is_empty())
+        {
+            return true;
+        }
+        let Ok(mut allocator) = SequentialIdAllocator::for_document(&self.doc, 1) else {
+            return false;
+        };
+        let mut taken = self.collect_node_ids();
+        self.ensure_pages_with_allocator(&mut allocator, &mut taken)
+            .is_ok()
+    }
     fn ensure_pages_with_allocator(
         &mut self,
         allocator: &mut dyn IdAllocator,
@@ -73,6 +89,7 @@ impl EditorState {
         if idx >= self.page_count() {
             return false;
         }
+        self.reveal_group_page(idx);
         if self.ui.active_page_index == idx {
             return true;
         }
@@ -375,6 +392,12 @@ impl EditorState {
                 lifecycle: source.lifecycle.clone(),
             };
             let new_index = idx + 1;
+            for group in &mut self.page_groups {
+                if let Some(position) = group.page_ids.iter().position(|id| *id == source.id) {
+                    group.page_ids.insert(position + 1, clone.id.clone());
+                    break;
+                }
+            }
             self.doc.pages.as_mut().unwrap().insert(new_index, clone);
             self.ui.active_page_index = new_index;
             self.clear_selection();
@@ -420,6 +443,9 @@ impl EditorState {
         if from == to {
             return false;
         }
+        if !self.page_groups.is_empty() {
+            return self.reorder_grouped_page(from, to);
+        }
         let page = pages.remove(from);
         pages.insert(to, page);
         let active = self.ui.active_page_index;
@@ -450,15 +476,28 @@ impl EditorState {
         self.reorder_page(idx, idx + 1)
     }
 
+    pub(crate) fn can_remove_page(&self, idx: usize) -> bool {
+        self.doc
+            .pages
+            .as_ref()
+            .is_some_and(|pages| pages.len() > 1 && idx < pages.len())
+    }
+
     /// Remove the page at `idx`. No-op when out-of-range OR when
     /// only one page remains. Adjusts `active_page_index` + clears
     /// the selection.
     pub fn remove_page(&mut self, idx: usize) -> bool {
+        if !self.can_remove_page(idx) {
+            return false;
+        }
         let Some(pages) = self.doc.pages.as_mut() else {
             return false;
         };
-        if idx >= pages.len() || pages.len() <= 1 {
-            return false;
+
+        if !self.page_groups.is_empty() {
+            self.forget_group_member(idx);
+            self.clear_selection();
+            return true;
         }
         pages.remove(idx);
         let len = pages.len();

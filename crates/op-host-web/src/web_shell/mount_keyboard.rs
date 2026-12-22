@@ -45,7 +45,7 @@ pub(super) fn register_keyboard_listeners(
                 crate::repaint_coalescer::request();
                 return;
             }
-            if b.host.editor_state().find.is_some()
+            if b.host.editor_state().navigation_open()
                 && is_mod
                 && !matches!(key.as_str(), "v" | "c" | "x")
             {
