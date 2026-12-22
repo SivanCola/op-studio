@@ -16,6 +16,8 @@
 //! canvas, so it is walked here too and wins every hit while open.
 
 use crate::widgets::motion_timeline::{MotionTimelineView, TimelineLane, TimelineRow};
+use crate::widgets::motion_timeline_audio::{trim_handle, MENU_BUTTON_W};
+use crate::widgets::prompt_center_panel::estimated_text_width;
 use crate::{Point2D, Rect};
 use op_editor_core::editor_ui_state::{MotionTimelineTab, TimelineKeyframeRef};
 
@@ -83,6 +85,22 @@ pub enum TimelineHit {
     Loop,
     ZoomOut,
     ZoomIn,
+    /// The switch that asks the design to play less motion.
+    ReducedMotion,
+    /// The button at the end of a recording's label.
+    AudioMenu {
+        node_id: String,
+        track_id: String,
+    },
+    /// A row of the open recording menu.
+    AudioMenuItem(usize),
+    /// A recording's strip; `trim` at the grip on its start.
+    Audio {
+        node_id: String,
+        track_id: String,
+        start_ms: u64,
+        trim: bool,
+    },
     /// The ruler: scrubs the playhead.
     Ruler,
     Keyframe(TimelineKeyframeRef),
@@ -112,6 +130,9 @@ pub struct RowLayout {
     /// The first iteration, the part a drag moves or stretches.
     pub iteration: Rect,
     pub end_handle: Rect,
+    /// A recording's menu button and trim grip.
+    pub menu_button: Option<Rect>,
+    pub trim_handle: Option<Rect>,
     /// Keyframe centres of the first iteration, with each one's index in
     /// the animation (a sub-track shows only the keyframes holding its
     /// property).
@@ -131,6 +152,12 @@ pub struct TimelineLayout {
     /// The open screen dropdown, rising from the scope button: its frame
     /// and one rect per screen.
     pub scope_menu: Option<(Rect, Vec<(String, Rect)>)>,
+    /// The open recording menu: its frame and one rect per row.
+    pub audio_menu: Option<(Rect, Vec<Rect>)>,
+    /// The reduced-motion switch: a checkbox, with its label where the
+    /// header has room for one.
+    pub reduced_motion: Rect,
+    pub reduced_motion_label: bool,
     pub tabs: Vec<(MotionTimelineTab, Rect)>,
     /// The free header span between the tabs and the time readout.
     pub hint: Rect,
@@ -152,6 +179,57 @@ pub struct TimelineLayout {
     zoom: f32,
 }
 
+/// Where the desktop's audio tools end in the header's second row.
+const AUDIO_TOOLS_END: f32 = 436.0;
+
+struct ReducedMotionPlace {
+    rect: Rect,
+    labelled: bool,
+    /// The time readout, given up where the header has no room for both.
+    time: Rect,
+    hint_end: f32,
+}
+
+/// The reduced-motion switch: after the audio tools where the header has a
+/// second row, else in the free space before the time readout.
+fn place_reduced_motion(
+    second_row: bool,
+    tools_end: Point2D,
+    tabs_end: f32,
+    time: Rect,
+    label_w: f32,
+) -> ReducedMotionPlace {
+    if second_row {
+        return ReducedMotionPlace {
+            rect: Rect::xywh(tools_end.x, tools_end.y, label_w, 23.0),
+            labelled: true,
+            time,
+            hint_end: time.origin.x,
+        };
+    }
+    let free = time.origin.x - tabs_end - 16.0;
+    let time_end = time.origin.x + time.size.x;
+    let (width, end, time) = if free >= 24.0 {
+        (
+            if label_w <= free { label_w } else { 24.0 },
+            time.origin.x,
+            time,
+        )
+    } else {
+        (
+            24.0,
+            time_end,
+            Rect::xywh(time_end, time.origin.y, 0.0, 24.0),
+        )
+    };
+    ReducedMotionPlace {
+        rect: Rect::xywh(end - 8.0 - width, time.origin.y, width, 24.0),
+        labelled: width == label_w,
+        time,
+        hint_end: end - 8.0 - width,
+    }
+}
+
 impl TimelineLayout {
     pub fn new(rect: Rect, view: &MotionTimelineView) -> Self {
         let x = rect.origin.x;
@@ -169,10 +247,20 @@ impl TimelineLayout {
         let play = Rect::xywh(looping.origin.x - BUTTON_W, button_y, BUTTON_W, 24.0);
         let time = Rect::xywh(play.origin.x - TIME_W, button_y, TIME_W, 24.0);
         let tabs_end = track_x + 8.0 + TABS.len() as f32 * TAB_W;
+        let switch_label = op_i18n::translate(view.locale, "motion.timeline.reduced");
+        let label_w = 30.0 + estimated_text_width(switch_label, 12.0).ceil();
+        let switch = place_reduced_motion(
+            HEADER_H > 32.0 && w >= AUDIO_TOOLS_END + label_w,
+            Point2D::new(x + AUDIO_TOOLS_END, y + 33.0),
+            tabs_end,
+            time,
+            label_w,
+        );
+        let time = switch.time;
         let hint = Rect::xywh(
             tabs_end + 8.0,
             button_y,
-            (time.origin.x - tabs_end - 16.0).max(0.0),
+            (switch.hint_end - tabs_end - 16.0).max(0.0),
             24.0,
         );
         let tabs = TABS
@@ -229,6 +317,9 @@ impl TimelineLayout {
             header,
             scope,
             scope_menu,
+            audio_menu: None,
+            reduced_motion: switch.rect,
+            reduced_motion_label: switch.labelled,
             tabs,
             hint,
             time,
@@ -252,6 +343,15 @@ impl TimelineLayout {
             .enumerate()
             .map(|(index, row)| layout.row(index, row, view.clip_ms))
             .collect();
+        layout.audio_menu = view.audio_menu.as_ref().and_then(|menu| {
+            let row = view.rows.iter().position(|row| {
+                matches!(&row.lane, TimelineLane::Audio { node_id, track }
+                    if *node_id == menu.node_id && track.id == menu.track_id)
+            })?;
+            let label = layout.rows[row].label;
+            let bottom = (label.origin.y + label.size.y).min(y + rect.size.y - 4.0);
+            Some(menu.layout(x + LABEL_W, bottom))
+        });
         layout
     }
 
@@ -279,6 +379,8 @@ impl TimelineLayout {
             end_handle: Rect::xywh(0.0, 0.0, 0.0, 0.0),
             keyframes: Vec::new(),
             loops: false,
+            menu_button: None,
+            trim_handle: None,
         };
         if let TimelineLane::Audio { track, .. } = &row.lane {
             let start = self.x_for_ms(track.start_ms as f64);
@@ -294,6 +396,13 @@ impl TimelineLayout {
                 (end - start).max(1.0),
                 STRIP_H,
             );
+            out.trim_handle = trim_handle(out.strip);
+            out.menu_button = Some(Rect::xywh(
+                x + LABEL_W - MENU_BUTTON_W - 4.0,
+                row_y,
+                MENU_BUTTON_W,
+                ROW_H,
+            ));
             return out;
         }
         let Some(strip) = row.strip() else {
@@ -372,6 +481,14 @@ impl TimelineLayout {
                 return Some(TimelineHit::Background);
             }
         }
+        if let Some((frame, rows)) = &self.audio_menu {
+            if let Some(row) = rows.iter().position(|rect| rect.contains(point)) {
+                return Some(TimelineHit::AudioMenuItem(row));
+            }
+            if frame.contains(point) {
+                return Some(TimelineHit::Background);
+            }
+        }
         if self.resize_edge.contains(point) {
             return Some(TimelineHit::ResizeEdge);
         }
@@ -403,6 +520,7 @@ impl TimelineLayout {
             (self.looping, TimelineHit::Loop),
             (self.zoom_out, TimelineHit::ZoomOut),
             (self.zoom_in, TimelineHit::ZoomIn),
+            (self.reduced_motion, TimelineHit::ReducedMotion),
         ] {
             if rect.contains(point) {
                 return Some(hit);
@@ -423,6 +541,20 @@ impl TimelineLayout {
                     return Some(TimelineHit::Expand {
                         node_id: strip.node_id.clone(),
                         animation: strip.animation,
+                    });
+                }
+            }
+            if let TimelineLane::Audio { node_id, track } = &row.lane {
+                let (node_id, track_id) = (node_id.clone(), track.id.clone());
+                if layout.menu_button.is_some_and(|rect| rect.contains(point)) {
+                    return Some(TimelineHit::AudioMenu { node_id, track_id });
+                }
+                if layout.lane.contains(point) && layout.strip.contains(point) {
+                    return Some(TimelineHit::Audio {
+                        node_id,
+                        track_id,
+                        start_ms: track.start_ms,
+                        trim: layout.trim_handle.is_some_and(|rect| rect.contains(point)),
                     });
                 }
             }
@@ -465,5 +597,28 @@ impl TimelineLayout {
             }
         }
         Some(TimelineHit::Background)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reduced_motion_switch_never_covers_the_tabs() {
+        for (time_x, labelled, shows_time) in [
+            (700.0, true, true),
+            (460.0, false, true),
+            (410.0, false, false),
+        ] {
+            let time = Rect::xywh(time_x, 4.0, 96.0, 24.0);
+            let place = place_reduced_motion(false, Point2D::new(0.0, 0.0), 400.0, time, 140.0);
+            assert!(place.rect.origin.x >= 400.0);
+            assert_eq!(place.labelled, labelled);
+            assert_eq!(place.time.size.x > 0.0, shows_time);
+            if shows_time {
+                assert!(place.rect.origin.x + place.rect.size.x <= time_x);
+            }
+        }
     }
 }

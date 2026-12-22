@@ -9,13 +9,14 @@ use crate::widgets::host_canvas_geometry::{
     property_panel_rect,
 };
 use crate::widgets::motion_timeline::{MotionTimelineView, TimelineHit, TimelineLayout};
-use crate::Point2D;
+use crate::widgets::motion_timeline_audio;
+use crate::{Point2D, Rect};
 use jian_core::CursorHint;
 use op_editor_core::editor_ui_state::{
     MotionTimelineDrag, MotionTimelineTab, TimelineDragAnchor, TimelineKeyframeRef,
 };
 use op_editor_core::motion_timeline_projection::TimelineStrip;
-use op_editor_core::EditorState;
+use op_editor_core::{CollabDocumentMutation, CollabNodeField, EditorState};
 
 /// How close, in pixels, a dragged time must come to a keyframe or the
 /// playhead to snap to it.
@@ -24,7 +25,7 @@ pub const SNAP_PX: f32 = 6.0;
 pub const ZOOM_STEP: f32 = 1.25;
 
 /// The panel's rect and layout for this frame, when it is shown.
-fn layout(
+pub(crate) fn layout(
     state: &EditorState,
     viewport_w: f32,
     viewport_h: f32,
@@ -47,10 +48,9 @@ pub fn scroll(
     let Some((_, layout)) = layout(state, viewport.0, viewport.1) else {
         return false;
     };
-    if layout
-        .scope_menu
-        .as_ref()
-        .is_some_and(|(rect, _)| rect.contains(point))
+    let over_menu = |rect: Option<&Rect>| rect.is_some_and(|rect| rect.contains(point));
+    if over_menu(layout.scope_menu.as_ref().map(|(rect, _)| rect))
+        || over_menu(layout.audio_menu.as_ref().map(|(rect, _)| rect))
     {
         return true;
     }
@@ -90,6 +90,7 @@ pub fn press(
     let hit = layout(state, viewport_w, viewport_h)
         .and_then(|(view, layout)| Some((layout.hit(point, &view)?, view, layout)));
     let menu_was_open = std::mem::take(&mut state.editor_ui.motion_timeline.scope_menu_open);
+    let audio_menu = state.editor_ui.motion_timeline.audio_menu.take();
     let Some((hit, view, layout)) = hit else {
         let in_inspector = state.property_panel_visible()
             && property_panel_rect(state, viewport_w, viewport_h).contains(point);
@@ -132,6 +133,47 @@ pub fn press(
             if tab != view.tab {
                 state.set_motion_timeline_tab(tab, None);
             }
+        }
+        TimelineHit::ReducedMotion => {
+            if state.allows_document_edit(
+                CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
+                now_ms,
+            ) {
+                state.set_reduced_motion(!view.reduced_motion);
+            }
+        }
+        TimelineHit::AudioMenu { node_id, track_id } => {
+            state.select_motion_lane(&node_id);
+            let track = Some((node_id, track_id));
+            if audio_menu != track {
+                state.editor_ui.motion_timeline.audio_menu = track;
+            }
+        }
+        TimelineHit::AudioMenuItem(row) => {
+            if let Some(menu) = &view.audio_menu {
+                motion_timeline_audio::activate(state, menu, row, viewport_h, now_ms);
+            }
+        }
+        TimelineHit::Audio {
+            node_id,
+            track_id,
+            start_ms,
+            trim,
+        } => {
+            state.select_motion_lane(&node_id);
+            let start_ms = start_ms as f64;
+            state.begin_motion_timeline_drag_at(
+                MotionTimelineDrag::Audio {
+                    node_id,
+                    track_id,
+                    trim,
+                    start_ms,
+                },
+                TimelineDragAnchor {
+                    pointer_ms,
+                    held_ms: start_ms,
+                },
+            );
         }
         TimelineHit::PlayPause => state.toggle_motion_playback(now_ms),
         TimelineHit::Loop => state.toggle_motion_loop(),
@@ -336,7 +378,9 @@ pub fn delete_keyframes(state: &mut EditorState) -> bool {
 pub fn drag_cursor(state: &EditorState) -> Option<CursorHint> {
     match state.editor_ui.motion_timeline.drag.as_ref()? {
         MotionTimelineDrag::Height { .. } => Some(CursorHint::ResizeNs),
-        MotionTimelineDrag::StripEnd { .. } => Some(CursorHint::ResizeEw),
+        MotionTimelineDrag::StripEnd { .. } | MotionTimelineDrag::Audio { trim: true, .. } => {
+            Some(CursorHint::ResizeEw)
+        }
         _ => None,
     }
 }
@@ -352,7 +396,9 @@ pub fn hover_cursor(
     let (view, layout) = layout(state, viewport_w, viewport_h)?;
     match layout.hit(point, &view)? {
         TimelineHit::ResizeEdge => Some(CursorHint::ResizeNs),
-        TimelineHit::StripEnd { .. } => Some(CursorHint::ResizeEw),
+        TimelineHit::StripEnd { .. } | TimelineHit::Audio { trim: true, .. } => {
+            Some(CursorHint::ResizeEw)
+        }
         _ => None,
     }
 }

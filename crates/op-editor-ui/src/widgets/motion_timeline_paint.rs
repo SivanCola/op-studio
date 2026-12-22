@@ -55,6 +55,9 @@ pub fn paint_motion_timeline(
     cx.backend.restore();
     // The screen dropdown rises over the canvas, outside the panel's clip.
     paint_scope_menu(cx, theme, &layout, view);
+    if let (Some(menu), Some(rects)) = (&view.audio_menu, &layout.audio_menu) {
+        menu.paint(cx, theme, rects);
+    }
 }
 
 /// Renders the underlying `jian_kit::TimelineView` frame surface synced to the
@@ -164,7 +167,7 @@ fn paint_header(
     }
     if view.audio_busy {
         let rect = Rect::xywh(
-            layout.rect.origin.x + 436.0,
+            layout.reduced_motion.origin.x + layout.reduced_motion.size.x + 12.0,
             layout.rect.origin.y + 33.0,
             300.0,
             23.0,
@@ -238,19 +241,41 @@ fn paint_header(
             );
         }
     }
+    let switch = layout.reduced_motion;
+    jian_widgets::components::checkbox::Checkbox {
+        checked: view.reduced_motion,
+        enabled: true,
+    }
+    .paint(
+        cx.backend,
+        Rect::xywh(switch.origin.x + 4.0, switch.origin.y + 4.0, 16.0, 16.0),
+        &crate::widgets::button::tokens_from_theme(theme),
+    );
+    if layout.reduced_motion_label {
+        text(
+            cx,
+            op_i18n::translate(view.locale, "motion.timeline.reduced"),
+            switch.origin.x + 26.0,
+            switch,
+            12.0,
+            theme.foreground,
+        );
+    }
     let time = format!(
         "{:.2} s / {:.2} s",
         view.playhead_ms / 1000.0,
         view.clip_ms / 1000.0
     );
-    text(
-        cx,
-        &time,
-        layout.time.origin.x + 4.0,
-        layout.time,
-        12.0,
-        theme.muted_foreground,
-    );
+    if layout.time.size.x > 0.0 {
+        text(
+            cx,
+            &time,
+            layout.time.origin.x + 4.0,
+            layout.time,
+            12.0,
+            theme.muted_foreground,
+        );
+    }
     if view.playing {
         // Pause: two bars.
         let r = layout.play;
@@ -375,6 +400,18 @@ fn paint_lanes(
                 4.0,
                 if track.muted { theme.muted } else { iteration },
             );
+            if let Some(grip) = row_layout.trim_handle {
+                cx.backend.fill_round_rect(
+                    Rect::xywh(
+                        grip.origin.x + 2.0,
+                        grip.origin.y + 2.0,
+                        2.0,
+                        grip.size.y - 4.0,
+                    ),
+                    1.0,
+                    theme.foreground,
+                );
+            }
             continue;
         }
         let Some(strip) = row.strip() else {
@@ -427,7 +464,13 @@ fn paint_label(cx: &mut PaintCx<'_>, theme: &Theme, row: &TimelineRow, layout: &
         TimelineLane::Strip { .. } => theme.foreground,
         _ => theme.muted_foreground,
     };
-    let right = layout.label.origin.x + layout.label.size.x - 8.0;
+    if let Some(button) = layout.menu_button {
+        icon(cx, Icon::MoreHorizontal, button, theme.muted_foreground);
+    }
+    let right = layout.menu_button.map_or(
+        layout.label.origin.x + layout.label.size.x - 8.0,
+        |button| button.origin.x,
+    );
     let label = text_metrics::fit_chrome(cx.backend, &row.label, right - layout.label_x, 12.0);
     text(cx, &label, layout.label_x, layout.label, 12.0, color);
 }

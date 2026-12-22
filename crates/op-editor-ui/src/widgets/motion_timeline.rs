@@ -9,8 +9,10 @@
 //! Every state change goes through `op_editor_core`'s shared timeline
 //! transitions, so the hosts only add input plumbing.
 
+use crate::widgets::motion_timeline_audio::{previewed, AudioMenu};
 use crate::widgets::motion_timeline_rows;
 use crate::widgets::property_panel_interactions::tr;
+use jian_ops_schema::motion::MotionPreference;
 use op_editor_core::editor_ui_state::{MotionTimelineDrag, MotionTimelineTab, TimelineKeyframeRef};
 use op_editor_core::motion_timeline_projection::{manual_ids, TimelineStrip};
 use op_editor_core::motion_timeline_scope::{motion_node_label, MotionScreen};
@@ -105,6 +107,10 @@ pub struct MotionTimelineView {
     pub scope_id: Option<String>,
     /// The screens the header dropdown lists, when it is open.
     pub scope_menu: Option<Vec<MotionScreen>>,
+    /// The open menu of a recording.
+    pub audio_menu: Option<AudioMenu>,
+    /// The document asks for reduced motion.
+    pub reduced_motion: bool,
     /// Every strip of the tab, drag-previewed, in document order.
     pub strips: Vec<TimelineStrip>,
     pub rows: Vec<TimelineRow>,
@@ -148,14 +154,17 @@ impl MotionTimelineView {
                         depth: 0,
                         lane: TimelineLane::Audio {
                             node_id: owner.to_owned(),
-                            track: track.clone(),
+                            track: previewed(track, owner, timeline.drag.as_ref()),
                         },
                     })
                     .collect();
             audio_rows.append(&mut rows);
             rows = audio_rows;
         }
+        let manual_ids = scope.map(manual_ids).unwrap_or_default();
         Self {
+            audio_menu: AudioMenu::for_editor(state, &manual_ids),
+            reduced_motion: state.doc.motion == Some(MotionPreference::Reduced),
             audio_busy: timeline.audio_busy || timeline.audio_preview_busy,
             locale: state.editor_ui.locale,
             scope_label: scope.map(motion_node_label),
@@ -172,7 +181,7 @@ impl MotionTimelineView {
             scroll_y: timeline.vertical_scroll.offset,
             tab: timeline.tab,
             manual_id: timeline.manual_id.clone(),
-            manual_ids: scope.map(manual_ids).unwrap_or_default(),
+            manual_ids,
             playing: timeline.playing,
             looping: timeline.looping,
             selection: timeline.selection.clone(),
