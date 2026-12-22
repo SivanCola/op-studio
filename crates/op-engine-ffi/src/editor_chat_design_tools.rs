@@ -57,10 +57,29 @@ fn strip_parameter_help(value: &mut serde_json::Value) {
     }
 }
 
+/// `update_3d_scene` arguments that take the same fields as part of a
+/// `create_3d_scene` argument, and the wording that replaces them in
+/// discovery. Together they would fill half of its budget twice.
+const SHARED_3D_ARGUMENTS: [(&str, &str); 2] = [
+    ("part", "Fields of a create_3d_scene scene.parts item."),
+    ("rig", "Same as create_3d_scene scene.rig."),
+];
+
+fn refer_to_create_3d_scene(schema: &mut serde_json::Value) {
+    for (argument, wording) in SHARED_3D_ARGUMENTS {
+        if let Some(slot) = schema.pointer_mut(&format!("/properties/{argument}")) {
+            *slot = serde_json::json!({"type": "object", "description": wording});
+        }
+    }
+}
+
 fn search_descriptor(tool: ChatToolDef) -> String {
     let mut schema: serde_json::Value = serde_json::from_str(&tool.input_schema_json)
         .expect("design tool schemas are validated JSON");
     strip_parameter_help(&mut schema);
+    if tool.name == "update_3d_scene" {
+        refer_to_create_3d_scene(&mut schema);
+    }
     let summary = match tool.name.as_str() {
         // Keep discovery compact, preserving the complete parameter schemas.
         "get_editor_state" => "Inspect page and selection.",
@@ -169,6 +188,9 @@ mod tests {
             let mut expected: serde_json::Value =
                 serde_json::from_str(&tool.input_schema_json).unwrap();
             strip_parameter_help(&mut expected);
+            if tool.name == "update_3d_scene" {
+                refer_to_create_3d_scene(&mut expected);
+            }
             assert_eq!(entry["inputSchema"], expected, "{}", tool.name);
             if tool.name == "create_3d_scene" {
                 let parts = &entry["inputSchema"]["properties"]["scene"]["properties"]["parts"];
@@ -176,6 +198,23 @@ mod tests {
                 assert!(parts["items"]["properties"]["surface"]["oneOf"].is_array());
             }
         }
+    }
+
+    #[test]
+    fn arguments_discovery_refers_to_really_are_the_same() {
+        let schema = |name: &str| -> serde_json::Value {
+            let tool = mobile_tools().find(|tool| tool.name == name).unwrap();
+            let mut schema = serde_json::from_str(&tool.input_schema_json).unwrap();
+            strip_parameter_help(&mut schema);
+            schema
+        };
+        let (create, update) = (schema("create_3d_scene"), schema("update_3d_scene"));
+        let scene = &create["properties"]["scene"]["properties"];
+        let (item, part) = (&scene["parts"]["items"], &update["properties"]["part"]);
+        assert!(item["properties"].is_object());
+        assert_eq!(part["properties"], item["properties"]);
+        assert!(scene["rig"]["properties"].is_object());
+        assert_eq!(update["properties"]["rig"], scene["rig"]);
     }
 
     #[test]
