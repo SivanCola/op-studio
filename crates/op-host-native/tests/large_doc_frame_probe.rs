@@ -129,11 +129,7 @@ fn large_doc_frame_times() {
     }
 }
 
-/// Model the dense board overview in #349. Assert cache reuse and eventual
-/// quiescence rather than a machine-specific wall-clock threshold.
-#[test]
-#[ignore = "requires a headless wgpu adapter"]
-fn dense_board_drag_and_pinch() {
+fn dense_boards() -> WidgetHostNative {
     use serde_json::json;
 
     let boards: Vec<_> = (0..100)
@@ -169,6 +165,15 @@ fn dense_board_drag_and_pinch() {
         jian_ops_schema::load_str(&doc).unwrap().value,
     ));
     host.fit_content_to_viewport(WIDTH, HEIGHT);
+    host
+}
+
+/// Model the dense board overview in #349. Assert cache reuse and eventual
+/// quiescence rather than a machine-specific wall-clock threshold.
+#[test]
+#[ignore = "requires a headless wgpu adapter"]
+fn dense_board_drag_and_pinch() {
+    let mut host = dense_boards();
     let mut renderer = WgpuDesktopRenderer::new_headless(WIDTH as u32, HEIGHT as u32, DPI).unwrap();
     let mut paint = |host: &mut WidgetHostNative| {
         let start = Instant::now();
@@ -230,4 +235,57 @@ fn dense_board_drag_and_pinch() {
     host.set_now_ms(host.next_animation_deadline_ms().expect("pinch restore"));
     eprintln!("settle: {:?}", paint(&mut host));
     assert_eq!(host.next_animation_deadline_ms(), None);
+}
+
+/// Shrink *below* the recorded zoom, exposing new content on every tick.
+/// The in/out sweep above only returns to the original fit.
+#[test]
+#[ignore = "requires a headless wgpu adapter"]
+fn dense_board_zoom_out() {
+    use op_editor_ui::Point2D;
+    let mut host = dense_boards();
+    let (left, top, w, h) = op_editor_ui::widgets::host_canvas_geometry::canvas_region(
+        host.editor_state(),
+        WIDTH,
+        HEIGHT,
+    );
+    let center = Point2D::new(w * 0.57, h * 0.45);
+    let (x, y) = (left + center.x, top + center.y);
+    host.editor_state_mut().viewport.zoom_at(center, 225.);
+    let mut renderer = WgpuDesktopRenderer::new_headless(WIDTH as u32, HEIGHT as u32, DPI).unwrap();
+    renderer.paint_host_to_rgba8(&mut host).unwrap();
+    let mut shrink = Vec::new();
+    let mut input = Vec::new();
+    let mut record = Vec::new();
+    let start = Instant::now();
+    for _ in 0..30 {
+        host.set_now_ms(start.elapsed().as_millis() as u64);
+        let tick = Instant::now();
+        assert!(host.apply_pinch_gesture(x, y, -6.0, WIDTH, HEIGHT));
+        input.push(tick.elapsed());
+        let paint = Instant::now();
+        renderer
+            .paint_to_rgba8(|backend| {
+                let t = Instant::now();
+                host.paint(backend, WIDTH, HEIGHT);
+                record.push(t.elapsed());
+            })
+            .unwrap();
+        shrink.push(paint.elapsed());
+    }
+    summarize("outward-input", &mut input);
+    summarize("outward-record", &mut record);
+    summarize("outward", &mut shrink);
+    eprintln!("outward cache: {:?}", host.pan_cache_stats());
+    host.set_now_ms(
+        host.next_animation_deadline_ms()
+            .expect("final exact frame"),
+    );
+    let start = Instant::now();
+    let settled = renderer.paint_host_to_rgba8(&mut host).unwrap();
+    eprintln!("outward settle: {:?}", start.elapsed());
+    assert_eq!(host.next_animation_deadline_ms(), None);
+    if let Some(path) = std::env::var_os("OP_PERF_SETTLED") {
+        std::fs::write(path, &settled).unwrap();
+    }
 }

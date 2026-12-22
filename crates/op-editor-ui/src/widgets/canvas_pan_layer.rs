@@ -27,6 +27,15 @@ pub enum DragPatch {
     Drop { index: usize },
 }
 
+/// The outer band of a zoom preview, recorded at a coarser scale than
+/// the center. Its bounds are relative to the document origin at that zoom.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZoomBorder {
+    pub key: u64,
+    pub zoom: f32,
+    pub bounds: Rect,
+}
+
 /// A retained layer covering `bounds` (canvas-space logical px at the
 /// current pan). The host changes `key` whenever the layer's content would.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -41,6 +50,7 @@ pub struct CanvasPanLayer {
     /// A draw-only projection of an existing layer. Bounds describe its
     /// destination, while this scale identifies the original raster.
     pub preview_from_zoom: Option<f32>,
+    pub border: Option<ZoomBorder>,
     pub patch: Option<DragPatch>,
 }
 
@@ -72,11 +82,20 @@ impl CanvasViewport<'_> {
         let dpi = cx.backend.dpi_scale();
         if let Some(zoom) = layer.preview_from_zoom {
             let key = self.pan_layer_key(layer.key, dpi, zoom, None);
-            if moving.is_some() || !cx.backend.draw_cached_layer(key, layer.bounds) {
+            if moving.is_some() {
                 return false;
             }
-            // Zooming out reveals strips outside the projected raster.
-            self.paint_exposed(cx, rect, rect, layer.bounds, None);
+            let covered = layer
+                .border
+                .filter(|_| self.canvas_background.a == 1.0)
+                .and_then(|border| self.paint_zoom_border(cx, rect, layer.bounds, border))
+                .unwrap_or(layer.bounds);
+            if !cx.backend.draw_cached_layer(key, layer.bounds) {
+                // A border can only have drawn over an opaque background.
+                // A direct document pass will cover it on a source miss.
+                return false;
+            }
+            self.paint_exposed(cx, rect, rect, covered, None);
             return true;
         }
         let key = self.pan_layer_key(layer.key, dpi, self.viewport.zoom, hidden);
@@ -102,6 +121,55 @@ impl CanvasViewport<'_> {
             self.paint_roots(cx, rect, rect, std::slice::from_ref(root), overlay);
         }
         true
+    }
+
+    /// Draw the border beneath the sharp center. Only the border is ever
+    /// sampled from this texture, so reversing a pinch cannot blur the center.
+    fn paint_zoom_border(
+        &self,
+        cx: &mut PaintCx<'_>,
+        rect: Rect,
+        center: Rect,
+        border: ZoomBorder,
+    ) -> Option<Rect> {
+        let ratio = self.viewport.zoom / border.zoom;
+        let dest = Rect {
+            origin: self.viewport_origin(rect) + border.bounds.origin * ratio,
+            size: border.bounds.size * ratio,
+        };
+        let key = self.pan_layer_key(border.key, cx.backend.dpi_scale(), border.zoom, None);
+        if cx.backend.draw_cached_layer(key, dest) {
+            return Some(dest);
+        }
+        let target = Rect {
+            origin: Point2D::ZERO,
+            size: border.bounds.size,
+        };
+        if !cx.backend.begin_cached_layer(key, target) {
+            return None;
+        }
+        let mut view = Self::from_scene(
+            self.scene,
+            op_editor_core::Viewport {
+                zoom: border.zoom,
+                pan_x: -border.bounds.origin.x,
+                pan_y: -border.bounds.origin.y,
+            },
+            self.theme,
+        );
+        view.show_grid = self.show_grid;
+        view.canvas_background = self.canvas_background;
+        view.focused_board = self.focused_board.clone();
+        view.now_ms = self.now_ms;
+        // Leave an overlap for filtering at the edge of the center texture.
+        let inset = Point2D::splat(2.0);
+        let inner = Rect {
+            origin: (center.origin - dest.origin) / ratio + inset,
+            size: (center.size / ratio - 2.0 * inset).max(Point2D::ZERO),
+        };
+        view.paint_exposed(cx, target, target, inner, None);
+        cx.backend.end_cached_layer();
+        cx.backend.draw_cached_layer(key, dest).then_some(dest)
     }
 
     /// A failed lookup leaves the recording untouched for a full redraw.

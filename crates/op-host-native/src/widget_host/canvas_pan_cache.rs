@@ -12,7 +12,7 @@
 
 use super::WidgetHostNative;
 use op_editor_ui::layout_scene::SceneNode;
-use op_editor_ui::widgets::canvas_pan_layer::{CanvasPanLayer, DragPatch};
+use op_editor_ui::widgets::canvas_pan_layer::{CanvasPanLayer, DragPatch, ZoomBorder};
 use op_editor_ui::{Point2D, Rect};
 
 // On small pages a direct, exact draw is cheaper than retaining a separate
@@ -37,12 +37,48 @@ pub(in crate::widget_host) struct CanvasPanCache {
     offset_px: (i64, i64),
     size_px: (i64, i64),
     zoom: f32,
+    last_scale: f32,
+    border: Option<ZoomBorder>,
     dpi: f32,
     canvas_rect: Rect,
     // A drag background omits the moving board. Only a matching Drop
     // patch may convert it back to a full page.
     drag: Option<op_editor_core::NodeId>,
     patch: Option<DragPatch>,
+}
+
+const MIN_PREVIEW_SCALE: f32 = 0.75;
+
+impl CanvasPanCache {
+    /// A shrinking image exposes the same strips on successive ticks.
+    /// Render the outer band once at the minimum preview zoom into the
+    /// other viewport-sized texture. Keep the original in the first slot.
+    fn zoom_border(&mut self, scale: f32, pan: Point2D, builds: &mut u64) -> Option<ZoomBorder> {
+        let shrinking = scale < self.last_scale && self.last_scale < 1.0;
+        self.last_scale = scale;
+        if scale >= 1.0 {
+            return None;
+        }
+        let floor = MIN_PREVIEW_SCALE.max(op_editor_core::Viewport::MIN_ZOOM / self.zoom);
+        if self.border.is_none() && shrinking && scale < 0.98 && scale > floor {
+            let size = Point2D::new(self.size_px.0 as f32, self.size_px.1 as f32) / self.dpi;
+            let offset = Point2D::new(self.offset_px.0 as f32, self.offset_px.1 as f32) / self.dpi;
+            // A point d away from the pinch focus uncovers d * (1 - scale).
+            // Extrapolate from the observed gap. Any subsequent movement of
+            // the focus is handled by the ordinary exposed-strip painter.
+            let pivot = ((pan + offset * scale) / (1.0 - scale)).clamp(Point2D::ZERO, size);
+            *builds += 1;
+            self.border = Some(ZoomBorder {
+                key: *builds,
+                zoom: self.zoom * floor,
+                bounds: Rect {
+                    origin: offset * floor - pivot * (1.0 - floor),
+                    size,
+                },
+            });
+        }
+        self.border
+    }
 }
 
 impl WidgetHostNative {
@@ -172,7 +208,7 @@ impl WidgetHostNative {
         // A side panel opening shrinks the viewport but leaves document
         // pixels intact. The source keeps its original extent so we crop
         // it at 1:1 or repaint only strips exposed by a larger viewport.
-        let previous = self.pan_cache.take().filter(|c| {
+        let mut previous = self.pan_cache.take().filter(|c| {
             c.dpi == dpi
                 && match c.patch {
                     Some(DragPatch::Lift { .. }) => drag.is_some(),
@@ -183,11 +219,16 @@ impl WidgetHostNative {
         // Project the *original* sharp raster into the current viewport.
         // Never re-sample a preview into the cache (progressive blur). Large
         // changes get a fresh anchor to bound distortion and exposed area.
-        if let Some(cache) = previous.as_ref().filter(|c| {
+        if let Some(cache) = previous.as_mut().filter(|c| {
             zooming && c.zoom != zoom && c.canvas_rect == canvas_rect && c.patch.is_none()
         }) {
             let scale = zoom / cache.zoom;
-            if (0.75..=1.5).contains(&scale) {
+            if (MIN_PREVIEW_SCALE..=1.5).contains(&scale) {
+                let border = cache.zoom_border(
+                    scale,
+                    doc_origin - canvas_rect.origin,
+                    &mut self.pan_cache_builds,
+                );
                 let layer = CanvasPanLayer {
                     key: cache.key,
                     bounds: Rect::xywh(
@@ -198,6 +239,7 @@ impl WidgetHostNative {
                     ),
                     source: None,
                     preview_from_zoom: Some(cache.zoom),
+                    border,
                     patch: None,
                 };
                 self.pan_cache = previous;
@@ -218,12 +260,14 @@ impl WidgetHostNative {
                 && covers(offset_px.1, size_px.1, cache.offset_px.1, cache.size_px.1)
             {
                 cache.canvas_rect = canvas_rect;
+                cache.last_scale = 1.0;
                 self.pan_cache_blits += 1;
                 let layer = CanvasPanLayer {
                     key: cache.key,
                     bounds: at(cache.offset_px, cache.size_px),
                     source: None,
                     preview_from_zoom: None,
+                    border: None,
                     patch: None,
                 };
                 self.pan_cache = previous;
@@ -242,6 +286,8 @@ impl WidgetHostNative {
             offset_px,
             size_px,
             zoom,
+            last_scale: 1.0,
+            border: None,
             dpi,
             canvas_rect,
             drag,
@@ -252,6 +298,7 @@ impl WidgetHostNative {
             bounds: at(offset_px, size_px),
             source,
             patch,
+            border: None,
             preview_from_zoom: None,
         })
     }

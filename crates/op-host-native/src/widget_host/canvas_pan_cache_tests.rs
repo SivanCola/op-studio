@@ -214,3 +214,37 @@ fn independent_board_can_be_lifted_then_recomposited_on_release() {
     assert_eq!(dropped.patch, Some(DragPatch::Drop { index: 0 }));
     assert!(host.plan_pan_layer(canvas(), DPI).unwrap().patch.is_none());
 }
+
+#[test]
+fn sustained_shrink_records_one_viewport_sized_border_and_keeps_the_sharp_center() {
+    let mut host = dense_host();
+    let original = host.plan_pan_layer(canvas(), DPI).unwrap();
+    let mut border = None;
+    for i in 1..=12 {
+        host.set_now_ms(1_000 + i * 10);
+        let v = &mut host.editor_state_mut().viewport;
+        v.zoom = 1.0 - i as f32 * 0.02;
+        v.pan_x = (1.0 - v.zoom) * 300.;
+        v.pan_y = (1.0 - v.zoom) * 200.;
+        host.note_viewport_zoom_gesture();
+        let layer = host.plan_pan_layer(canvas(), DPI).unwrap();
+        assert_eq!(layer.key, original.key);
+        if i == 1 {
+            assert!(layer.border.is_none());
+        } else {
+            let band = layer.border.expect("shrink needs a border");
+            assert_ne!(band.key, original.key);
+            assert_eq!(band.bounds.size, original.bounds.size);
+            assert_eq!(band, *border.get_or_insert(band));
+        }
+    }
+    assert_eq!(host.pan_cache_stats().2, 2);
+    host.editor_state_mut().viewport.zoom = 1.1;
+    let reverse = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert!(reverse.border.is_none());
+    assert_eq!(reverse.key, original.key);
+    host.set_now_ms(2000);
+    let sharp = host.plan_pan_layer(canvas(), DPI).unwrap();
+    assert!(sharp.border.is_none() && sharp.preview_from_zoom.is_none());
+    assert_eq!(host.next_animation_deadline_ms(), None);
+}
