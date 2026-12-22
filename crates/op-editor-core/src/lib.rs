@@ -173,6 +173,7 @@ pub mod ref_resolve;
 pub mod rename;
 pub mod render_backend;
 pub mod request_snapshot;
+pub mod root_diff;
 pub mod save_name_keyboard;
 pub mod scene_template_append;
 pub mod scene_template_catalog;

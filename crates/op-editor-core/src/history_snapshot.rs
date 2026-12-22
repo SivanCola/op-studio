@@ -379,26 +379,12 @@ fn share_children(current: &[PenNode], prev: Option<&[Arc<PenNode>]>) -> Vec<Arc
     let Some(prev) = prev else {
         return current.iter().map(|n| Arc::new(n.clone())).collect();
     };
-    let mut id_map: Option<HashMap<&str, &Arc<PenNode>>> = None;
     current
         .iter()
-        .enumerate()
-        .map(|(i, node)| {
-            // Index fast path: same slot, same id, deep-equal.
-            if let Some(prev_arc) = prev.get(i) {
-                if prev_arc.id_str() == node.id_str() && prev_arc.as_ref() == node {
-                    return Arc::clone(prev_arc);
-                }
-            }
-            // Id-keyed fallback (allocates a small map — the
-            // allocation-free claim applies to the index walk only).
-            let map = id_map.get_or_insert_with(|| prev.iter().map(|a| (a.id_str(), a)).collect());
-            if let Some(&prev_arc) = map.get(node.id_str()) {
-                if prev_arc.as_ref() == node {
-                    return Arc::clone(prev_arc);
-                }
-            }
-            Arc::new(node.clone())
+        .zip(crate::root_diff::unchanged_roots(current, prev))
+        .map(|(node, same)| match same {
+            Some(index) => Arc::clone(&prev[index]),
+            None => Arc::new(node.clone()),
         })
         .collect()
 }
