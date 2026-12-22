@@ -57,6 +57,8 @@ pub enum SupportedNodeField {
     Transition,
     /// Keyframe animations, as one list.
     Animations,
+    /// A container's embedded soundtracks, as one list.
+    AudioTracks,
 }
 
 impl SupportedNodeField {
@@ -89,6 +91,7 @@ impl SupportedNodeField {
             Self::Model3d => "explain",
             Self::Transition => "transition",
             Self::Animations => "animations",
+            Self::AudioTracks => "audioTracks",
         }
     }
 
@@ -128,6 +131,7 @@ impl SupportedNodeField {
             "explain" => Self::Model3d,
             "transition" => Self::Transition,
             "animations" => Self::Animations,
+            "audioTracks" => Self::AudioTracks,
             _ => return None,
         })
     }

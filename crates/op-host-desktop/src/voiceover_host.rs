@@ -6,7 +6,8 @@ use op_editor_core::audio_tracks::{audio_tracks, AudioTrack};
 use op_editor_core::motion_edit::MotionCommand;
 use op_editor_core::walkers::find_node;
 use op_editor_core::{
-    CollabDocumentMutation, CollabEditSource, CollabGateAction, CollabUnsupportedFeature, NodeId,
+    CollabDocumentMutation, CollabEditSource, CollabGateAction, CollabGateReason, CollabNodeField,
+    NodeId,
 };
 use std::sync::mpsc::{self, Receiver};
 
@@ -16,13 +17,22 @@ pub(crate) struct AudioJob {
     result: Receiver<Result<AudioTrack, op_audio::AudioError>>,
 }
 
+const ADD_TRACK: CollabGateAction = CollabGateAction::Document(
+    CollabDocumentMutation::NodeProperty(CollabNodeField::AudioTracks),
+);
+
 fn allowed(app: &mut DesktopApp) -> bool {
-    app.host.gate_collaboration_action(
-        CollabGateAction::Document(CollabDocumentMutation::Unsupported(
-            CollabUnsupportedFeature::UnsupportedNodeProperty,
-        )),
-        CollabEditSource::User,
-    )
+    app.host
+        .gate_collaboration_action(ADD_TRACK, CollabEditSource::User)
+}
+
+/// Whether a finished recording must wait for a shared edit to complete: one
+/// still being confirmed, or a gesture in progress. Either ends with another
+/// redraw, which tries again.
+fn must_wait(app: &DesktopApp) -> bool {
+    let collab = &app.host.editor_state().editor_ui.collab;
+    app.collab_runtime.local_edit_in_flight()
+        || collab.gate(ADD_TRACK, CollabEditSource::User) == Err(CollabGateReason::PendingEdit)
 }
 
 fn show_error(app: &DesktopApp, detail: &str) {
@@ -32,6 +42,9 @@ fn show_error(app: &DesktopApp, detail: &str) {
 
 pub(crate) fn drain(app: &mut DesktopApp) -> bool {
     let mut changed = false;
+    if app.voiceover_job.is_some() && must_wait(app) {
+        return false;
+    }
     if let Some(job) = app.voiceover_job.take() {
         match job.result.try_recv() {
             Ok(result) => {
@@ -64,6 +77,7 @@ pub(crate) fn drain(app: &mut DesktopApp) -> bool {
                                     Some(id.clone()),
                                 ),
                             };
+                            let shared = app.collab_runtime.begin_local_edit(&mut app.host);
                             let state = app.host.editor_state_mut();
                             let id = NodeId::new(&job.request.node_id);
                             let mut tracks = find_node(state.active_children(), &id)
@@ -71,12 +85,15 @@ pub(crate) fn drain(app: &mut DesktopApp) -> bool {
                                 .unwrap_or_default()
                                 .to_vec();
                             tracks.push(track);
-                            if let Err(error) =
+                            let added =
                                 state.apply_motion_edits(vec![MotionCommand::SetAudioTracks {
                                     node_id: id,
                                     tracks,
-                                }])
-                            {
+                                }]);
+                            if shared {
+                                app.collab_runtime.finish_local_edit(&mut app.host);
+                            }
+                            if let Err(error) = added {
                                 show_error(app, &error.to_string());
                             }
                         }

@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use jian_ops_schema::{
+    audio::AudioTrack,
     motion::{validate_animations, NodeAnimation},
     node::PenNode,
 };
@@ -145,6 +146,7 @@ pub(crate) fn validate_new_node(node: &PenNode) -> Result<(), DiffError> {
         SupportedNodeField::Stroke,
         SupportedNodeField::Content,
         SupportedNodeField::Animations,
+        SupportedNodeField::AudioTracks,
     ] {
         if let Some(value) = map.get(field.wire_name()) {
             validate_field_value(id, field, Some(value))?;
@@ -213,7 +215,8 @@ fn field_allowed(node: &PenNode, field: SupportedNodeField) -> bool {
     match node {
         PenNode::Frame(_) | PenNode::Group(_) | PenNode::Rectangle(_) => matches!(
             field,
-            Field::Width
+            Field::AudioTracks
+                | Field::Width
                 | Field::Height
                 | Field::MinWidth
                 | Field::MaxWidth
@@ -257,6 +260,13 @@ fn field_allowed(node: &PenNode, field: SupportedNodeField) -> bool {
     }
 }
 
+/// Only recordings embedded in the document travel to other people.
+fn supported_audio(tracks: &[AudioTrack]) -> bool {
+    let ids: BTreeSet<&str> = tracks.iter().map(|track| track.id.as_str()).collect();
+    ids.len() == tracks.len()
+        && (tracks.iter()).all(|track| track.source.starts_with("data:audio/"))
+}
+
 fn validate_field_value(
     node_id: &str,
     field: SupportedNodeField,
@@ -269,6 +279,9 @@ fn validate_field_value(
         SupportedNodeField::Opacity => value.is_number(),
         SupportedNodeField::Animations => Vec::<NodeAnimation>::deserialize(value)
             .is_ok_and(|list| validate_animations(&list, "animations").is_ok()),
+        SupportedNodeField::AudioTracks => {
+            Vec::<AudioTrack>::deserialize(value).is_ok_and(|tracks| supported_audio(&tracks))
+        }
         SupportedNodeField::Width | SupportedNodeField::Height => {
             value.is_number() || matches!(value.as_str(), Some("fit_content" | "fill_container"))
         }

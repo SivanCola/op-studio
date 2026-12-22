@@ -98,13 +98,12 @@ pub enum MotionCommand {
 impl MotionCommand {
     /// What this writes, as far as a shared session is concerned.
     pub fn collab_mutation(&self) -> CollabDocumentMutation {
-        use CollabUnsupportedFeature as Unsupported;
         match self {
             Self::SetAudioTracks { .. } | Self::SetAudioTracksChecked { .. } => {
-                CollabDocumentMutation::Unsupported(Unsupported::ExternalAssets)
+                CollabDocumentMutation::NodeProperty(CollabNodeField::AudioTracks)
             }
             Self::SetPreference(_) => {
-                CollabDocumentMutation::Unsupported(Unsupported::RootMetadata)
+                CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::RootMetadata)
             }
             _ => CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
         }

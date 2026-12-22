@@ -137,3 +137,26 @@ fn animations_must_be_valid_to_be_shared() {
     );
     assert!(diff(&plain, &with(5.)).is_err());
 }
+
+#[test]
+fn only_embedded_recordings_can_be_shared() {
+    let with = |kind: &str, sources: &[&str]| -> PenDocument {
+        let tracks: Vec<_> = (sources.iter())
+            .map(|source| {
+                serde_json::json!({
+                    "id": source, "name": "Voice", "source": source, "durationMs": 900
+                })
+            })
+            .collect();
+        let mut node = serde_json::json!({ "type": kind, "id": "a" });
+        if !tracks.is_empty() {
+            node["audioTracks"] = tracks.into();
+        }
+        serde_json::from_value(serde_json::json!({ "version": "1.0", "children": [node] })).unwrap()
+    };
+    let (one, two) = ("data:audio/wav;base64,AAAA", "data:audio/mp3;base64,AAAA");
+    let shared = |sources: &[&str]| diff(&with("frame", &[]), &with("frame", sources)).is_ok();
+    assert!(shared(&[one, two]));
+    assert!(!shared(&["file:///Users/me/voice.wav"]));
+    assert!(!shared(&[one, one]));
+}

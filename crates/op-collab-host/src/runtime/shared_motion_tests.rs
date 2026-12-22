@@ -1,6 +1,8 @@
 //! Two peers animating the same layers.
 
 use jian_ops_schema::motion::{NodeAnimation, Transition};
+use op_editor_core::audio_tracks::audio_tracks;
+use op_editor_core::motion_edit::MotionCommand;
 use op_editor_core::motion_panel_edit::MotionPanelEdit;
 use op_editor_core::motion_presets::MotionPreset;
 use op_editor_core::walkers::find_node;
@@ -91,4 +93,32 @@ fn animations_two_people_add_at_once_are_both_kept() {
     pair.exchange_undo();
     pair.assert_same();
     assert_eq!(motion(pair.guest.editor_state(), &id).1, [theirs]);
+}
+
+fn add_recording(state: &mut EditorState, id: &NodeId, name: &str) {
+    let node = find_node(state.active_children(), id).unwrap();
+    let mut tracks = audio_tracks(node).to_vec();
+    let track = serde_json::json!({
+        "id": name, "name": name, "source": "data:audio/wav;base64,AAAA", "durationMs": 900
+    });
+    tracks.push(serde_json::from_value(track).unwrap());
+    let node_id = id.clone();
+    let command = MotionCommand::SetAudioTracks { node_id, tracks };
+    assert_eq!(state.apply_motion_edits(vec![command]), Ok(true));
+}
+
+#[test]
+fn recordings_two_people_add_at_once_are_both_kept() {
+    let mut pair = Pair::new();
+    let id = pair.create();
+    pair.guest_edit(|host| add_recording(host.editor_state_mut(), &id, "guest"));
+    let stale = pair.next_submit();
+    pair.owner_edit(|host| add_recording(host.editor_state_mut(), &id, "owner"));
+    pair.submit(stale);
+    pair.exchange();
+    pair.assert_same();
+    assert_eq!(pair.notice(), None);
+    let node = find_node(pair.guest.editor_state().active_children(), &id).unwrap();
+    let names: Vec<_> = audio_tracks(node).iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["owner", "guest"]);
 }

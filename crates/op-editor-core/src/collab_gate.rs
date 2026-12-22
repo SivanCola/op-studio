@@ -50,6 +50,7 @@ pub enum CollabNodeField {
     Model3d,
     /// Animations and transition.
     Motion,
+    AudioTracks,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -257,7 +257,7 @@ fn a_no_op_list_adds_no_undo_step() {
 }
 
 #[test]
-fn collaboration_carries_node_motion_but_not_audio_or_the_preference() {
+fn collaboration_carries_node_motion_and_audio_but_not_the_preference() {
     let transition = MotionCommand::SetTransition {
         node_id: id("a"),
         transition: None,
@@ -274,7 +274,7 @@ fn collaboration_carries_node_motion_but_not_audio_or_the_preference() {
         ),
         (
             audio,
-            CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::ExternalAssets),
+            CollabDocumentMutation::NodeProperty(CollabNodeField::AudioTracks),
         ),
         (
             preference,
