@@ -353,8 +353,10 @@ impl WidgetHostNative {
         if !self.editor_state.editor_ui.home_composer_owns_keyboard() {
             return false;
         }
-        if !text.is_empty() {
-            let home = &mut self.editor_state.editor_ui.home;
+        let home = &mut self.editor_state.editor_ui.home;
+        if text.is_empty() {
+            home.input.clear_composition();
+        } else {
             home.input.commit_text(text, self.now_ms);
             home.sync_committed_input();
         }

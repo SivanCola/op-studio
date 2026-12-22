@@ -24,7 +24,6 @@ pub fn input(host: &mut impl EditorHostSurface, text: &str) -> bool {
     }
     state.refresh_document_find();
     if let Some(f) = state.find.as_mut() {
-        f.input.clear_composition();
         f.insert(&text.replace(['\r', '\n'], " "));
     }
     host.host_mark_dirty();
@@ -70,6 +69,7 @@ pub fn key(
     w: f32,
     h: f32,
 ) -> bool {
+    let now_ms = host.host_now_ms();
     let state = host.host_editor_state_mut();
     if shortcut && !shift && key.eq_ignore_ascii_case("f") {
         let ui = &state.editor_ui;
@@ -90,6 +90,22 @@ pub fn key(
         }
         state.refresh_document_find();
         let f = state.find.as_mut().unwrap();
+        if f.input.composition().is_some() {
+            if key == "Escape" {
+                f.cancel_preedit(now_ms);
+                host.host_mark_dirty();
+                return true;
+            }
+            // Arrows, deletion and Enter belong to the candidate window.
+            if !shortcut {
+                return true;
+            }
+            if key.eq_ignore_ascii_case("a") {
+                f.cancel_preedit(now_ms);
+            } else {
+                return !key.eq_ignore_ascii_case("v");
+            }
+        }
         let rows = layout(w, h).1;
         match key {
             "Escape" => state.close_document_find(false),
@@ -115,9 +131,11 @@ pub fn key(
     true
 }
 pub fn press(host: &mut impl EditorHostSurface, x: f32, y: f32, w: f32, h: f32) -> bool {
-    let Some(f) = host.host_editor_state().find.as_ref() else {
+    let now_ms = host.host_now_ms();
+    let Some(f) = host.host_editor_state_mut().find.as_mut() else {
         return false;
     };
+    f.cancel_preedit(now_ms);
     let (panel, rows) = layout(w, h);
     let pos = Point2D::new(x, y) - panel.origin;
     let footer = HEADER + rows as f32 * ROW;

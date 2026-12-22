@@ -190,6 +190,19 @@ mod tests {
     }
 
     #[test]
+    fn document_find_empty_commit_preserves_the_selected_query() {
+        let mut host = WidgetHost::new();
+        host.editor_state.editor_ui.home.visible = false;
+        assert!(host.document_find_key("f", true, false));
+        assert!(host.apply_paste_text("查找"));
+        assert!(host.document_find_key("a", true, false));
+        assert!(host.apply_paste_text(""));
+        let input = &host.editor_state.find.as_ref().unwrap().input;
+        assert_eq!(input.text(), "查找");
+        assert!(input.is_select_all());
+    }
+
+    #[test]
     fn image_search_web_ime_anchor_tracks_the_persistent_caret() {
         let mut host = host_with_image();
         host.editor_state.editor_ui.image_panel.search_open = true;

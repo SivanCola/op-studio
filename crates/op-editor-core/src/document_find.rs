@@ -27,6 +27,7 @@ struct Entry {
 #[derive(Debug, Clone)]
 pub struct DocumentFind {
     pub input: TextInputState,
+    before_preedit: Option<TextInputState>,
     pub hits: Vec<Hit>,
     pub current: usize,
     pub top: usize,
@@ -108,11 +109,32 @@ fn index(state: &EditorState) -> Arc<[Entry]> {
 }
 
 impl DocumentFind {
+    pub fn set_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>, now_ms: u64) {
+        if text.is_empty() {
+            self.cancel_preedit(now_ms);
+            return;
+        }
+        // Starting composition consumes the selection. Restore the original
+        // query on cancel or before applying the final candidate exactly once.
+        self.before_preedit
+            .get_or_insert_with(|| self.input.clone());
+        let (start, end) = cursor.unwrap_or((text.len(), text.len()));
+        self.input.set_composing_text(text, start, end, now_ms);
+    }
+
+    pub fn cancel_preedit(&mut self, now_ms: u64) {
+        if let Some(previous) = self.before_preedit.take() {
+            self.input = previous;
+            self.input.touch(now_ms);
+        }
+    }
+
     fn rebuild(&mut self) {
         self.hits.clear();
         self.current = 0;
         self.top = 0;
-        let needle = self.input.text().trim().to_lowercase();
+        let query = self.before_preedit.as_ref().unwrap_or(&self.input);
+        let needle = query.text().trim().to_lowercase();
         if needle.is_empty() {
             return;
         }
@@ -151,10 +173,17 @@ impl DocumentFind {
         }
     }
     pub fn insert(&mut self, text: &str) {
+        self.cancel_preedit(0);
+        if text.is_empty() {
+            return;
+        }
         self.input.insert_str(text, 0);
         self.rebuild();
     }
     pub fn erase(&mut self, forward: bool) {
+        if self.input.composition().is_some() {
+            return;
+        }
         if forward {
             self.input.delete_forward(0)
         } else {
@@ -177,6 +206,7 @@ impl DocumentFind {
 impl EditorState {
     pub fn open_document_find(&mut self) {
         if let Some(f) = self.find.as_mut() {
+            f.cancel_preedit(0);
             f.input.select_all();
             return;
         }
@@ -188,6 +218,7 @@ impl EditorState {
             .map(|p| p.id.clone());
         self.find = Some(DocumentFind {
             input: TextInputState::default(),
+            before_preedit: None,
             hits: vec![],
             current: 0,
             top: 0,

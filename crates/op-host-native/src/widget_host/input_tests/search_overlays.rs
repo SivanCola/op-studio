@@ -293,6 +293,46 @@ fn icon_picker_header_drag_moves_the_panel() {
 }
 
 #[test]
+fn document_find_backspace_after_empty_preedit_keeps_a_valid_query() {
+    let mut host = WidgetHostNative::new();
+    host.editor_state_mut().editor_ui.home.visible = false;
+    assert!(host.document_find_key("f", true, false));
+    assert!(host.apply_ime_commit("查找"));
+    assert!(host.apply_ime_preedit("", None));
+    assert!(host.document_find_key("Backspace", false, false));
+    let find = host.editor_state().find.as_ref().unwrap();
+    assert_eq!(find.input.effective_text(), "查");
+    assert!(find.input.composition().is_none());
+}
+
+#[test]
+fn document_find_preedit_can_be_cancelled_or_replace_the_selection_once() {
+    let mut host = WidgetHostNative::new();
+    host.editor_state_mut().editor_ui.home.visible = false;
+    assert!(host.document_find_key("f", true, false));
+    assert!(host.apply_ime_commit("查找"));
+    assert!(host.document_find_key("ArrowLeft", false, true));
+    assert!(host.apply_ime_preedit("x", None));
+    assert!(host.apply_ime_preedit("xun", Some((3, 3))));
+    for key in ["Backspace", "Delete", "ArrowLeft", "Enter"] {
+        assert!(host.document_find_key(key, false, false));
+    }
+    let find = host.editor_state().find.as_ref().unwrap();
+    assert_eq!(find.input.effective_text(), "查xun");
+    assert!(host.document_find_key("Escape", false, false));
+    assert!(host.apply_ime_commit(""));
+    let input = &host.editor_state().find.as_ref().unwrap().input;
+    assert_eq!(input.highlight_range(), Some((3, 6)));
+    assert!(host.apply_ime_preedit("xun", None));
+    assert!(host.apply_ime_preedit("", None));
+    assert!(host.apply_ime_commit("询"));
+    assert_eq!(
+        host.editor_state().find.as_ref().unwrap().input.text(),
+        "查询"
+    );
+}
+
+#[test]
 fn document_find_ime_navigation_and_return_preserve_canvas_content() {
     let mut host = WidgetHostNative::new();
     let state = host.editor_state_mut();

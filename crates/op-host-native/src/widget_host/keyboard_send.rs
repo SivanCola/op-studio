@@ -10,6 +10,9 @@ use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHostNative {
     pub fn apply_send(&mut self) -> bool {
+        if self.composer_preedit_active() {
+            return true;
+        }
         if self.editor_state.editor_ui.home.visible {
             // The overlays Home opens own Enter above the sheet: the
             // settings modal falls through to its own ladder arm, the

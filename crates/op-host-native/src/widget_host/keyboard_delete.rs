@@ -13,6 +13,9 @@ use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 impl WidgetHostNative {
     pub fn apply_backspace(&mut self) -> bool {
+        if self.composer_preedit_active() {
+            return true;
+        }
         // Home's overlays own Backspace above the sheet draft (the same
         // precedence `apply_text` gives them).
         if self.editor_state.editor_ui.home.visible
@@ -296,6 +299,9 @@ impl WidgetHostNative {
     /// Delete — pops a char from rename / text-edit when active;
     /// otherwise deletes the selected node.
     pub fn apply_delete(&mut self) -> bool {
+        if self.composer_preedit_active() {
+            return true;
+        }
         if let Some(changed) = self.home_delete() {
             return changed;
         }

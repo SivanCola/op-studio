@@ -98,12 +98,19 @@ impl WidgetHostNative {
         self.input_active()
     }
 
-    /// `Ime::Preedit` — canvas text edit and chat paint inline composition;
+    pub(super) fn composer_preedit_active(&self) -> bool {
+        let state = &self.editor_state;
+        if state.editor_ui.home_composer_owns_keyboard() {
+            return state.editor_ui.home.input.composition().is_some();
+        }
+        state.chat.input.composition().is_some() && self.chat_input_owns_keyboard_pub()
+    }
+
+    /// `Ime::Preedit` — find, canvas text edit and chat paint inline composition;
     /// other inputs keep the legacy no-floating-overlay behavior.
     pub fn apply_ime_preedit(&mut self, text: &str, cursor: Option<(usize, usize)>) -> bool {
         if let Some(f) = self.editor_state.find.as_mut() {
-            f.input
-                .set_composition(text, cursor.map_or(text.len(), |p| p.0), self.now_ms);
+            f.set_preedit(text, cursor, self.now_ms);
             self.mark_dirty();
             return true;
         }
@@ -399,6 +406,32 @@ mod tests {
             .value;
         *h.editor_state_mut() = op_editor_core::EditorState::from_document(doc);
         assert!(h.editor_state_mut().start_text_edit(NodeId::new("t1")));
+    }
+
+    #[test]
+    fn preedit_owns_deletion_in_chat_and_home_until_commit_or_cancel() {
+        for home in [false, true] {
+            let mut h = host();
+            h.editor_state_mut().editor_ui.home.visible = home;
+            h.editor_state_mut().chat.focused = !home;
+            assert!(h.apply_ime_commit("查找"));
+            assert!(h.apply_ime_preedit("pin", None));
+            assert!(h.apply_backspace());
+            assert!(h.ime_anchor_rect(1200., 800.).is_some());
+            assert!(h.apply_delete());
+            assert!(h.apply_send());
+            let input = h.editor_state().active_text_input().unwrap();
+            assert_eq!(input.effective_text(), "查找pin");
+            assert!(h.apply_ime_commit("拼"));
+            assert_eq!(
+                h.editor_state().active_text_input().unwrap().text(),
+                "查找拼"
+            );
+            assert!(h.apply_ime_preedit("yin", None));
+            h.apply_ime_preedit("", None);
+            assert!(h.apply_backspace());
+            assert_eq!(h.editor_state().active_text_input().unwrap().text(), "查找");
+        }
     }
 
     #[test]
