@@ -33,6 +33,7 @@ impl WidgetHostNative {
         cancelled |= self.cancel_touch_panel_gesture();
 
         cancelled |= self.editor_state.editor_ui.pressed_button.take().is_some();
+        cancelled |= self.screen_scroll.grab.take().is_some();
         cancelled |= self
             .editor_state
             .editor_ui

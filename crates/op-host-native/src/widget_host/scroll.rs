@@ -330,6 +330,9 @@ impl WidgetHostNative {
         viewport_height: f32,
         zoom_intent: bool,
     ) -> bool {
+        if self.scroll_screen_strip(x, y, delta_y * 3.0, viewport_width, viewport_height) {
+            return true;
+        }
         if op_editor_ui::widgets::host_canvas_geometry::immersive_preview(&self.editor_state) {
             return self.preview_slideshow_active()
                 || self.wheel_over_canvas(

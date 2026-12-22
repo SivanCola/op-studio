@@ -119,6 +119,9 @@ impl WidgetHostNative {
                 self.slideshow_toolbar_hover(x, y, self.last_viewport_w, self.last_viewport_h);
             } else {
                 self.screen_switcher_hover(x, y, self.last_viewport_w, self.last_viewport_h);
+                if self.screen_scroll.grab.is_some() {
+                    return Some(true);
+                }
                 self.preview_switcher_hover(x, y, self.last_viewport_w, self.last_viewport_h);
             }
             if self.preview_dispatch_move(x, y) {

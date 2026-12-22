@@ -20,6 +20,10 @@ impl WidgetHostNative {
         viewport_height: f32,
     ) -> bool {
         let cancelled = self.cancel_native_touch_gestures();
+        let delta = if dx.abs() > dy.abs() { dx } else { dy };
+        if self.scroll_screen_strip(x, y, delta, viewport_width, viewport_height) {
+            return true;
+        }
         if let Some(scrolled) = self.scroll_home_surface(x, y, dy, viewport_width, viewport_height)
         {
             return scrolled || cancelled;

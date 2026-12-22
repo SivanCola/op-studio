@@ -250,7 +250,7 @@ mod scene_template_press;
 #[cfg(test)]
 mod scene_template_touch_tests;
 mod screen_switcher;
-#[cfg(all(test, not(target_os = "windows")))]
+#[cfg(all(test, any(not(target_os = "windows"), feature = "testing")))]
 mod screen_switcher_tests;
 mod scroll;
 #[cfg(test)]
@@ -561,6 +561,7 @@ pub struct WidgetHostNative {
     pub(in crate::widget_host) preview: Option<crate::preview::PreviewSession>,
     pub(in crate::widget_host) preview_device_frame: Option<preview_frame::DeviceFrame>,
     pub(in crate::widget_host) preview_scroll_y: f32,
+    screen_scroll: op_editor_ui::widgets::screen_switcher_pills::ScreenScroll,
     pub(in crate::widget_host) preview_manual_pick: Option<PreviewDeviceKind>,
     pub(in crate::widget_host) preview_surface_capture: Option<preview_frame::PreviewSurface>,
     /// Track M-1: an in-flight canvas ↔ device-frame merge animation —

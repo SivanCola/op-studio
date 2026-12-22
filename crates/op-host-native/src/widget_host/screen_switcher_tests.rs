@@ -134,6 +134,59 @@ fn press_hover_release_navigates_to_the_pressed_pill() {
 }
 
 #[test]
+fn overflowing_screens_scroll_drag_and_navigate_using_the_same_geometry() {
+    use op_editor_ui::widgets::screen_switcher_pills::ScreenStrip;
+    let _guard = test_lock();
+    let mut doc: serde_json::Value = serde_json::from_str(TWO_SCREEN_DOC_JSON).unwrap();
+    let screens = doc["pages"][0]["children"].as_array_mut().unwrap();
+    for index in 2..81 {
+        screens.push(serde_json::json!({
+            "type": "frame", "id": format!("screen{index}"), "name": format!("Page {index}"),
+            "screen": format!("/screen{index:02}"), "x": index * 500, "y": 0,
+            "width": 200, "height": 200, "children": []
+        }));
+    }
+    let mut host = host_with_doc(&doc.to_string());
+    let (width, height) = (1200.0, 800.0);
+    assert!(host.enter_preview((width, height)));
+    let canvas = host.preview_canvas_rect(width, height);
+    let strip = ScreenStrip::new(canvas, 81, Some(0), host.screen_scroll);
+    let (left, top) = center(strip.row);
+    let viewport = host.editor_state.viewport;
+    assert!(host.apply_wheel(left, top, -16.0, width, height));
+    let moved = ScreenStrip::new(canvas, 81, Some(0), host.screen_scroll);
+    assert!(moved.offset > 0.0);
+    assert!(host.apply_pan_gesture(left, top, 100.0, 0.0, width, height));
+    assert_eq!(
+        ScreenStrip::new(canvas, 81, Some(0), host.screen_scroll).offset,
+        0.0
+    );
+    assert_eq!(host.editor_state.viewport, viewport);
+    let (start, track_y) = center(strip.thumb);
+    assert!(host.apply_press(start, track_y, width, height));
+    assert!(host.screen_scroll.grab.is_some());
+    host.apply_cursor_move(width + 40.0, track_y);
+    assert!(host.apply_release_with_viewport(width, height));
+    assert!(host.screen_scroll.grab.is_none());
+    let end = ScreenStrip::new(canvas, 81, Some(0), host.screen_scroll);
+    assert_eq!(end.offset, end.limit);
+    let (last, top) = center(ScreenSwitcherPills::pill_rects(end.content, 81)[80]);
+    assert!(host.apply_press(last, top, width, height));
+    assert_eq!(
+        host.editor_state.editor_ui.preview.screen_switcher_pressed,
+        Some(80)
+    );
+    assert!(host.apply_release_with_viewport(width, height));
+    assert!(host.preview.as_mut().unwrap().reconcile(1000).switched);
+    assert_eq!(
+        host.preview.as_ref().unwrap().current_path_for_test(),
+        "/screen80"
+    );
+    let active = ScreenStrip::new(canvas, 81, Some(80), Default::default());
+    assert_eq!(active.offset, active.limit);
+}
+
+#[test]
 fn release_off_the_pressed_pill_does_not_navigate() {
     let _guard = test_lock();
     let mut host = app_mode_host();

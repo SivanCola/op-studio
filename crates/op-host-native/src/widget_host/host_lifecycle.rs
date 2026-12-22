@@ -87,6 +87,7 @@ impl WidgetHostNative {
             preview: None,
             preview_device_frame: None,
             preview_scroll_y: 0.0,
+            screen_scroll: Default::default(),
             preview_manual_pick: None,
             preview_surface_capture: None,
             preview_mode_transition: None,

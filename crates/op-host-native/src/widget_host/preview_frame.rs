@@ -38,6 +38,7 @@ impl super::WidgetHostNative {
     }
 
     pub(crate) fn clear_device_preview_state(&mut self) {
+        self.screen_scroll = Default::default();
         self.preview_device_frame = None;
         self.preview_scroll_y = 0.0;
         self.sync_in_view_viewport();
