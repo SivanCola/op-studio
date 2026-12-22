@@ -655,10 +655,10 @@ fn every_unexpressible_paint_takes_the_raster_path_with_a_stated_reason() {
         (
             "composite widget",
             Box::new(|n: &mut SceneNode| {
-                n.widget = Some(SceneWidget {
+                n.widget = Some(Box::new(SceneWidget {
                     kind: "switch".into(),
                     ..SceneWidget::default()
-                });
+                }));
             }),
         ),
         (
@@ -777,10 +777,10 @@ fn the_slide_reports_what_it_structured_and_what_it_could_not() {
 #[test]
 fn a_board_with_nothing_expressible_degrades_to_a_single_image() {
     let mut b = board(vec![text_node("t", 10.0, 10.0, "lost")]);
-    b.widget = Some(SceneWidget {
+    b.widget = Some(Box::new(SceneWidget {
         kind: "switch".into(),
         ..SceneWidget::default()
-    });
+    }));
 
     let markup = markup_of(b);
 

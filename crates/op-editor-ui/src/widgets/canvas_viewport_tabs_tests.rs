@@ -6,7 +6,7 @@ use crate::{Point2D, Rect};
 
 fn tabs_node(value: Option<&str>) -> SceneNode {
     let mut node = SceneNode::leaf("tabs", NodeKind::Frame);
-    node.widget = Some(SceneWidget {
+    node.widget = Some(Box::new(SceneWidget {
         kind: "tabs".into(),
         value_str: value.map(str::to_owned),
         options: vec![
@@ -20,7 +20,7 @@ fn tabs_node(value: Option<&str>) -> SceneNode {
             },
         ],
         ..Default::default()
-    });
+    }));
     node.children = vec![
         SceneNode::leaf("overview-panel", NodeKind::Frame),
         SceneNode::leaf("details-panel", NodeKind::Frame),

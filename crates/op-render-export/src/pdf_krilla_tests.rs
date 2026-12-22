@@ -297,13 +297,13 @@ fn krilla_pdf_invokes_local_raster_callback_at_2x_for_non_vector_effects() {
     let mut shader_node = SceneNode::leaf("shader-box", NodeKind::Rect);
     shader_node.bounds = Rect::xywh(0.0, 0.0, 80.0, 60.0);
     shader_node.fill_type = SceneFillType::Shader;
-    shader_node.shader = Some(SceneShader {
+    shader_node.shader = Some(Box::new(SceneShader {
         sample_time: None,
         sksl: "half4 main(float2 p){ return half4(1.0); }".into(),
         uniforms: Vec::new(),
         opacity: 1.0,
         fallback: Color::BLACK,
-    });
+    }));
 
     let mut mesh_node = SceneNode::leaf("mesh-box", NodeKind::Rect);
     mesh_node.bounds = Rect::xywh(100.0, 0.0, 80.0, 60.0);

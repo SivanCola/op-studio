@@ -177,7 +177,7 @@ fn wgpu_end_to_end_krilla_pdf_combines_vectors_text_and_2x_local_raster_fallback
     let mut shader_node = SceneNode::leaf("shader-card", NodeKind::Rect);
     shader_node.bounds = Rect::xywh(0.0, 0.0, 64.0, 48.0);
     shader_node.fill_type = SceneFillType::Shader;
-    shader_node.shader = Some(SceneShader {
+    shader_node.shader = Some(Box::new(SceneShader {
         sample_time: None,
         sksl:
             "uniform float2 size; half4 main(float2 p){ return half4(p.x/size.x, 0.2, 0.8, 1.0); }"
@@ -190,7 +190,7 @@ fn wgpu_end_to_end_krilla_pdf_combines_vectors_text_and_2x_local_raster_fallback
             b: 0.8,
             a: 1.0,
         },
-    });
+    }));
 
     let mut mesh_node = SceneNode::leaf("mesh-card", NodeKind::Rect);
     mesh_node.bounds = Rect::xywh(80.0, 0.0, 64.0, 48.0);

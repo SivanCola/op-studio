@@ -104,13 +104,13 @@ fn shader_time_follows_the_paused_playhead_only_inside_its_scope() {
     state.scrub_motion_playhead(200.0, 0);
     let mut base = scene();
     for root in &mut base.pages[0].children {
-        root.children[0].shader = Some(SceneShader {
+        root.children[0].shader = Some(Box::new(SceneShader {
             sample_time: None,
             sksl: "uniform float time; half4 main(float2 p){return half4(time,0,0,1);}".into(),
             uniforms: Vec::new(),
             opacity: 1.0,
             fallback: crate::Color::BLACK,
-        });
+        }));
     }
     let sampled = canvas_paint_scene(&state, &base, None, 99_000).unwrap();
     assert_eq!(

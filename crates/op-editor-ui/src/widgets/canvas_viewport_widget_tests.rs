@@ -86,7 +86,7 @@ fn paint(node: &SceneNode, rect: Rect) -> WidgetRecorder {
 fn widget_node(kind: NodeKind, w: SceneWidget, rect: Rect) -> SceneNode {
     let mut n = SceneNode::leaf("w", kind);
     n.bounds = rect;
-    n.widget = Some(w);
+    n.widget = Some(Box::new(w));
     n
 }
 

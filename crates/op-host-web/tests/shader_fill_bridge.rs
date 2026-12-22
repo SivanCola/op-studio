@@ -44,7 +44,8 @@ mod wgpu_shader_readback_tests {
         );
         scene.pages[0].children[0]
             .shader
-            .clone()
+            .as_deref()
+            .cloned()
             .expect("loader expands turbulence")
     }
 

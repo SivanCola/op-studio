@@ -26,7 +26,7 @@ fn widget(src: &str) -> SceneWidget {
         .children
         .iter()
         .find(|n| n.id == "cb")
-        .and_then(|n| n.widget.clone())
+        .and_then(|n| n.widget.as_deref().cloned())
         .expect("checkbox scene widget")
 }
 

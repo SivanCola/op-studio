@@ -219,7 +219,7 @@ fn pdf_slide_page(index: usize) -> ScenePage {
             let mut shader = SceneNode::leaf(format!("slide-{index}-shader"), NodeKind::Rect);
             shader.bounds = Rect::xywh(460.0, 112.0, 200.0, 140.0);
             shader.fill_type = SceneFillType::Shader;
-            shader.shader = Some(SceneShader {
+            shader.shader = Some(Box::new(SceneShader {
                 sample_time: None,
                 sksl: String::new(),
                 uniforms: Vec::new(),
@@ -230,7 +230,7 @@ fn pdf_slide_page(index: usize) -> ScenePage {
                     b: (0.84 - tint * 0.4).max(0.1),
                     a: 1.0,
                 },
-            });
+            }));
             shader
         }
         1 => {

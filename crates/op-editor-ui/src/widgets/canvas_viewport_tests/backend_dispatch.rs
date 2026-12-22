@@ -13,7 +13,7 @@ fn shader_fill_dispatches_through_the_shader_backend_method() {
     node.bounds = Rect::xywh(0.0, 0.0, 100.0, 100.0);
     node.fill = Some(Color::WHITE); // fallback colour the builder bakes in
     node.fill_type = SceneFillType::Shader;
-    node.shader = Some(SceneShader {
+    node.shader = Some(Box::new(SceneShader {
         sample_time: None,
         sksl: "half4 main(float2 p){ return half4(1.0,0.0,0.0,1.0); }".to_string(),
         uniforms: vec![SceneShaderUniform {
@@ -22,7 +22,7 @@ fn shader_fill_dispatches_through_the_shader_backend_method() {
         }],
         opacity: 1.0,
         fallback: Color::WHITE,
-    });
+    }));
 
     let mut backend = RecordingBackend::default();
     {

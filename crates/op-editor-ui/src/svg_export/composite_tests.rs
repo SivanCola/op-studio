@@ -21,11 +21,11 @@ fn widget(kind: &str, value: Option<&str>) -> SceneNode {
     node.bounds = Rect::xywh(20.0, 30.0, 180.0, 36.0);
     node.fill = Some(Color::WHITE);
     node.text = value.map(str::to_string);
-    node.widget = Some(SceneWidget {
+    node.widget = Some(Box::new(SceneWidget {
         kind: kind.into(),
         value_str: value.map(str::to_string),
         ..Default::default()
-    });
+    }));
     node
 }
 
