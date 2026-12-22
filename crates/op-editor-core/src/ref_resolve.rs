@@ -46,6 +46,7 @@ struct NodeLookup<'a> {
     by_id: HashMap<&'a str, &'a PenNode>,
     fallback_document: Option<&'a PenDocument>,
     fallback_by_id: OnceCell<HashMap<&'a str, &'a PenNode>>,
+    dependencies: Option<std::cell::RefCell<BTreeSet<String>>>,
 }
 
 impl<'a> NodeLookup<'a> {
@@ -77,6 +78,7 @@ impl<'a> NodeLookup<'a> {
             by_id: Self::index_document(doc),
             fallback_document: None,
             fallback_by_id: OnceCell::new(),
+            dependencies: None,
         }
     }
 
@@ -99,10 +101,18 @@ impl<'a> NodeLookup<'a> {
             by_id,
             fallback_document: Some(document),
             fallback_by_id: OnceCell::new(),
+            dependencies: None,
         }
     }
 
     fn find(&self, id: &str) -> Option<&'a PenNode> {
+        if let Some(dependencies) = &self.dependencies {
+            dependencies.borrow_mut().insert(id.to_owned());
+        }
+        self.target(id)
+    }
+
+    fn target(&self, id: &str) -> Option<&'a PenNode> {
         self.by_id.get(id).copied().or_else(|| {
             let document = self.fallback_document?;
             self.fallback_by_id
@@ -110,6 +120,30 @@ impl<'a> NodeLookup<'a> {
                 .get(id)
                 .copied()
         })
+    }
+}
+
+pub struct CanvasResolver<'doc>(NodeLookup<'doc>);
+
+impl<'doc> CanvasResolver<'doc> {
+    pub fn new(state: &'doc crate::EditorState) -> Self {
+        let mut lookup = if state.document_revision() == 0 {
+            NodeLookup::from_components_with_document_fallback(&state.components, &state.doc)
+        } else {
+            NodeLookup::from_document(&state.doc)
+        };
+        lookup.dependencies = Some(Default::default());
+        Self(lookup)
+    }
+
+    pub fn target(&self, id: &str) -> Option<&'doc PenNode> {
+        self.0.target(id)
+    }
+
+    pub fn resolve_root(&self, root: &PenNode) -> Option<(PenNode, BTreeSet<String>)> {
+        let mut resolved = resolve_nodes(std::slice::from_ref(root), &self.0, &mut BTreeSet::new());
+        let targets = self.0.dependencies.as_ref()?.take();
+        Some((resolved.pop()?, targets))
     }
 }
 

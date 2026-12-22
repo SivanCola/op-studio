@@ -122,6 +122,38 @@ fn a_scene_the_host_already_shifted_is_relaid_even_when_the_document_returned() 
 }
 
 #[test]
+fn reuse_instances_until_a_nested_or_missing_target_changes() {
+    let mut children = boards();
+    children[1]["children"] = serde_json::json!([
+        {"type":"ref", "id":"inner", "ref":"a"},
+        {"type":"ref", "id":"missing", "ref":"later"}
+    ]);
+    children.as_array_mut().unwrap().push(serde_json::json!({
+        "type":"frame", "id":"wrapper", "width":200, "height":120,
+        "children":[{"type":"ref", "id":"outer", "ref":"b"}]
+    }));
+    let mut fixture = Fixture::new(children);
+    fixture.state.commit_history();
+    fixture.state.active_children_mut()[2].base_mut().x = Some(202.);
+    fixture.state.mark_document_changed();
+    assert_eq!(fixture.refresh(), Some(vec![1, 2, 3]));
+    fixture.state.active_children_mut()[2].base_mut().x = Some(204.);
+    fixture.state.mark_document_changed();
+    assert_eq!(fixture.refresh(), Some(vec![2]));
+    fixture.state.active_children_mut()[0].base_mut().name = Some("changed".into());
+    fixture.state.mark_document_changed();
+    assert_eq!(fixture.refresh(), Some(vec![0, 1, 3]));
+    fixture.state.active_children_mut()[2].base_mut().id = "later".into();
+    fixture.state.mark_document_changed();
+    assert_eq!(fixture.refresh(), Some(vec![1, 2, 3]));
+    fixture.state.active_children_mut()[2].base_mut().id = "c".into();
+    fixture.state.mark_document_changed();
+    assert_eq!(fixture.refresh(), Some(vec![1, 2, 3]));
+    fixture.cache.invalidate();
+    assert_eq!(fixture.refresh(), None);
+}
+
+#[test]
 fn variables_and_component_instances_reach_every_dependent_root() {
     let mut children = boards();
     children[0]["reusable"] = true.into();
