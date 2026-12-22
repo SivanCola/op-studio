@@ -683,7 +683,7 @@ fn is_unbounded_group(node: &PenNode, props: &ContainerProps) -> bool {
     matches!(node, PenNode::Group(_)) && props.width.is_none() && props.height.is_none()
 }
 
-fn child_has_fill_container_axis(node: &PenNode) -> bool {
+pub(crate) fn child_has_fill_container_axis(node: &PenNode) -> bool {
     let (width, height) = node_sizing(node);
     matches!(
         width,
@@ -754,7 +754,7 @@ fn base(node: &PenNode) -> Option<&jian_ops_schema::node::base::PenNodeBase> {
     })
 }
 
-fn container_props(node: &PenNode) -> Option<&ContainerProps> {
+pub(crate) fn container_props(node: &PenNode) -> Option<&ContainerProps> {
     match node {
         PenNode::Frame(n) => Some(&n.container),
         PenNode::Group(n) => Some(&n.container),

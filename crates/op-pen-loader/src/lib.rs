@@ -55,6 +55,7 @@ mod path_bounds;
 mod property_edit_scene_tests;
 mod scene_cache;
 mod scene_reconcile;
+mod scene_subtree;
 mod shader_motion;
 mod shader_preset;
 #[cfg(test)]

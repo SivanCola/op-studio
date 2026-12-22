@@ -153,3 +153,22 @@ fn variables_and_component_instances_reach_every_dependent_root() {
     f.state.mark_document_changed();
     f.refresh();
 }
+
+#[test]
+fn an_edit_beside_an_instance_still_picks_up_its_changed_component() {
+    let mut f = Fixture::new(serde_json::json!([
+        {"type":"frame","id":"button","reusable":true,"width":80,"height":30,"layout":"none",
+         "fill":[{"type":"solid","color":"#111111"}]},
+        {"type":"frame","id":"page","x":200,"width":300,"height":200,"layout":"none",
+         "clipContent":true,"children":[
+            {"type":"ref","id":"use","ref":"button","x":10,"y":10},
+            {"type":"rectangle","id":"mark","x":5,"y":90,"width":9,"height":9}]}
+    ]));
+    f.state.commit_history();
+    f.select("button");
+    assert!(f.state.set_selected_color(true, "#ff0000"));
+    f.select("mark");
+    assert!(f.state.translate_selected(3.0, 0.0));
+    f.state.mark_document_changed();
+    f.refresh();
+}
