@@ -265,11 +265,20 @@ impl Session {
         let Session {
             editor,
             image_search,
+            editor_collab,
             ..
         } = self;
-        editor
-            .as_mut()
-            .and_then(|host| image_search.pump(host, now_ms))
+        let host = editor.as_mut()?;
+        let Some(collab) = editor_collab.as_mut() else {
+            return image_search.pump(host, now_ms);
+        };
+        let edit = collab.runtime.open_background_edit(host);
+        if edit == op_collab_host::BackgroundEdit::Busy {
+            return Some(now_ms.saturating_add(IMAGE_POLL_INTERVAL_MS));
+        }
+        let next = image_search.pump(host, now_ms);
+        collab.runtime.close_background_edit(edit, host);
+        next
     }
 }
 

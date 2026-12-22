@@ -214,7 +214,7 @@ impl MobileChatHost {
                 "openpencil-mobile: design turn retired (finalized={})",
                 job.session.loop_finalized()
             );
-            if !job.session.loop_finalized() && allow_ai_bulk_write(host) {
+            if !job.session.loop_finalized() && host.allows_assistant_edit() {
                 let fence = job.page_edit_fence.as_deref();
                 run_ws::fenced(host.editor_state_mut(), fence, |state| {
                     op_orchestrator::apply_loop_finalize(state);
@@ -453,30 +453,6 @@ fn page_identity(state: &EditorState) -> String {
         .unwrap_or_default()
 }
 
-/// AI/MCP bulk document writes are disabled while a collaboration session
-/// is bound (desktop pump parity).
-fn allow_ai_bulk_write(host: &mut WidgetHostNative) -> bool {
-    host.gate_collaboration_action(
-        op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::BulkWrite,
-            ),
-        ),
-        op_editor_core::CollabEditSource::Ai,
-    )
-}
-
-fn collaboration_ai_rejection() -> op_ai::chat_provider::ChatToolResult {
-    op_ai::chat_provider::ChatToolResult {
-        content: serde_json::json!({
-            "success": false,
-            "error": "AI document mutation is unavailable during collaboration"
-        })
-        .to_string(),
-        is_error: true,
-    }
-}
-
 /// Execute one pump cycle's captured canvas tool requests against the live
 /// `EditorState` — the mobile port of the desktop pump's
 /// `execute_tool_requests` (`op-host-desktop::chat_session`), including the
@@ -503,8 +479,8 @@ fn execute_tool_requests(
                 .ok()
                 .and_then(|v| v.get("checkOnly").and_then(|b| b.as_bool()))
                 .unwrap_or(false);
-            if !check_only && !allow_ai_bulk_write(host) {
-                let result = collaboration_ai_rejection();
+            if !check_only && !host.allows_assistant_edit() {
+                let result = op_ai::chat_provider::ChatToolResult::shared_edit_refused();
                 let _ = req.ack.send(result);
                 continue;
             }
@@ -528,35 +504,22 @@ fn execute_tool_requests(
                 .into_iter()
                 .map(|hit| hit.name)
                 .collect::<Vec<_>>();
-            let _ = req.ack.send(op_ai::chat_provider::ChatToolResult {
+            let result = op_ai::chat_provider::ChatToolResult {
                 content: serde_json::json!({
                     "success": true,
                     "committed": committed,
                     "unfilled": unfilled,
-                    "quality": {
-                        "checks": quality
-                            .checked()
-                            .into_iter()
-                            .map(|c| c.key())
-                            .collect::<Vec<_>>(),
-                        "repairs": quality
-                            .repaired()
-                            .into_iter()
-                            .map(|(check, count)| {
-                                serde_json::json!({ "check": check.key(), "count": count })
-                            })
-                            .collect::<Vec<_>>(),
-                        "records": quality
-                            .records()
-                            .iter()
-                            .map(op_orchestrator::RepairRecord::line)
-                            .collect::<Vec<_>>(),
-                        "notes": quality.notes(),
-                    },
+                    "quality": quality.report(),
                 })
                 .to_string(),
                 is_error: false,
-            });
+            };
+            op_collab_host::reply_when_settled(
+                state,
+                req.ack,
+                result,
+                op_ai::chat_provider::ChatToolResult::shared_edit_lost,
+            );
             continue;
         }
         // Reserved unresolved-blocker scan: always read-only.
@@ -573,8 +536,8 @@ fn execute_tool_requests(
             });
             continue;
         }
-        if !allow_ai_bulk_write(host) {
-            let result = collaboration_ai_rejection();
+        if !host.allows_assistant_edit() {
+            let result = op_ai::chat_provider::ChatToolResult::shared_edit_refused();
             let state = host.editor_state_mut();
             outcome.state_changed |= attach_tool_result_to_transcript(
                 state.chat.run_tab_mut(Some(running_tab)),
@@ -605,7 +568,12 @@ fn execute_tool_requests(
                 &req.name,
                 &result,
             );
-            let _ = req.ack.send(result);
+            op_collab_host::reply_when_settled(
+                state,
+                req.ack,
+                result,
+                op_ai::chat_provider::ChatToolResult::shared_edit_lost,
+            );
             continue;
         }
         let state = host.editor_state_mut();
@@ -615,7 +583,12 @@ fn execute_tool_requests(
             });
             outcome.state_changed |= mutated;
             outcome.document_mutated |= mutated;
-            let _ = req.ack.send(result);
+            op_collab_host::reply_when_settled(
+                state,
+                req.ack,
+                result,
+                op_ai::chat_provider::ChatToolResult::shared_edit_lost,
+            );
             continue;
         }
         let ((mut result, mutated), reverted) = run_ws::fenced(state, fence, |state| {
@@ -644,7 +617,12 @@ fn execute_tool_requests(
         ) {
             outcome.state_changed = true;
         }
-        let _ = req.ack.send(result);
+        op_collab_host::reply_when_settled(
+            state,
+            req.ack,
+            result,
+            op_ai::chat_provider::ChatToolResult::shared_edit_lost,
+        );
     }
     outcome
 }
@@ -652,10 +630,28 @@ fn execute_tool_requests(
 impl Session {
     pub(crate) fn pump_editor_chat(&mut self, now_ms: u64) -> Option<u64> {
         let viewport_size = self.editor_viewport();
-        let Session { editor, chat, .. } = self;
-        editor
-            .as_mut()
-            .and_then(|host| chat.pump(host, now_ms, viewport_size))
+        let Session {
+            editor,
+            chat,
+            editor_collab,
+            ..
+        } = self;
+        let host = editor.as_mut()?;
+        let Some(collab) = editor_collab.as_mut() else {
+            return chat.pump(host, now_ms, viewport_size);
+        };
+        // An assistant's writes are shared like the user's own; while a
+        // gesture or an unconfirmed edit holds the document, they wait.
+        let edit = collab.runtime.open_background_edit(host);
+        if edit == op_collab_host::BackgroundEdit::Busy {
+            return Some(now_ms.saturating_add(STREAM_POLL_INTERVAL_MS));
+        }
+        let next = chat.pump(host, now_ms, viewport_size);
+        if collab.runtime.close_background_edit(edit, host) {
+            next
+        } else {
+            Some(now_ms)
+        }
     }
 }
 

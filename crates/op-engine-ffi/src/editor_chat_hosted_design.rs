@@ -104,7 +104,7 @@ impl MobileHostedDesignHost {
         if !op_hosted_models::session_epoch_is_current(hosted_epoch) {
             return Err(OrchestratorError::Internal("Hosted session changed".into()));
         }
-        if !allow_write(host) {
+        if !host.allows_assistant_edit() {
             return Err(OrchestratorError::Internal(
                 "design generation is unavailable for this collaboration session".into(),
             ));
@@ -402,22 +402,24 @@ fn apply_request(host: &mut WidgetHostNative, req: DesignCmdReq, viewport: (f32,
     } else {
         match req.op {
             DesignCmdOp::Apply(command) => {
-                let allowed = allow_write(host);
+                let allowed = host.allows_assistant_edit();
                 allowed && host.editor_state_mut().apply(command)
             }
             // The shared editor does not yet expose batched history boundaries.
             DesignCmdOp::BeginUndoBatch | DesignCmdOp::EndUndoBatch => true,
         }
     };
-    let snapshot = op_editor_core::request_snapshot::narrowed_snapshot(host.editor_state_mut());
+    let ack = req.ack;
+    // The worker may have dropped its receiver (an aborted turn).
+    let state = host.editor_state_mut();
+    let view = (state.ui.active_page_index, state.selection.clone());
+    op_collab_host::when_settled(state, move |kept, state| {
+        let _ = ack.send(DesignCmdAck::from_state(applied && kept, state, view));
+    });
     if target.is_some_and(|target| target != old_page) {
         host.editor_state_mut().ui.active_page_index = old_page;
         host.editor_state_mut().selection = old_selection;
     }
-    let _ = req.ack.send(DesignCmdAck {
-        applied,
-        new_state: snapshot,
-    });
     if applied {
         host.mark_editor_state_dirty();
         if target.is_none_or(|target| target == old_page) {
@@ -425,17 +427,6 @@ fn apply_request(host: &mut WidgetHostNative, req: DesignCmdReq, viewport: (f32,
         }
     }
     applied
-}
-
-fn allow_write(host: &mut WidgetHostNative) -> bool {
-    host.gate_collaboration_action(
-        op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::BulkWrite,
-            ),
-        ),
-        op_editor_core::CollabEditSource::Ai,
-    )
 }
 
 #[cfg(test)]

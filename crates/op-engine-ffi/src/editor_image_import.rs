@@ -86,6 +86,11 @@ pub unsafe extern "C" fn op_editor_import_image_or_svg(
 }
 
 fn import_svg(session: &mut Session, svg: &str, name: &str) -> FfiResult<()> {
+    session.with_shared_edit(|session| place_svg(session, svg, name))?;
+    sync_after_import(session)
+}
+
+fn place_svg(session: &mut Session, svg: &str, name: &str) -> FfiResult<()> {
     gate_external_asset_import(session)?;
     let count = {
         let host = session.editor_mut()?;
@@ -111,10 +116,15 @@ fn import_svg(session: &mut Session, svg: &str, name: &str) -> FfiResult<()> {
             "SVG import contains no supported editable nodes",
         ));
     }
-    sync_after_import(session)
+    Ok(())
 }
 
 fn import_raster(session: &mut Session, data_url: &str, name: &str) -> FfiResult<()> {
+    session.with_shared_edit(|session| place_raster(session, data_url, name))?;
+    sync_after_import(session)
+}
+
+fn place_raster(session: &mut Session, data_url: &str, name: &str) -> FfiResult<()> {
     gate_external_asset_import(session)?;
     let inserted = {
         let host = session.editor_mut()?;
@@ -133,7 +143,7 @@ fn import_raster(session: &mut Session, data_url: &str, name: &str) -> FfiResult
             "image import could not allocate a document node id",
         ));
     }
-    sync_after_import(session)
+    Ok(())
 }
 
 /// Re-check immediately before mutation. The picker can remain open across a
@@ -142,9 +152,7 @@ fn import_raster(session: &mut Session, data_url: &str, name: &str) -> FfiResult
 fn gate_external_asset_import(session: &mut Session) -> FfiResult<()> {
     let allowed = session.editor_mut()?.gate_collaboration_action(
         op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
+            op_editor_core::CollabDocumentMutation::NodeBatch,
         ),
         op_editor_core::CollabEditSource::Import,
     );

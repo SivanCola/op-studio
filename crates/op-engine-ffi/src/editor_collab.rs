@@ -21,7 +21,7 @@ const COLLAB_POLL_INTERVAL_MS: u64 = 33;
 const COLLAB_PRIVATE_KEY_BYTES: usize = 32;
 
 pub(crate) struct EditorCollabState {
-    runtime: CollabRuntime,
+    pub(crate) runtime: CollabRuntime,
     wake_pending: Arc<AtomicBool>,
     suppressed_pointer: Option<u32>,
     pointer_edit_open: bool,
