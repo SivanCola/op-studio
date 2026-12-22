@@ -61,3 +61,34 @@ impl EditorState {
         other.page_generators().is_empty() && self.page_generators().len() == 2
     }
 }
+
+#[test]
+fn the_stage_model_follows_every_way_its_text_can_change() {
+    use crate::model3d::Model3d;
+    let mut state = EditorState::from_document(
+        jian_ops_schema::load_str(r#"{"version":"1.1","children":[]}"#)
+            .unwrap()
+            .value,
+    );
+    let id = state
+        .create_model_3d(Model3d::default(), (0.0, 0.0))
+        .unwrap();
+    state.set_single_selection(id.clone());
+    let zoom = |state: &EditorState| state.stage_spec().unwrap().zoom;
+    let mut model = state.stage_spec().unwrap();
+    assert_eq!(zoom(&state), model.zoom);
+    // Same length, no new revision: a gesture's live write.
+    for value in [1.5, 1.7, 1.5] {
+        model.zoom = value;
+        assert!(state.set_model_3d(&id, &model));
+        assert_eq!(zoom(&state), value);
+        assert_eq!(zoom(&state), value);
+    }
+    let copy = state.clone();
+    model.zoom = 1.9;
+    state.commit_history();
+    assert!(state.set_model_3d(&id, &model));
+    assert_eq!((zoom(&copy), zoom(&state), zoom(&copy)), (1.5, 1.9, 1.5));
+    assert!(state.undo());
+    assert_eq!(zoom(&state), 1.5);
+}

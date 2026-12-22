@@ -177,7 +177,14 @@ impl PropertyPanel {
                 .active_children()
                 .iter()
                 .any(|n| n.id_str() == state.selection.anchor.as_str());
-            let mut snapshot = NodeSnapshot::from_node(node, is_top_level, state.stage_pose());
+            let mut snapshot = NodeSnapshot::from_node(
+                node,
+                is_top_level,
+                state
+                    .stage_pose()
+                    .cloned()
+                    .or_else(|| state.read_model_3d(node)),
+            );
             state.fill_motion_summary(&mut snapshot.interactions.motion);
             if !state.editor_ui.agent_settings.experimental_features_enabled {
                 // The Widget section is an experimental surface. Hide it

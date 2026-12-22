@@ -31,7 +31,7 @@ pub(super) fn selection(state: &EditorState) -> SelectionState {
             .or_else(|| {
                 state
                     .selected_node()
-                    .and_then(Model3d::read)
+                    .and_then(|node| state.read_model_3d(node))
                     .map(std::borrow::Cow::Owned)
             })
         {

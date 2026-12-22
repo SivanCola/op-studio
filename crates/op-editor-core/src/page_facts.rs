@@ -26,7 +26,12 @@ struct Facts {
     generators: Option<Arc<Vec<String>>>,
     /// Page root holding each recently asked id.
     roots: Vec<(NodeId, Option<usize>)>,
+    stage_model: Option<StageModelCheck>,
 }
+
+/// Address and length of a stage's stored text, and the stamp of the decoded
+/// model it was found equal to.
+pub(crate) type StageModelCheck = ((usize, usize), u64);
 
 /// Interior-mutable cache owned by one [`EditorState`]. A clone starts empty:
 /// it is a different document from here on.
@@ -103,6 +108,14 @@ impl EditorState {
             facts.roots.push((id.clone(), index));
             index
         })
+    }
+
+    pub(crate) fn stage_model_checked(&self) -> Option<StageModelCheck> {
+        self.with_page_facts(|facts| facts.stage_model)
+    }
+
+    pub(crate) fn set_stage_model_checked(&self, check: StageModelCheck) {
+        self.with_page_facts(|facts| facts.stage_model = Some(check));
     }
 
     /// Carry the facts across an edit that only moved nodes: neither ids,

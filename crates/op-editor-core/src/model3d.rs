@@ -230,7 +230,10 @@ pub struct Model3d {
 // A committed pose can seed this same single-entry cache without reparsing.
 thread_local! {
     static LAST_MODEL: std::cell::RefCell<Option<(String, Model3d)>> = const { std::cell::RefCell::new(None) };
+    /// Names the content of [`LAST_MODEL`]; never repeats, on any thread.
+    static LAST_STAMP: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
+static NEXT_STAMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl Default for Model3d {
     fn default() -> Self {
@@ -374,6 +377,7 @@ impl Model3d {
     }
     fn remember(&self, raw: &str) {
         LAST_MODEL.with(|c| *c.borrow_mut() = Some((raw.into(), self.clone())));
+        LAST_STAMP.set(NEXT_STAMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
     }
 
     pub fn read(node: &PenNode) -> Option<Self> {
@@ -555,13 +559,20 @@ impl EditorState {
         if !self.is_editable(id) {
             return false;
         }
+        let stored = walkers::find_node(self.active_children(), id);
+        if stored
+            .and_then(|node| self.with_model(node, |_| ()))
+            .is_none()
+        {
+            return false;
+        }
         let Ok(encoded) = spec.encode() else {
             return false;
         };
         let Some(node) = walkers::find_node_mut(self.active_children_mut(), id) else {
             return false;
         };
-        if Model3d::read(node).is_none() || node.base().explain.as_deref() == Some(&encoded) {
+        if node.base().explain.as_deref() == Some(&encoded) {
             return false;
         }
         node.base_mut().explain = Some(encoded);
@@ -633,12 +644,38 @@ impl EditorState {
         }
     }
     pub fn stage_active(&self) -> bool {
-        self.stage_pose().is_some() || self.stage_node().and_then(Model3d::read).is_some()
+        self.stage_pose().is_some() || self.stage_model(|_| ()).is_some()
     }
     pub fn stage_spec(&self) -> Option<Model3d> {
         self.stage_pose()
             .cloned()
-            .or_else(|| self.stage_node().and_then(Model3d::read))
+            .or_else(|| self.stage_model(Model3d::clone))
+    }
+
+    /// Read the stage's stored model. A sculpted scene is tens of megabytes of
+    /// text and several widgets ask on every frame, so once that text has been
+    /// matched against the decoded model it is not compared again until the
+    /// document or the decoded model changes.
+    fn stage_model<T>(&self, read: impl FnOnce(&Model3d) -> T) -> Option<T> {
+        self.with_model(self.stage_node()?, read)
+    }
+
+    /// [`Model3d::read`] for a node of this document, sharing the check above.
+    pub fn read_model_3d(&self, node: &PenNode) -> Option<Model3d> {
+        self.with_model(node, Model3d::clone)
+    }
+
+    fn with_model<T>(&self, node: &PenNode, read: impl FnOnce(&Model3d) -> T) -> Option<T> {
+        let PenNode::Rectangle(n) = node else {
+            return None;
+        };
+        let raw = n.base.explain.as_deref()?.strip_prefix(PREFIX)?;
+        let text = (raw.as_ptr() as usize, raw.len());
+        if self.stage_model_checked() != Some((text, LAST_STAMP.get())) {
+            Model3d::parse(raw).ok()?;
+            self.set_stage_model_checked((text, LAST_STAMP.get()));
+        }
+        LAST_MODEL.with(|c| c.borrow().as_ref().map(|(_, model)| read(model)))
     }
 
     fn stage_node(&self) -> Option<&PenNode> {
