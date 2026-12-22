@@ -12,7 +12,8 @@
 use accesskit::{Action, Node, NodeId as AkNodeId, Rect as AkRect, Role};
 use jian_ops_schema::node::PenNode;
 use op_editor_core::{EditorState, NodeId as CoreNodeId, PenNodeExt};
-use std::collections::HashMap;
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
 
 use crate::layout_scene::{LayoutScene, NodeKind, SceneNode};
 use crate::Rect;
@@ -89,15 +90,15 @@ pub fn project_canvas_scene_nodes(
     let Some(page) = scene.active_page() else {
         return projection;
     };
-    let mut names = HashMap::new();
-    index_names(state.active_children(), &mut names);
-    for root in &page.children {
+    let walk = Walk::new(state, canvas_rect);
+    let mut sources = Sources::Children(state.active_children(), 0);
+    for (index, root) in page.children.iter().enumerate() {
         if projection.nodes.len() >= MAX_CANVAS_A11Y_NODES {
             break;
         }
-        if let Some(child_id) =
-            walk_scene_node(state, &names, root, canvas_rect, &mut projection.nodes)
-        {
+        let source = sources.next_for(&root.id);
+        let may_hold_selection = walk.root_may_hold_selection(index);
+        if let Some(child_id) = walk.node(root, source, may_hold_selection, &mut projection.nodes) {
             projection.root_children.push(child_id);
         }
     }
@@ -155,6 +156,61 @@ fn intersects_canvas(bounds: AkRect, canvas_rect: Rect) -> bool {
     bounds.x1 >= cx0 && bounds.x0 <= cx1 && bounds.y1 >= cy0 && bounds.y0 <= cy1
 }
 
+/// The document node a projected scene node was laid out from.
+#[derive(Clone, Copy)]
+enum Source<'doc> {
+    Node(&'doc PenNode),
+    /// Inside a component instance: its ids exist only in the scene.
+    Virtual,
+    /// The scene and document trees disagree here; look the id up.
+    Unknown,
+}
+
+/// The document children matching one list of scene siblings. Both trees keep
+/// the same order, so the match is normally the next child.
+enum Sources<'doc> {
+    Children(&'doc [PenNode], usize),
+    Virtual,
+    Unknown,
+}
+
+impl<'doc> Sources<'doc> {
+    fn below(source: Source<'doc>) -> Self {
+        match source {
+            Source::Node(PenNode::Ref(_)) | Source::Virtual => Self::Virtual,
+            Source::Node(node) => Self::Children(node.children().map_or(&[], Vec::as_slice), 0),
+            Source::Unknown => Self::Unknown,
+        }
+    }
+
+    fn next_for(&mut self, id: &str) -> Source<'doc> {
+        let (children, next) = match self {
+            Self::Children(children, next) => (*children, next),
+            Self::Virtual => return Source::Virtual,
+            Self::Unknown => return Source::Unknown,
+        };
+        let rest = children.get(*next..).unwrap_or_default();
+        let Some(skipped) = rest.iter().position(|node| node.id_str() == id) else {
+            // Do not rescan the siblings for every node that follows.
+            *self = Self::Unknown;
+            return Source::Unknown;
+        };
+        *next += skipped + 1;
+        Source::Node(&rest[skipped])
+    }
+}
+
+struct Walk<'doc> {
+    state: &'doc EditorState,
+    canvas_rect: Rect,
+    selected: HashSet<&'doc str>,
+    /// Page roots holding the selection; `None` when it is too large to
+    /// resolve one by one.
+    selected_roots: Option<Vec<usize>>,
+    /// Every document name, built only once a [`Source::Unknown`] needs it.
+    names: OnceCell<Names<'doc>>,
+}
+
 type Names<'doc> = HashMap<&'doc str, Option<&'doc str>>;
 
 fn index_names<'doc>(nodes: &'doc [PenNode], names: &mut Names<'doc>) {
@@ -168,16 +224,13 @@ fn index_names<'doc>(nodes: &'doc [PenNode], names: &mut Names<'doc>) {
     }
 }
 
-fn describe_scene_node(names: &Names<'_>, node: &SceneNode, selected: bool) -> String {
+fn describe_scene_node(name: Option<&str>, node: &SceneNode, selected: bool) -> String {
     let kind_label = if node.image_src.is_some() {
         "Image"
     } else {
         node.kind.label()
     };
-    let doc_name = CoreNodeId::new_opt(node.id.as_str())
-        .and_then(|id| names.get(id.as_str()).copied().flatten())
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    let doc_name = name.map(str::trim).filter(|s| !s.is_empty());
 
     let primary = if let Some(name) = doc_name {
         format!("{kind_label}: {name}")
@@ -203,64 +256,117 @@ fn describe_scene_node(names: &Names<'_>, node: &SceneNode, selected: bool) -> S
     }
 }
 
-fn walk_scene_node(
-    state: &EditorState,
-    names: &Names<'_>,
-    node: &SceneNode,
-    canvas_rect: Rect,
-    out: &mut Vec<(AkNodeId, Node)>,
-) -> Option<AkNodeId> {
-    if node.hidden || out.len() >= MAX_CANVAS_A11Y_NODES {
-        return None;
-    }
-    let selected = CoreNodeId::new_opt(node.id.as_str())
-        .map(|id| state.is_selected(&id))
-        .unwrap_or(false);
-    let screen_bounds = scene_bounds_to_screen(node, state, canvas_rect);
-
-    // Reserve slot so parent precedes children in deterministic paint order.
-    let slot_index = out.len();
-    let ak_id = canvas_scene_node_id(&node.id);
-    out.push((ak_id, Node::new(role_for_scene_node(node))));
-
-    let mut child_ids = Vec::new();
-    for child in &node.children {
-        if out.len() >= MAX_CANVAS_A11Y_NODES {
-            break;
-        }
-        if let Some(cid) = walk_scene_node(state, names, child, canvas_rect, out) {
-            child_ids.push(cid);
+impl<'doc> Walk<'doc> {
+    fn new(state: &'doc EditorState, canvas_rect: Rect) -> Self {
+        let ids = state.selection.set.as_slice();
+        Self {
+            state,
+            canvas_rect,
+            selected: ids
+                .iter()
+                .filter(|id| id.is_real())
+                .map(CoreNodeId::as_str)
+                .collect(),
+            selected_roots: (ids.len() <= 4).then(|| {
+                ids.iter()
+                    .filter_map(|id| state.page_root_index(id))
+                    .collect()
+            }),
+            names: OnceCell::new(),
         }
     }
 
-    // Drop completely offscreen leaf nodes (keeping selected nodes or containers
-    // whose descendants intersect the viewport).
-    if child_ids.is_empty() && !selected && !intersects_canvas(screen_bounds, canvas_rect) {
-        out.truncate(slot_index);
-        return None;
+    fn root_may_hold_selection(&self, index: usize) -> bool {
+        self.selected_roots
+            .as_ref()
+            .map_or(!self.selected.is_empty(), |roots| roots.contains(&index))
     }
 
-    let ak_node = &mut out[slot_index].1;
-    ak_node.set_label(describe_scene_node(names, node, selected));
-    ak_node.set_bounds(screen_bounds);
-    if matches!(node.kind, NodeKind::Text) {
-        if let Some(text) = node.text.as_deref().filter(|s| !s.is_empty()) {
-            ak_node.set_value(text);
+    fn name(&self, node: &SceneNode, source: Source<'doc>) -> Option<&'doc str> {
+        match source {
+            Source::Node(node) => node.base().name.as_deref(),
+            Source::Virtual => None,
+            Source::Unknown => self
+                .names
+                .get_or_init(|| {
+                    let mut names = HashMap::new();
+                    index_names(self.state.active_children(), &mut names);
+                    names
+                })
+                .get(node.id.as_str())
+                .copied()
+                .flatten(),
         }
     }
-    if selected {
-        ak_node.set_selected(true);
+
+    fn node(
+        &self,
+        node: &SceneNode,
+        source: Source<'doc>,
+        may_hold_selection: bool,
+        out: &mut Vec<(AkNodeId, Node)>,
+    ) -> Option<AkNodeId> {
+        if node.hidden || out.len() >= MAX_CANVAS_A11Y_NODES {
+            return None;
+        }
+        let selected = self.selected.contains(node.id.as_str());
+        let screen_bounds = scene_bounds_to_screen(node, self.state, self.canvas_rect);
+        let onscreen = intersects_canvas(screen_bounds, self.canvas_rect);
+        // Leaves and clipped boards show nothing beyond their own bounds, so
+        // an offscreen one is settled without visiting its subtree.
+        if !onscreen
+            && !selected
+            && (node.children.is_empty() || (node.clip_content && !may_hold_selection))
+        {
+            return None;
+        }
+
+        // Reserve slot so parent precedes children in deterministic paint order.
+        let slot_index = out.len();
+        let ak_id = canvas_scene_node_id(&node.id);
+        out.push((ak_id, Node::new(role_for_scene_node(node))));
+
+        let mut child_ids = Vec::new();
+        let mut sources = Sources::below(source);
+        for child in &node.children {
+            if out.len() >= MAX_CANVAS_A11Y_NODES {
+                break;
+            }
+            let source = sources.next_for(&child.id);
+            if let Some(cid) = self.node(child, source, may_hold_selection, out) {
+                child_ids.push(cid);
+            }
+        }
+
+        // Drop completely offscreen nodes (keeping selected nodes or containers
+        // whose descendants intersect the viewport).
+        if child_ids.is_empty() && !selected && !onscreen {
+            out.truncate(slot_index);
+            return None;
+        }
+
+        let ak_node = &mut out[slot_index].1;
+        ak_node.set_label(describe_scene_node(self.name(node, source), node, selected));
+        ak_node.set_bounds(screen_bounds);
+        if matches!(node.kind, NodeKind::Text) {
+            if let Some(text) = node.text.as_deref().filter(|s| !s.is_empty()) {
+                ak_node.set_value(text);
+            }
+        }
+        if selected {
+            ak_node.set_selected(true);
+        }
+        if node.locked {
+            ak_node.set_disabled();
+        } else {
+            ak_node.add_action(Action::Focus);
+            ak_node.add_action(Action::Click);
+        }
+        if !child_ids.is_empty() {
+            ak_node.set_children(child_ids);
+        }
+        Some(ak_id)
     }
-    if node.locked {
-        ak_node.set_disabled();
-    } else {
-        ak_node.add_action(Action::Focus);
-        ak_node.add_action(Action::Click);
-    }
-    if !child_ids.is_empty() {
-        ak_node.set_children(child_ids);
-    }
-    Some(ak_id)
 }
 
 #[cfg(test)]
@@ -338,6 +444,61 @@ mod tests {
         );
         assert_eq!(result.root_children, [canvas_scene_node_id(&parent)]);
         assert!(result.nodes.len() > 1);
+    }
+
+    #[test]
+    fn names_follow_the_document_and_offscreen_clipped_boards_are_skipped() {
+        let doc = jian_ops_schema::load_str(
+            r#"{"version":"1.1","children":[
+            {"type":"frame","id":"far","name":"Far","width":100,"height":100,"children":[
+              {"type":"rectangle","id":"far-box","name":"Far box","width":9,"height":9}]},
+            {"type":"frame","id":"near","name":"Near","width":100,"height":100,"children":[
+              {"type":"rectangle","id":"gone","name":"Not in scene","width":9,"height":9},
+              {"type":"rectangle","id":"box","name":"Box","width":9,"height":9}]},
+            {"type":"frame","id":"late","name":"Late","width":9,"height":9}]}"#,
+        )
+        .unwrap()
+        .value;
+        let mut state = EditorState::from_document(doc);
+        state.viewport.zoom = 1.0;
+        let board = |id: &str, x: f32, child: &str| {
+            let mut frame = leaf_with_bounds(id, NodeKind::Frame, Rect::xywh(x, 0.0, 100.0, 100.0));
+            frame.clip_content = true;
+            // Authored past the clip, back over the canvas.
+            let child = leaf_with_bounds(child, NodeKind::Rect, Rect::xywh(5.0, 5.0, 9.0, 9.0));
+            frame.children = vec![child];
+            frame
+        };
+        // "late" comes first in the scene, so "near" is behind the cursor.
+        let scene = LayoutScene {
+            pages: vec![ScenePage {
+                id: "p".into(),
+                name: "P".into(),
+                children: vec![
+                    board("far", -5000.0, "far-box"),
+                    board("late", 0.0, "stray"),
+                    board("near", 0.0, "box"),
+                ],
+            }],
+            active_page_index: 0,
+        };
+        let labels = |state: &EditorState| -> Vec<String> {
+            project_canvas_scene_nodes(state, &scene, Rect::xywh(0.0, 0.0, 800.0, 600.0))
+                .nodes
+                .iter()
+                .map(|(_, node)| node.label().unwrap_or_default().to_string())
+                .collect()
+        };
+        let visible = labels(&state);
+        assert_eq!(visible[0], "Frame: Late");
+        assert_eq!(visible[2], "Frame: Near");
+        assert!(visible[3].ends_with(": Box"), "{visible:?}");
+        assert_eq!(visible.len(), 4);
+        // A selected layer stays announced wherever it is.
+        state.set_single_selection(CoreNodeId::new("far-box"));
+        assert!(labels(&state)
+            .iter()
+            .any(|l| l.contains("Far box, selected")));
     }
 
     #[test]
