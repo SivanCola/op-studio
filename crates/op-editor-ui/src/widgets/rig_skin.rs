@@ -11,9 +11,27 @@ struct Cached {
     bones: Vec<Bone>,
     binding: Skin,
     weights: Arc<[VertexWeights]>,
+    posed: Option<Posed>,
+}
+/// The latest deformation. A paused rig is painted again for every hover and
+/// camera move; reusing its meshes also spares uploading them to the GPU.
+struct Posed {
+    normals: Option<usize>,
+    palette: Vec<Mat4>,
+    mesh: Mesh3d,
+}
+/// One object waiting to be deformed.
+struct Job {
+    object: usize,
+    source: Mesh3d,
+    weights: Arc<[VertexWeights]>,
+    palette: Vec<Mat4>,
 }
 thread_local! {
     static CACHE:RefCell<VecDeque<Cached>>=const{RefCell::new(VecDeque::new())};
+}
+fn normals_key(mesh: &Mesh3d) -> Option<usize> {
+    mesh.normals().map(|n| n.as_ptr() as usize)
 }
 fn weights(obj: &Object3d, skin: &Skin, rig: &Rig) -> Arc<[VertexWeights]> {
     CACHE.with(|cell| {
@@ -43,6 +61,7 @@ fn weights(obj: &Object3d, skin: &Skin, rig: &Rig) -> Arc<[VertexWeights]> {
             weights: values.clone(),
             bones: rig.bones.clone(),
             binding: skin.clone(),
+            posed: None,
         });
         values
     })
@@ -59,26 +78,119 @@ pub(in crate::widgets) fn apply_at(
 ) {
     let Some(rig) = &spec.rig else { return };
     let pose = rig.sample(clip, time);
-    for obj in objects {
+    let mut jobs = Vec::new();
+    for (index, obj) in objects.iter_mut().enumerate() {
         if let Some(skin) = &spec.parts[obj.id as usize].skin {
             if skin.rigid() {
                 obj.transform = pose.matrices[skin.bone] * obj.transform;
             } else {
-                deform(obj, skin, rig, &pose);
+                jobs.extend(prepare(index, obj, skin, rig, &pose));
             }
         }
     }
+    for (job, mesh) in deform(jobs) {
+        let obj = &mut objects[job.object];
+        obj.mesh = mesh.clone();
+        CACHE.with(|cell| {
+            if let Some(entry) = cell
+                .borrow_mut()
+                .iter_mut()
+                .find(|h| Arc::ptr_eq(&h.weights, &job.weights))
+            {
+                entry.posed = Some(Posed {
+                    normals: normals_key(&job.source),
+                    palette: job.palette,
+                    mesh,
+                });
+            }
+        });
+    }
 }
-fn deform(obj: &mut Object3d, skin: &Skin, rig: &Rig, pose: &Palette) {
-    let bindings = weights(obj, skin, rig);
-    let source = &obj.mesh;
+/// Reuse the object's last deformation when the pose has not moved, otherwise
+/// describe the work left to do.
+fn prepare(
+    object: usize,
+    obj: &mut Object3d,
+    skin: &Skin,
+    rig: &Rig,
+    pose: &Palette,
+) -> Option<Job> {
+    let weights = weights(obj, skin, rig);
     let inv = obj.transform.inverse();
     let palette: Vec<_> = pose
         .matrices
         .iter()
         .map(|&m| inv * m * obj.transform)
         .collect();
-    if let Ok(mesh) = source.skinned(&bindings, &palette) {
+    let reused = CACHE.with(|cell| {
+        let cache = cell.borrow();
+        let entry = cache.iter().find(|h| Arc::ptr_eq(&h.weights, &weights))?;
+        let posed = entry.posed.as_ref()?;
+        (posed.normals == normals_key(&obj.mesh) && posed.palette == palette)
+            .then(|| obj.mesh.in_pose_of(&posed.mesh))
+    });
+    if let Some(mesh) = reused {
         obj.mesh = mesh;
+        return None;
     }
+    Some(Job {
+        object,
+        source: obj.mesh.clone(),
+        weights,
+        palette,
+    })
 }
+fn skin_all(jobs: Vec<Job>) -> Vec<(Job, Mesh3d)> {
+    jobs.into_iter()
+        .filter_map(|job| {
+            let mesh = job.source.skinned(&job.weights, &job.palette).ok()?;
+            Some((job, mesh))
+        })
+        .collect()
+}
+/// A character of a few hundred thousand vertices takes most of a frame on one
+/// core, so share large poses between a few.
+fn deform(jobs: Vec<Job>) -> Vec<(Job, Mesh3d)> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        const WORKERS: usize = 4;
+        const MIN_VERTICES: usize = 20_000;
+        let total: usize = jobs.iter().map(|job| job.weights.len()).sum();
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(WORKERS));
+        if workers > 1 && jobs.len() > 1 && total >= MIN_VERTICES {
+            return deform_shared(jobs, workers);
+        }
+    }
+    skin_all(jobs)
+}
+#[cfg(not(target_arch = "wasm32"))]
+fn deform_shared(mut jobs: Vec<Job>, workers: usize) -> Vec<(Job, Mesh3d)> {
+    // Largest first into the emptiest share keeps the shares even.
+    jobs.sort_by_key(|job| std::cmp::Reverse(job.weights.len()));
+    let mut shares: Vec<(usize, Vec<Job>)> = (0..workers).map(|_| (0, Vec::new())).collect();
+    for job in jobs {
+        if let Some(share) = shares.iter_mut().min_by_key(|share| share.0) {
+            share.0 += job.weights.len();
+            share.1.push(job);
+        }
+    }
+    let own = shares.pop().map(|share| share.1).unwrap_or_default();
+    std::thread::scope(|scope| {
+        let others: Vec<_> = shares
+            .into_iter()
+            .filter(|share| !share.1.is_empty())
+            .map(|(_, jobs)| scope.spawn(move || skin_all(jobs)))
+            .collect();
+        let mut done = skin_all(own);
+        for other in others {
+            match other.join() {
+                Ok(part) => done.extend(part),
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+        done
+    })
+}
+#[cfg(test)]
+#[path = "rig_skin_tests.rs"]
+mod tests;

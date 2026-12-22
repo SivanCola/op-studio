@@ -1,0 +1,56 @@
+use super::super::scene;
+use super::{deform_shared, skin_all, Job};
+use jian_widgets::scene3d::{Mat4, Vec3, VertexWeights};
+use op_editor_core::model3d::Model3d;
+
+fn limb(playing: bool) -> Model3d {
+    let raw = format!(
+        r##"{{"parts":[{{"id":"limb","kind":"box","at":[20,30,0],"skin":{{"bone":0,"chain":[0,1]}}}}],
+        "rig":{{"bones":[{{"name":"base","pivot":[0,0,0]}},{{"name":"tip","parent":0,"pivot":[0,30,0]}}],
+        "clips":[{{"name":"bend","duration":2,"tracks":[{{"bone":1,"keys":[{{"time":0}},{{"time":1,"rotation":[0,0,20]}}]}}]}}],
+        "playing":{playing}}}}}"##
+    );
+    Model3d::parse(&raw).unwrap()
+}
+
+#[test]
+fn an_unchanged_pose_is_reused_and_a_new_one_is_not() {
+    let mut spec = limb(true);
+    let first = scene(&spec, 1., 0.5).objects.remove(0).mesh;
+    let again = scene(&spec, 1., 0.5).objects.remove(0).mesh;
+    assert_eq!(first.positions().as_ptr(), again.positions().as_ptr());
+    let moved = scene(&spec, 1., 0.9).objects.remove(0).mesh;
+    assert_ne!(first.positions(), moved.positions());
+    // The material is the object's own even when the pose is reused.
+    spec.parts[0].metallic = 0.9;
+    let shiny = scene(&spec, 1., 0.9).objects.remove(0).mesh;
+    assert_eq!(moved.positions(), shiny.positions());
+    assert_ne!(
+        moved.finish().map(|f| f.metallic),
+        shiny.finish().map(|f| f.metallic)
+    );
+}
+
+#[test]
+fn sharing_the_work_changes_no_vertex() {
+    let source = scene(&limb(false), 1., 0.).objects.remove(0).mesh;
+    let jobs = || {
+        (0..7)
+            .map(|object| Job {
+                object,
+                source: source.clone(),
+                weights: vec![VertexWeights::single(0); source.positions().len()].into(),
+                palette: vec![Mat4::from_translation(Vec3::X * object as f32)],
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut shared = deform_shared(jobs(), 3);
+    shared.sort_by_key(|(job, _)| job.object);
+    let alone = skin_all(jobs());
+    assert_eq!(shared.len(), alone.len());
+    for ((a, left), (b, right)) in shared.iter().zip(&alone) {
+        assert_eq!(a.object, b.object);
+        assert_eq!(left.positions(), right.positions());
+        assert_eq!(left.normals(), right.normals());
+    }
+}
