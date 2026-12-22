@@ -312,7 +312,7 @@ impl EditorState {
             }
         }
         if let Some(preference) = plan.preference {
-            changed = self.doc.motion != Some(preference);
+            changed |= self.doc.motion != Some(preference);
             self.doc.motion = Some(preference);
         }
         for motion in plan.nodes.into_values() {
