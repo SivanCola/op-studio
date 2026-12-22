@@ -54,6 +54,9 @@ impl PreviewSession {
         if patches.is_empty() {
             return false;
         }
+        if let Some(cache) = &mut self.slide_cache {
+            cache.clear();
+        }
 
         // Resolve only our asset-updated source, not the incoming document's
         // other edits. This also expands changed component assets into their

@@ -179,6 +179,5 @@ fn a_zero_sized_board_renders_nothing_rather_than_panicking() {
     use op_editor_ui::layout_scene::{NodeKind, SceneNode};
     let mut node = SceneNode::leaf("empty", NodeKind::Frame);
     node.bounds = Rect::xywh(0.0, 0.0, 0.0, 0.0);
-    let mut cache = SlideThumbCache::default();
-    assert!(cache.render_board(&node, THUMB, 1.0).is_none());
+    assert!(SlideThumbCache::render_board(&node, THUMB, 1.0).is_none());
 }

@@ -269,6 +269,90 @@ fn import_menu_hover_clears_when_cursor_leaves_into_the_layer_panel() {
     assert_eq!(app.host.editor_state().editor_ui.import_menu.hover, None);
 }
 
+fn slides_app_with_overflow() -> (DesktopApp, f32, f32) {
+    use op_editor_core::{EditorState, LeftPanelTab};
+    use op_editor_ui::widgets::{host_canvas_geometry, slides_panel_flow};
+
+    let mut app = DesktopApp::new(None);
+    let boards = (0..81)
+        .map(|index| {
+            format!(r#"{{"type":"frame","id":"board-{index}","width":1440,"height":900}}"#)
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let source = format!(r#"{{"version":"1.0.0","children":[{boards}]}}"#);
+    let doc = jian_ops_schema::load_str(&source).unwrap().value;
+    app.host
+        .install_imported_state(EditorState::from_document(doc));
+    let ui = &mut app.host.editor_state_mut().editor_ui;
+    ui.slides_panel.tab = LeftPanelTab::Layers;
+    ui.home.visible = false;
+    let state = app.host.editor_state();
+    let rail = host_canvas_geometry::layer_panel_rect(state, app.viewport_height);
+    let tabs = slides_panel_flow::tab_row(state, rail).unwrap();
+    let button = tabs.slides;
+    let (width, height) = (app.viewport_width, app.viewport_height);
+    assert!(app.host.apply_press(
+        button.origin.x + button.size.x * 0.5,
+        button.origin.y + button.size.y * 0.5,
+        width,
+        height
+    ));
+    assert!(app.host.apply_release_with_viewport(width, height));
+    assert_eq!(
+        app.host.editor_state().editor_ui.slides_panel.tab,
+        LeftPanelTab::Slides
+    );
+    let list = tabs.content_rect(rail);
+    (app, rail.origin.x + rail.size.x - 7.0, list.origin.y + 8.0)
+}
+
+#[test]
+fn slides_scrollbar_hover_reaches_the_rail_before_press() {
+    let (mut app, track, top) = slides_app_with_overflow();
+    app.pending_cursor_move = Some((track, top));
+    let changed = app.drain_pending_cursor_move();
+    let ui = &app.host.editor_state().editor_ui;
+    assert_eq!(
+        ui.slides_panel.hover,
+        Some(op_editor_core::SlidesPanelTarget::Scrollbar)
+    );
+    assert!(changed);
+    assert!(ui.slides_panel.pressed.is_none());
+    assert!(ui.hovered_layer_id.is_none() && ui.hovered_page_index.is_none());
+}
+
+#[test]
+fn slides_scrollbar_drag_tracks_vertical_moves_inside_the_rail() {
+    let (mut app, track, top) = slides_app_with_overflow();
+    let (width, height) = (app.viewport_width, app.viewport_height);
+    assert!(app.host.apply_press(track, top, width, height));
+    assert_eq!(
+        app.host.editor_state().editor_ui.slides_panel.pressed,
+        Some(op_editor_core::SlidesPanelTarget::Scrollbar)
+    );
+    let mut previous = 0.0;
+    for distance in [30.0, 90.0, 180.0] {
+        app.pending_cursor_move = Some((track, top + distance));
+        let changed = app.drain_pending_cursor_move();
+        let panel = app.host.editor_state().editor_ui.slides_panel;
+        assert!(
+            panel.scroll.offset > previous,
+            "offset: {}",
+            panel.scroll.offset
+        );
+        assert!(changed && panel.drag.is_none());
+        previous = panel.scroll.offset;
+    }
+    assert!(app.host.apply_release_with_viewport(width, height));
+    app.pending_cursor_move = Some((track, top));
+    app.drain_pending_cursor_move();
+    assert_eq!(
+        app.host.editor_state().editor_ui.slides_panel.scroll.offset,
+        previous
+    );
+}
+
 #[test]
 fn panel_resize_drag_continues_inside_left_layer_panel() {
     let mut app = DesktopApp::new(None);

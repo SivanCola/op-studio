@@ -150,7 +150,11 @@ impl WidgetHostNative {
     /// Draw the cached rasters over the placeholders, then top the cache
     /// up within this frame's budget.
     fn blit_slide_thumbnails(&mut self, frame: &mut dyn RenderBackend, slides: &SlidesFrame) {
-        let visible = slides.layout.visible_rows();
+        let dpi = frame.dpi_scale().clamp(1., 2.);
+        let revision = self
+            .slide_thumbs
+            .prepare_rail(&self.editor_state, self.document_epoch, dpi);
+        let mut visible = slides.layout.visible_rows();
         for (index, _) in &visible {
             let Some(chip) = slides.chips.get(*index) else {
                 continue;
@@ -169,14 +173,6 @@ impl WidgetHostNative {
             frame.restore();
         }
 
-        let revision = self.editor_state.document_revision();
-        self.slide_thumbs.retain_boards(
-            &slides
-                .chips
-                .iter()
-                .map(|c| c.id.clone())
-                .collect::<Vec<_>>(),
-        );
         if !self.slide_thumbs.tick(revision, self.now_ms) {
             // The document is still moving. Keep the stale rasters on
             // screen; `tick` has already armed the wake for when it
@@ -186,28 +182,31 @@ impl WidgetHostNative {
         let Some(page) = self.layout_scene.active_page() else {
             return;
         };
-        // Visible rows first, then the rest — scrolling to a slide must
-        // not wait behind rasters nobody is looking at. Each entry
-        // carries its OWN raster size: rows are a fixed height and every
-        // board is fitted into that box on its own aspect, so a raster
-        // baked at one shared size would stretch every board that is not
-        // the shape the deck's first one happened to be.
+        if self.editor_state.editor_ui.slides_panel.pressed
+            == Some(op_editor_core::SlidesPanelTarget::Scrollbar)
+        {
+            let list = slides.layout.list;
+            let center = list.origin.y + list.size.y * 0.5;
+            let distance = |row: &Rect| (row.origin.y + row.size.y * 0.5 - center).abs();
+            visible.sort_unstable_by(|(_, left), (_, right)| {
+                distance(left).total_cmp(&distance(right))
+            });
+        }
         let mut wanted: Vec<(String, &op_editor_ui::layout_scene::SceneNode, Point2D)> = Vec::new();
         for (index, _) in &visible {
+            if slides.layout.visible_thumb_rect(*index).is_none() {
+                continue;
+            }
             if let Some(chip) = slides.chips.get(*index) {
-                if let Some(node) = page.find(&chip.id) {
+                if let Some(node) = page.children.iter().find(|node| node.id == chip.id) {
                     wanted.push((chip.id.clone(), node, slides.layout.thumb_rect(*index).size));
                 }
             }
         }
-        let visible_ids: Vec<usize> = visible.iter().map(|(i, _)| *i).collect();
-        for (index, chip) in slides.chips.iter().enumerate() {
-            if visible_ids.contains(&index) {
-                continue;
-            }
-            if let Some(node) = page.find(&chip.id) {
-                wanted.push((chip.id.clone(), node, slides.layout.thumb_rect(index).size));
-            }
+        if cfg!(target_os = "windows") || slides.chips.len() > 8 {
+            self.slide_thumbs
+                .request_visible(&wanted, revision, dpi, self.now_ms);
+            return;
         }
         let rendered = self.slide_thumbs.render_pending(frame, &wanted, revision);
         if rendered || self.slide_thumbs.has_pending(frame, &wanted, revision) {
@@ -326,3 +325,32 @@ impl WidgetHostNative {
 #[cfg(test)]
 #[path = "slides_panel_tests.rs"]
 mod slides_panel_tests;
+
+#[test]
+fn held_scrollbar_keeps_the_thumbnail_wake_armed() {
+    use op_editor_core::{EditorState, SlidesPanelTarget};
+
+    let boards = (0..20)
+        .map(|index| {
+            format!(r#"{{"type":"frame","id":"board-{index}","width":1440,"height":900}}"#)
+        })
+        .collect::<Vec<_>>()
+        .join(",");
+    let source = format!(r#"{{"version":"1.0.0","children":[{boards}]}}"#);
+    let doc = jian_ops_schema::load_str(&source).unwrap().value;
+    let mut host = WidgetHostNative::new();
+    host.install_imported_state(EditorState::from_document(doc));
+    host.editor_state.editor_ui.slides_panel.tab = LeftPanelTab::Slides;
+    host.set_now_ms(1000);
+    let slides = host.slides_panel_frame(1400.0, 900.0).unwrap();
+    let list = slides.layout.list;
+    let point = Point2D::new(list.origin.x + list.size.x - 7.0, list.origin.y + 12.0);
+    flow::press(&mut host.editor_state, &slides.layout, point);
+    assert_eq!(
+        host.editor_state.editor_ui.slides_panel.pressed,
+        Some(SlidesPanelTarget::Scrollbar)
+    );
+    let mut frame = jian_render::PainterSceneAdapter::new(1400, 900, 1.0);
+    host.blit_slide_thumbnails(&mut frame, &slides);
+    assert!(host.slide_thumbs.wake_deadline_ms().is_some());
+}

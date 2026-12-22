@@ -136,6 +136,8 @@ pub const DRAG_THRESHOLD_PX: f32 = 3.0;
 const DROP_BAR_H: f32 = 2.0;
 const GHOST_ALPHA: f32 = 0.35;
 
+#[path = "slides_panel_scrollbar.rs"]
+mod scrollbar;
 #[path = "slides_panel_tabs.rs"]
 mod tabs;
 
@@ -370,7 +372,10 @@ impl SlidesPanelLayout {
     /// rects. Hosts render thumbnails for exactly these, so an
     /// off-screen slide never costs a raster.
     pub fn visible_rows(&self) -> Vec<(usize, Rect)> {
-        (0..self.count)
+        let stride = self.row_stride();
+        let first = (self.offset / stride).floor() as usize;
+        let end = ((self.offset + self.list.size.y) / stride).ceil() as usize;
+        (first.saturating_sub(1)..end.saturating_add(1).min(self.count))
             .map(|index| (index, self.row_rect(index)))
             .filter(|(_, rect)| {
                 rect.origin.y + rect.size.y > self.list.origin.y
@@ -407,6 +412,9 @@ impl SlidesPanelLayout {
         }
         if let Some(button) = self.actions.button_at(point) {
             return Some(button);
+        }
+        if self.scrollbar_hit(point) {
+            return Some(SlidesPanelTarget::Scrollbar);
         }
         self.row_at(point).map(SlidesPanelTarget::Slide)
     }
@@ -555,6 +563,7 @@ impl SlidesPanel<'_> {
                 theme.primary,
             );
         }
+        layout.paint_scrollbar(cx, theme, self.hover == Some(SlidesPanelTarget::Scrollbar));
         cx.backend.restore();
 
         // Outside the list clip, and last of everything: the dropdown

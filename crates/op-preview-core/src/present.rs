@@ -111,6 +111,10 @@ impl PreviewSession {
         if !self.reset_seed.presenting {
             return;
         }
+        if self.slide_cache.is_some() && self.framed_root().is_none_or(|(id, _)| id != board) {
+            self.switch_slide(board, now_ms);
+            return;
+        }
         let Some(page) = self.scene.pages.get_mut(self.scene.active_page_index) else {
             return;
         };

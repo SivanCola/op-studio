@@ -49,7 +49,9 @@ impl WidgetHostNative {
         viewport_w: f32,
         viewport_h: f32,
     ) -> Option<CursorHint> {
-        if !self.layers_panel_visible() {
+        if !self.layers_panel_visible()
+            || op_editor_ui::widgets::slides_panel_flow::slides_tab_active(&self.editor_state)
+        {
             return layer_split_flow::drag_cursor(&self.editor_state);
         }
         let rect = self.layers_content_rect(viewport_w, viewport_h);

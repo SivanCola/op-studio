@@ -9,8 +9,7 @@
 //! own module is what stops a second navigator from ever answering "which
 //! slide is this" differently.
 
-use op_editor_core::preview_slideshow::active_page_boards;
-use op_editor_core::EditorState;
+use op_editor_core::{EditorState, PenNodeExt};
 
 use crate::layout_scene::LayoutScene;
 use crate::{Point2D, Rect};
@@ -27,17 +26,23 @@ pub struct BoardChip {
 
 /// The active page's top-level boards, in page order.
 pub fn board_chips(state: &EditorState) -> Vec<BoardChip> {
-    let children = state.active_children();
-    active_page_boards(state)
-        .into_iter()
-        .map(|id| {
-            let name = children
-                .iter()
-                .find(|node| op_editor_core::PenNodeExt::id_str(*node) == id)
-                .and_then(|node| op_editor_core::PenNodeExt::base(node).name.clone())
-                .unwrap_or_default();
-            BoardChip { id, name }
+    state
+        .active_children()
+        .iter()
+        .filter(|node| matches!(node, jian_ops_schema::node::PenNode::Frame(_)))
+        .map(|node| BoardChip {
+            id: node.id_str().to_owned(),
+            name: node.base().name.clone().unwrap_or_default(),
         })
+        .collect()
+}
+
+pub(super) fn board_bounds(scene: &LayoutScene) -> std::collections::HashMap<&str, Rect> {
+    scene
+        .active_page()
+        .into_iter()
+        .flat_map(|page| &page.children)
+        .map(|node| (node.id.as_str(), node.aggregate_bounds()))
         .collect()
 }
 
@@ -64,12 +69,12 @@ pub fn active_chip_index(
         (canvas.size.x / 2.0 - viewport.pan_x) / viewport.zoom,
         (canvas.size.y / 2.0 - viewport.pan_y) / viewport.zoom,
     );
-    let page = scene.active_page()?;
+    let boards = board_bounds(scene);
     chips
         .iter()
         .enumerate()
         .filter_map(|(index, chip)| {
-            let bounds = page.find(&chip.id)?.aggregate_bounds();
+            let bounds = boards.get(chip.id.as_str())?;
             let dx = bounds.origin.x + bounds.size.x / 2.0 - centre.x;
             let dy = bounds.origin.y + bounds.size.y / 2.0 - centre.y;
             Some((index, dx * dx + dy * dy))

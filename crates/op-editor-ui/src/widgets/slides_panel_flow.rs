@@ -110,7 +110,11 @@ pub fn tab_row_visible(state: &EditorState) -> bool {
 /// tabs only. A stale `Slides` selection on a document that lost its
 /// boards falls back through this gate (see [`slides_tab_active`]).
 pub fn slides_tab_available(state: &EditorState) -> bool {
-    !state.editor_ui.preview.mode && !board_chips(state).is_empty()
+    !state.editor_ui.preview.mode
+        && state
+            .active_children()
+            .iter()
+            .any(|node| matches!(node, jian_ops_schema::node::PenNode::Frame(_)))
 }
 
 /// Whether the Chat tab owns the rail's BODY — the pinned chat panel
@@ -185,7 +189,7 @@ pub fn layers_content_rect(state: &EditorState, panel: Rect) -> Rect {
 /// longer has. (A stale CHAT selection can never strand: the tab is
 /// always available on the chrome that can select it.)
 pub fn slides_tab_active(state: &EditorState) -> bool {
-    slides_tab_available(state) && state.editor_ui.slides_panel.tab == LeftPanelTab::Slides
+    state.editor_ui.slides_panel.tab == LeftPanelTab::Slides && slides_tab_available(state)
 }
 
 /// The slides listed in the panel, in page order.
@@ -200,13 +204,11 @@ pub fn slides(state: &EditorState) -> Vec<BoardChip> {
 /// Falls back to 16:9 for any board the scene has not resolved yet,
 /// which happens on the first frame after a document opens.
 pub fn board_aspects(chips: &[BoardChip], scene: &LayoutScene) -> Vec<f32> {
+    let boards = crate::widgets::deck_boards::board_bounds(scene);
     chips
         .iter()
         .map(|chip| {
-            let bounds = scene
-                .active_page()
-                .and_then(|page| page.find(&chip.id))
-                .map(|node| node.aggregate_bounds());
+            let bounds = boards.get(chip.id.as_str());
             match bounds {
                 Some(rect) if rect.size.x > 0.0 && rect.size.y > 0.0 => rect.size.x / rect.size.y,
                 _ => DEFAULT_BOARD_ASPECT,
@@ -254,6 +256,9 @@ pub fn resolve_frame(
     viewport_w: f32,
     viewport_h: f32,
 ) -> Option<SlidesFrame> {
+    if !slides_tab_active(state) {
+        return None;
+    }
     let chips = slides(state);
     let layout = layout(state, &chips, scene, panel_rect)?;
     let canvas = crate::widgets::host_canvas_geometry::canvas_rect(state, viewport_w, viewport_h);
@@ -308,8 +313,10 @@ pub fn hover_panel_or_tabs(
 ) -> (bool, bool) {
     if let Some(slides) = slides_frame {
         let changed = cursor_move(state, &slides.layout, point);
-        let owns =
-            slides.layout.contains_point(point) || state.editor_ui.slides_panel.drag.is_some();
+        let panel = &state.editor_ui.slides_panel;
+        let owns = slides.layout.contains_point(point)
+            || panel.drag.is_some()
+            || panel.pressed == Some(SlidesPanelTarget::Scrollbar);
         return (owns, changed);
     }
     let Some(tabs) = tabs else {
@@ -402,7 +409,11 @@ pub fn widget<'a>(
         // "where does this land", so the carried row owns the list
         // alone. Hover is still TRACKED during the drag — the release
         // checks it to tell a drop from a click.
-        hover: panel.hover.filter(|_| !dragging),
+        hover: if panel.pressed == Some(SlidesPanelTarget::Scrollbar) {
+            panel.pressed
+        } else {
+            panel.hover.filter(|_| !dragging)
+        },
         drag: panel.drag,
         thumbnails_supported: state.editor_ui.slide_thumbnails_supported,
         tabs,
@@ -446,6 +457,10 @@ pub fn press(state: &mut EditorState, layout: &SlidesPanelLayout, point: Point2D
     // (touch, a synthesized click) can still activate on release.
     panel.hover = hit;
     panel.drag = match hit {
+        Some(SlidesPanelTarget::Scrollbar) => {
+            layout.begin_scrollbar_drag(panel, point.y);
+            None
+        }
         Some(SlidesPanelTarget::Slide(from)) => Some(SlidesDrag {
             from,
             press_y: point.y,
@@ -467,6 +482,9 @@ pub fn cursor_move(state: &mut EditorState, layout: &SlidesPanelLayout, point: P
     let panel = &mut state.editor_ui.slides_panel;
     let mut changed = panel.hover != hover;
     panel.hover = hover;
+    if panel.pressed == Some(SlidesPanelTarget::Scrollbar) {
+        return layout.drag_scrollbar(panel, point.y) || changed;
+    }
     if let Some(drag) = panel.drag.as_mut() {
         changed |= drag.pointer_y != point.y;
         drag.pointer_y = point.y;
@@ -512,6 +530,7 @@ pub fn release(state: &mut EditorState, layout: &SlidesPanelLayout) -> SlidesRel
         return SlidesRelease::Cancelled;
     }
     match pressed {
+        SlidesPanelTarget::Scrollbar => SlidesRelease::Cancelled,
         SlidesPanelTarget::ChatTab => SlidesRelease::SelectTab(LeftPanelTab::Chat),
         SlidesPanelTarget::LayersTab => SlidesRelease::SelectTab(LeftPanelTab::Layers),
         SlidesPanelTarget::SlidesTab => SlidesRelease::SelectTab(LeftPanelTab::Slides),

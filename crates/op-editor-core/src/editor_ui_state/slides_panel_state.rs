@@ -70,6 +70,7 @@ pub enum SlidesPanelTarget {
     SlidesTab,
     /// A slide row, by index in page order.
     Slide(usize),
+    Scrollbar,
     /// The action bar's present button.
     Present,
     PresentFromStart,
@@ -99,6 +100,7 @@ pub struct SlidesPanelState {
     pub export_menu_open: bool,
     /// Vertical scroll of the slide list.
     pub scroll: ScrollState,
+    pub scroll_grab_y: f32,
     /// Whether bare Up / Down step the deck instead of nudging the
     /// selection. A click on a slide row hands the arrows to the list;
     /// any other press hands them back (see `release_arrow_keys`).
@@ -121,6 +123,7 @@ impl SlidesPanelState {
         self.hover = None;
         self.pressed = None;
         self.drag = None;
+        self.scroll_grab_y = 0.0;
         self.owns_arrow_keys = false;
         self.close_export_menu() || live
     }
@@ -226,6 +229,7 @@ mod tests {
             }),
             export_menu_open: false,
             scroll: ScrollState { offset: 24.0 },
+            scroll_grab_y: 0.0,
             owns_arrow_keys: true,
         };
         assert!(state.clear_pointer());

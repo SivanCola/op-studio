@@ -129,6 +129,7 @@ pub struct PreviewSession {
     pub(crate) debug: crate::debug_trace::PreviewDebugState,
     /// Retained reset source/options; accepted background assets update in place.
     pub(crate) reset_seed: ResetSeed,
+    pub(crate) slide_cache: Option<Box<crate::slide_cache::SlideCache>>,
     /// Host document lifetime bound at entry; asset updates cannot cross Open/New.
     pub(crate) asset_source_identity: Option<(u64, u64)>,
     /// R7 one bounded timeline plus its injected AnimationSink queue.
@@ -583,6 +584,7 @@ impl PreviewSession {
             binding_overlay,
             debug,
             reset_seed,
+            slide_cache: None,
             asset_source_identity: None,
             offstage: Vec::new(),
             animation,

@@ -69,6 +69,22 @@ fn layout_with(aspects: &[f32], offset: f32, actions: SlidesActionState) -> Slid
 }
 
 #[test]
+fn large_deck_visible_window_matches_full_scan_at_fractional_offsets() {
+    for offset in [0., 8., 151.25, 12845.75, 95000., f32::MAX] {
+        let panel = layout(1000, offset);
+        let expected: Vec<_> = (0..1000)
+            .map(|index| (index, panel.row_rect(index)))
+            .filter(|(_, rect)| {
+                rect.origin.y + rect.size.y > panel.list.origin.y
+                    && rect.origin.y < panel.list.origin.y + panel.list.size.y
+            })
+            .collect();
+        assert_eq!(panel.visible_rows(), expected);
+        assert!(!expected.is_empty());
+    }
+}
+
+#[test]
 fn the_tab_row_lays_the_labels_out_at_their_own_widths() {
     let tabs = SlidesPanelTabs::new(PANEL, LeftPanelTab::Slides, &EN_ROW);
     assert_eq!(tabs.row.size.y, SLIDES_TAB_ROW_HEIGHT);

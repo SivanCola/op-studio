@@ -65,6 +65,23 @@ impl WidgetHostNative {
         intent: PreviewIntent,
     ) -> bool {
         self.enter_preview_with_builder(canvas_size, intent, |state, presenting, now_ms| {
+            if presenting {
+                let index = match intent {
+                    PreviewIntent::Slides(index) => index,
+                    _ => 0,
+                };
+                if let Some(session) = crate::preview::PreviewSession::enter_large_deck(
+                    state,
+                    index,
+                    canvas_size,
+                    std::rc::Rc::new(op_pen_loader::JianTextMeasure::new()),
+                    op_preview_core::EDITOR_PREVIEW_CAPABILITIES,
+                    host_motion_preference(state.editor_ui.reduced_motion),
+                    now_ms,
+                ) {
+                    return Ok(session);
+                }
+            }
             crate::preview::PreviewSession::enter_with_host_motion_preference(
                 &state.doc,
                 canvas_size,

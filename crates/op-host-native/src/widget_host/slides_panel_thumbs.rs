@@ -41,6 +41,9 @@ pub(in crate::widget_host) struct SlideThumb {
 #[derive(Default)]
 pub(in crate::widget_host) struct SlideThumbCache {
     entries: HashMap<String, SlideThumb>,
+    pending: Option<std::thread::JoinHandle<Vec<(String, SlideThumb)>>>,
+    rail_scope: Option<u64>,
+    failed: std::collections::HashSet<u64>,
     last_revision: u64,
     revision_changed_ms: u64,
     wake_ms: Option<u64>,
@@ -48,6 +51,104 @@ pub(in crate::widget_host) struct SlideThumbCache {
 }
 
 impl SlideThumbCache {
+    pub(super) fn prepare_rail(
+        &mut self,
+        state: &op_editor_core::EditorState,
+        epoch: u64,
+        dpi: f32,
+    ) -> u64 {
+        let mut hash = DefaultHasher::new();
+        (
+            epoch,
+            state.document_generation(),
+            state.ui.active_page_index,
+            op_pen_loader::current_font_generation(),
+            dpi.to_bits(),
+            &state.ui.variables.active_theme,
+        )
+            .hash(&mut hash);
+        let scope = hash.finish();
+        if self.rail_scope != Some(scope) {
+            self.entries.clear();
+            self.rail_scope = Some(scope);
+        }
+        state.document_revision().hash(&mut hash);
+        let revision = hash.finish();
+        if self.last_revision != revision {
+            self.failed.clear();
+        }
+        if self.pending.as_ref().is_some_and(|job| job.is_finished()) {
+            if let Ok(batch) = self.pending.take().unwrap().join() {
+                for (id, thumb) in batch {
+                    if thumb.revision == revision {
+                        if thumb.png.is_empty() {
+                            self.failed.insert(thumb.image_id);
+                            continue;
+                        }
+                        self.entries.insert(id, thumb);
+                        self.renders += 1;
+                    }
+                }
+            }
+        }
+        revision
+    }
+
+    pub(super) fn request_visible(
+        &mut self,
+        wanted: &[(String, &SceneNode, Point2D)],
+        revision: u64,
+        dpi: f32,
+        now_ms: u64,
+    ) {
+        if self.entries.len() > 32.max(wanted.len()) {
+            self.entries
+                .retain(|id, _| wanted.iter().any(|(board, _, _)| board == id));
+        }
+        if self.pending.is_none() {
+            let batch: Vec<_> = wanted
+                .iter()
+                .filter(|(id, node, size)| {
+                    self.needs_render(id, revision, *size)
+                        && !self.failed.contains(&thumb_image_id(id, revision, *size))
+                        && size.x > 0.
+                        && size.y > 0.
+                        && node.aggregate_bounds().size.min_element() > 0.
+                })
+                .take(RENDERS_PER_FRAME)
+                .map(|(id, node, size)| (id.clone(), (*node).clone(), *size))
+                .collect();
+            if !batch.is_empty() {
+                self.pending = std::thread::Builder::new()
+                    .name("slide-thumbnails".into())
+                    .spawn(move || {
+                        batch
+                            .into_iter()
+                            .map(|(id, node, size)| {
+                                let png = Self::render_board(&node, size, dpi).unwrap_or_default();
+                                let image_id = thumb_image_id(&id, revision, size);
+                                (
+                                    id,
+                                    SlideThumb {
+                                        revision,
+                                        size,
+                                        image_id,
+                                        png,
+                                    },
+                                )
+                            })
+                            .collect()
+                    })
+                    .ok();
+            }
+        }
+        if self.pending.is_some() {
+            self.wake_in(now_ms, 32);
+        } else {
+            self.settle();
+        }
+    }
+
     /// Record the current document revision and return whether debounce elapsed.
     pub(in crate::widget_host) fn tick(&mut self, revision: u64, now_ms: u64) -> bool {
         if revision != self.last_revision {
@@ -113,7 +214,7 @@ impl SlideThumbCache {
             if !self.needs_render(board_id, revision, *size) {
                 continue;
             }
-            let Some(png) = self.render_board(node, *size, dpi) else {
+            let Some(png) = Self::render_board(node, *size, dpi) else {
                 continue;
             };
             let image_id = thumb_image_id(board_id, revision, *size);
@@ -143,7 +244,7 @@ impl SlideThumbCache {
             .any(|(id, _, size)| self.needs_render(id, revision, *size))
     }
 
-    fn render_board(&mut self, node: &SceneNode, size: Point2D, dpi: f32) -> Option<Vec<u8>> {
+    fn render_board(node: &SceneNode, size: Point2D, dpi: f32) -> Option<Vec<u8>> {
         let bounds = node.aggregate_bounds();
         if bounds.size.x <= 0.0 || bounds.size.y <= 0.0 || size.x <= 0.0 || size.y <= 0.0 {
             return None;

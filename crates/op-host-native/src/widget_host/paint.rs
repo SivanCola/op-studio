@@ -28,6 +28,7 @@ impl WidgetHostNative {
         // replaced the canvas. Only another preview can arm it again.
         self.zoom_preview_pending = false;
         self.image_input_geometry = None;
+        self.slide_thumbs.settle();
         let _shader_frame = op_editor_ui::shader_clock::begin_frame(self.now_ms);
         self.publish_viewport_geometry(viewport_width, viewport_height);
         self.rotate_chat_owner_if_session_changed();

@@ -337,6 +337,7 @@ impl WidgetHostNative {
             && y >= TOP_BAR_HEIGHT
             && x >= 0.0
             && x <= panel_w
+            && !op_editor_ui::widgets::slides_panel_flow::slides_tab_active(&self.editor_state)
         {
             let layer_rect = self.layers_content_rect(viewport_w, viewport_h);
             let panel = self.layer_panel();

@@ -580,6 +580,10 @@ impl crate::session::PreviewSession {
     }
 
     pub fn reset(&mut self) -> Result<(), crate::PreviewEnterError> {
+        if self.slide_cache.is_some() && self.reset_current_slide() {
+            self.debug.trace.record_control("reset", 0);
+            return Ok(());
+        }
         let seed = self.reset_seed.clone();
         let now_ms = self.last_now_ms;
         let asset_source_identity = self.asset_source_identity;
