@@ -733,6 +733,9 @@ impl EditorState {
     }
 }
 
+#[path = "model3d_merge.rs"]
+mod merge;
+pub use merge::merge_scene_text;
 #[path = "model3d_fields.rs"]
 mod fields;
 pub use fields::Field3d;
