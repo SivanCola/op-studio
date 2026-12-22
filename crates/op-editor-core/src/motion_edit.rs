@@ -10,7 +10,7 @@
 //! makes each gesture one undo step.
 
 use crate::motion_presets::MotionPreset;
-use crate::{CollabDocumentMutation, CollabNodeField, CollabUnsupportedFeature, NodeId};
+use crate::{CollabDocumentMutation, CollabNodeField, NodeId};
 use jian_ops_schema::motion::{
     Easing, Keyframe, MotionPreference, MotionTrigger, NodeAnimation, Transition,
 };
@@ -101,9 +101,6 @@ impl MotionCommand {
         match self {
             Self::SetAudioTracks { .. } | Self::SetAudioTracksChecked { .. } => {
                 CollabDocumentMutation::NodeProperty(CollabNodeField::AudioTracks)
-            }
-            Self::SetPreference(_) => {
-                CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::RootMetadata)
             }
             _ => CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
         }

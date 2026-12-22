@@ -3,8 +3,7 @@
 //! and `op-host-web`.
 
 use op_editor_core::{
-    ButtonPressTarget, CollabDocumentMutation, CollabEditSource, CollabUnsupportedFeature,
-    DesignMdRequest, PreviewDeviceKind,
+    ButtonPressTarget, CollabDocumentMutation, CollabEditSource, DesignMdRequest, PreviewDeviceKind,
 };
 
 use super::color_picker::{drag_for_hit, ColorPicker, ColorPickerHit};
@@ -129,7 +128,7 @@ pub trait OverlayPickerHostExt: OverlayPickerHostSurface {
             }
             DesignMdHit::Import => {
                 if self.picker_collab_allows_mutation_from(
-                    CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::RootMetadata),
+                    CollabDocumentMutation::DocumentSetting,
                     CollabEditSource::Import,
                 ) {
                     self.host_editor_state_mut()
@@ -140,7 +139,7 @@ pub trait OverlayPickerHostExt: OverlayPickerHostSurface {
             }
             DesignMdHit::AutoGenerate => {
                 if self.picker_collab_allows_mutation_from(
-                    CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::RootMetadata),
+                    CollabDocumentMutation::DocumentSetting,
                     CollabEditSource::Ai,
                 ) {
                     self.host_editor_state_mut()
@@ -156,9 +155,7 @@ pub trait OverlayPickerHostExt: OverlayPickerHostSurface {
                     .request = Some(DesignMdRequest::Export);
             }
             DesignMdHit::Remove => {
-                if !self.picker_collab_allows_mutation(CollabDocumentMutation::Unsupported(
-                    CollabUnsupportedFeature::RootMetadata,
-                )) {
+                if !self.picker_collab_allows_mutation(CollabDocumentMutation::DocumentSetting) {
                     self.host_mark_dirty();
                     return true;
                 }
@@ -302,9 +299,7 @@ pub trait OverlayPickerHostExt: OverlayPickerHostSurface {
                 kit_id,
                 component_id,
             } => {
-                if !self.picker_collab_allows_mutation(CollabDocumentMutation::Unsupported(
-                    CollabUnsupportedFeature::UIKit,
-                )) {
+                if !self.picker_collab_allows_mutation(CollabDocumentMutation::BasicNodeInsert) {
                     return true;
                 }
                 self.host_editor_state_mut()
@@ -381,10 +376,8 @@ pub trait OverlayPickerHostExt: OverlayPickerHostSurface {
                 collection,
                 name,
                 replace_selection,
-                feature,
             } => {
-                if !self.picker_collab_allows_mutation(CollabDocumentMutation::Unsupported(feature))
-                {
+                if !self.picker_collab_allows_mutation(CollabDocumentMutation::NodeBatch) {
                     return true;
                 }
                 let (_cx0, _cy0, cw, ch) =

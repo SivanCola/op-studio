@@ -513,8 +513,7 @@ impl EditorState {
         name: &str,
         bounds: [i32; 4],
     ) -> Result<(NodeId, PenNode), String> {
-        let mut allocator = DocumentIdAllocator::sequential_for_document(&self.doc)
-            .map_err(|_| "id allocation failed")?;
+        let mut allocator = self.document_ids(1).map_err(|_| "id allocation failed")?;
         self.model_3d_node_with_allocator(spec, name, bounds, &mut allocator)
     }
 
@@ -539,7 +538,7 @@ impl EditorState {
     }
 
     pub fn create_model_3d(&mut self, spec: Model3d, centre: (f64, f64)) -> Option<NodeId> {
-        let mut allocator = DocumentIdAllocator::sequential_for_document(&self.doc).ok()?;
+        let mut allocator = self.document_ids(1).ok()?;
         self.create_model_3d_with_allocator(spec, centre, &mut allocator)
     }
 

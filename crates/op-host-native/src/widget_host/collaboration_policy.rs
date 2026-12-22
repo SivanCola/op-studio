@@ -58,25 +58,18 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn collab_allows_color_picker_mutation(&mut self) -> bool {
-        use op_editor_core::{
-            ui_draft::ColorTarget, CollabNodeField as Field,
-            CollabUnsupportedFeature as Unsupported,
-        };
+        use op_editor_core::{ui_draft::ColorTarget, CollabNodeField as Field};
         let Some(picker) = self.editor_state.ui.color_picker.as_ref() else {
             return true;
         };
         let mutation = if picker.variable.is_some() {
-            CollabDocumentMutation::Unsupported(Unsupported::VariablesThemes)
+            CollabDocumentMutation::DocumentSetting
         } else {
             match picker.target {
                 ColorTarget::Fill => CollabDocumentMutation::NodeProperty(Field::Fill),
                 ColorTarget::Stroke => CollabDocumentMutation::NodeProperty(Field::Stroke),
-                ColorTarget::GradientStop(_) => {
-                    CollabDocumentMutation::Unsupported(Unsupported::UnsupportedNodeProperty)
-                }
-                ColorTarget::EffectColor(_) => {
-                    CollabDocumentMutation::Unsupported(Unsupported::Effects)
-                }
+                ColorTarget::GradientStop(_) => CollabDocumentMutation::NodePropertyBatch,
+                ColorTarget::EffectColor(_) => CollabDocumentMutation::NodePropertyBatch,
             }
         };
         self.collab_allows_document_mutation(mutation)
@@ -105,9 +98,7 @@ impl WidgetHostNative {
     }
 
     pub(in crate::widget_host) fn collab_allows_variables_mutation(&mut self) -> bool {
-        self.collab_allows_document_mutation(CollabDocumentMutation::Unsupported(
-            op_editor_core::CollabUnsupportedFeature::VariablesThemes,
-        ))
+        self.collab_allows_document_mutation(CollabDocumentMutation::DocumentSetting)
     }
 
     pub(in crate::widget_host) fn show_collab_id_error(&mut self, error: IdAllocError) {

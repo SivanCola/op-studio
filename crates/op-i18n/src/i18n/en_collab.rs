@@ -165,7 +165,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.pendingEdit" => {
             "Wait for your pending edit to be confirmed before making another change."
         }
-        "collab.gate.aiMcp" => "AI and MCP document writes are disabled during collaboration.",
         "collab.gate.undoUnavailable" => {
             "Global undo is disabled in collaboration. Only confirmed personal changes can be undone."
         }

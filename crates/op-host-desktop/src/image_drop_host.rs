@@ -61,9 +61,7 @@ pub fn apply_image_drop(
 ) -> ImageDropOutcome {
     if !host.gate_collaboration_action(
         op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
+            op_editor_core::CollabDocumentMutation::NodeBatch,
         ),
         op_editor_core::CollabEditSource::Import,
     ) {

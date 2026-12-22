@@ -143,9 +143,7 @@ impl ImageCropHostSurface for WidgetHostNative {
         self.node_drag = None;
     }
     fn crop_collab_allows_mutation(&mut self) -> bool {
-        self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::Unsupported(
-            op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-        ))
+        self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeBatch)
     }
 }
 
@@ -238,9 +236,7 @@ impl ImagePanelHostSurface for WidgetHostNative {
         self.apply_property_action(action);
     }
     fn img_collab_allows_external_assets(&mut self) -> bool {
-        self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::Unsupported(
-            op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-        ))
+        self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeBatch)
     }
 }
 

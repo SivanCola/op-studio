@@ -33,6 +33,8 @@ pub enum EditOrigin {
 #[derive(Debug)]
 pub struct LocalEditCapture {
     generation: u64,
+    /// The next id number this member had when the edit began.
+    first_new_id: Option<u64>,
     rollback: RollbackState,
 }
 
@@ -118,6 +120,7 @@ impl EditorState {
     pub fn begin_local_edit(&self) -> LocalEditCapture {
         LocalEditCapture {
             generation: self.document_generation,
+            first_new_id: self.session_ids.next_counter(),
             rollback: RollbackState {
                 snapshot: self.snapshot_for_history(),
                 history: self.history.clone(),
@@ -135,8 +138,12 @@ impl EditorState {
         capture: LocalEditCapture,
     ) -> Result<LocalEditOutcome, LocalEditError> {
         self.ensure_local_edit_generation(capture.generation)?;
+        let unchanged = capture.rollback.snapshot.doc.is_exactly(&self.doc);
+        if !unchanged {
+            self.adopt_session_ids(&capture.rollback.snapshot, capture.first_new_id);
+        }
         let before = capture.rollback.snapshot.doc.materialize();
-        if before == self.doc {
+        if unchanged || before == self.doc {
             self.history = capture.rollback.history;
             self.revision = capture.rollback.snapshot.revision;
             self.sync_dirty_flag();

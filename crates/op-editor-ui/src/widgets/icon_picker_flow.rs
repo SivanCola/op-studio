@@ -4,7 +4,7 @@
 //! insert dispatch, and load-more pagination queueing that were previously
 //! duplicated across `op-host-native` and `op-host-web`.
 
-use op_editor_core::{CollabUnsupportedFeature, EditorState, IconifyLoadMoreRequest};
+use op_editor_core::{EditorState, IconifyLoadMoreRequest};
 
 use crate::widgets::{IconPickerHit, IconPickerPanel, ICONIFY_LOAD_MORE_LIMIT};
 use crate::{Point2D, Rect};
@@ -18,13 +18,12 @@ pub enum IconPickerPressOutcome {
     Consumed,
     /// Host begins a panel header drag with `(grab_dx, grab_dy)`.
     StartDrag { grab_dx: f32, grab_dy: f32 },
-    /// Host must gate the document mutation for `feature`, then call
+    /// Host must gate the document mutation, then call
     /// [`apply_select_icon`] with the canvas size.
     SelectIcon {
         collection: String,
         name: String,
         replace_selection: bool,
-        feature: CollabUnsupportedFeature,
     },
     /// Blank click inside the panel; host blurs focused chrome text inputs.
     BlurInputs,
@@ -56,16 +55,10 @@ pub fn apply_press(
         },
         IconPickerHit::SelectIcon { collection, name } => {
             let replace_selection = state.editor_ui.icon_picker_replace_selection;
-            let feature = if replace_selection {
-                CollabUnsupportedFeature::NodeReplacement
-            } else {
-                CollabUnsupportedFeature::UnsupportedNodeKind
-            };
             IconPickerPressOutcome::SelectIcon {
                 collection,
                 name,
                 replace_selection,
-                feature,
             }
         }
         IconPickerHit::LoadMore => {

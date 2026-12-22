@@ -1,3 +1,4 @@
+use crate::id_allocator::IdAllocator;
 use crate::interaction_edit::{
     events_map, quote_literal, static_navigation_path, InteractionTrigger,
 };
@@ -622,7 +623,11 @@ impl EditorState {
                 },
             ));
         }
-        let id = NodeId::new(format!("n{}", self.next_node_id_seed()?));
+        let id = self
+            .document_ids(1)
+            .ok()?
+            .allocate(&mut self.collect_node_ids())
+            .ok()?;
         let node = serde_json::from_value(json!({"type":"line","id":id.as_str(),"name":label.unwrap_or("Flow"),"visible":false,"role":FLOW_ROLE,"explain":data})).ok()?;
         Some((
             id,

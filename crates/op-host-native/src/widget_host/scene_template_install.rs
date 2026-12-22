@@ -31,7 +31,7 @@ impl WidgetHostNative {
 
     fn install_template_state(
         &mut self,
-        state: op_editor_core::EditorState,
+        mut state: op_editor_core::EditorState,
         replaces_starter: bool,
         detect_missing_fonts: bool,
     ) -> Result<(), Box<op_editor_core::EditorState>> {
@@ -39,15 +39,14 @@ impl WidgetHostNative {
             op_editor_core::CollabGateAction::ReplaceDocument
         } else {
             op_editor_core::CollabGateAction::Document(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::BulkWrite,
-                ),
+                op_editor_core::CollabDocumentMutation::NodeBatch,
             )
         };
         if !self.collab_allows_user_action(action) {
             return Err(Box::new(state));
         }
 
+        state.continue_session_ids(&mut self.editor_state);
         self.editor_state = state;
         self.layout_transition = None;
         if replaces_starter {

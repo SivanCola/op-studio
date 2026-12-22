@@ -178,9 +178,7 @@ impl WidgetHostNative {
         if let Some((node_id, handle)) = self.arc_handle_hit(x, y, viewport_width, viewport_height)
         {
             if !self.collab_allows_document_mutation(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::UnsupportedNodeProperty,
-                ),
+                op_editor_core::CollabDocumentMutation::NodePropertyBatch,
             ) {
                 return true;
             }

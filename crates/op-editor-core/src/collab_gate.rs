@@ -107,6 +107,10 @@ pub enum CollabDocumentMutation {
     Ungroup,
     NodeProperty(CollabNodeField),
     NodePropertyBatch,
+    /// Any mix of adding, changing, replacing and removing layers.
+    NodeBatch,
+    /// Variables, themes and other settings of the document itself.
+    DocumentSetting,
     Unsupported(CollabUnsupportedFeature),
 }
 
@@ -120,7 +124,9 @@ impl CollabDocumentMutation {
             | Self::Group
             | Self::Ungroup
             | Self::NodeProperty(_)
-            | Self::NodePropertyBatch => None,
+            | Self::NodePropertyBatch
+            | Self::NodeBatch
+            | Self::DocumentSetting => None,
         }
     }
 }
@@ -146,7 +152,6 @@ pub enum CollabGateReason {
     ReadOnly,
     PendingEdit,
     Unsupported(CollabUnsupportedFeature),
-    AiMcpDisabled,
     UndoUnavailable,
     RedoUnavailable,
     OwnerOnlySave,
@@ -178,7 +183,6 @@ impl CollabGateReason {
             Self::ReadOnly => "collab.gate.readOnly",
             Self::PendingEdit => "collab.gate.pendingEdit",
             Self::Unsupported(feature) => feature.i18n_key(),
-            Self::AiMcpDisabled => "collab.gate.aiMcp",
             Self::UndoUnavailable => "collab.gate.undoUnavailable",
             Self::RedoUnavailable => "collab.gate.redoUnavailable",
             Self::OwnerOnlySave => "collab.gate.ownerOnlySave",
@@ -197,7 +201,7 @@ impl CollabGateReason {
                 CollabNoticeKind::Reject(CollabRejectUiCode::ReadOnly)
             }
             Self::PendingEdit => CollabNoticeKind::Reject(CollabRejectUiCode::Conflict),
-            Self::AiMcpDisabled | Self::UndoUnavailable | Self::RedoUnavailable => {
+            Self::UndoUnavailable | Self::RedoUnavailable => {
                 CollabNoticeKind::Reject(CollabRejectUiCode::Unsupported)
             }
             Self::LeaveSessionFirst => {
@@ -242,26 +246,28 @@ impl PropertyFocus {
                 D::NodeProperty(F::Motion)
             }
             P::PageBackgroundHex => D::Unsupported(U::PageBackground),
-            P::EffectRadius(_) => D::Unsupported(U::Effects),
-            P::ImageTileScale => D::Unsupported(U::ExternalAssets),
-            P::GradientAngle | P::GradientStopHex(_) | P::GradientStopOffset(_) => {
-                D::Unsupported(U::UnsupportedNodeProperty)
-            }
-            P::PolygonSides | P::EllipseStart | P::EllipseSweep | P::EllipseInnerRadius => {
-                D::Unsupported(U::UnsupportedNodeProperty)
-            }
-            P::FontSize | P::FontWeight | P::LineHeight | P::LetterSpacing => {
-                D::Unsupported(U::Typography)
-            }
-            P::WidgetPlaceholder
+            P::EffectRadius(_)
+            | P::ImageTileScale
+            | P::GradientAngle
+            | P::GradientStopHex(_)
+            | P::GradientStopOffset(_)
+            | P::PolygonSides
+            | P::EllipseStart
+            | P::EllipseSweep
+            | P::EllipseInnerRadius
+            | P::FontSize
+            | P::FontWeight
+            | P::LineHeight
+            | P::LetterSpacing
+            | P::WidgetPlaceholder
             | P::WidgetValue
             | P::WidgetLabel
             | P::WidgetLeadingIcon
             | P::WidgetTrailingIcon
-            | P::WidgetBindKey
             | P::WidgetMin
             | P::WidgetMax
-            | P::WidgetStep
+            | P::WidgetStep => D::NodePropertyBatch,
+            P::WidgetBindKey
             | P::VideoSrc
             | P::GeneratorParam(_)
             | P::InteractionParam(..)
@@ -316,10 +322,12 @@ impl CollabGatePolicy {
         Ok(())
     }
 
+    /// People and assistants have the same rights: what matters is the
+    /// member's role, not who made the change for them.
     pub fn check(
         self,
         action: CollabGateAction,
-        source: CollabEditSource,
+        _source: CollabEditSource,
     ) -> Result<(), CollabGateReason> {
         if action == CollabGateAction::LocalUi {
             return Ok(());
@@ -364,19 +372,8 @@ impl CollabGatePolicy {
             }
             CollabGateAction::Document(mutation) => {
                 self.check_document_access()?;
-                if matches!(source, CollabEditSource::Ai | CollabEditSource::Mcp) {
-                    return Err(CollabGateReason::AiMcpDisabled);
-                }
                 if let Some(feature) = mutation.unsupported_feature() {
                     return Err(CollabGateReason::Unsupported(feature));
-                }
-                if matches!(
-                    source,
-                    CollabEditSource::Import | CollabEditSource::ExternalSync
-                ) {
-                    return Err(CollabGateReason::Unsupported(
-                        CollabUnsupportedFeature::BulkWrite,
-                    ));
                 }
                 Ok(())
             }
@@ -421,34 +418,30 @@ impl EditorCommand {
             | C::SetVariables { .. }
             | C::UpsertVariables { .. }
             | C::SetThemes { .. }
-            | C::MergeThemePreset { .. } => A::Document(D::Unsupported(U::VariablesThemes)),
+            | C::MergeThemePreset { .. }
+            | C::MergeAppState { .. }
+            | C::SetDesignMd { .. } => A::Document(D::DocumentSetting),
 
             // Active theme pins are editor-local preview state, not document
             // variables/theme definitions.
             C::SetActiveAxisValue { .. } | C::CycleActiveAxisValue { .. } => A::LocalUi,
 
-            C::InsertNode { kind, .. } => {
-                if is_basic_m1_node_kind(kind) {
-                    A::Document(D::BasicNodeInsert)
-                } else {
-                    A::Document(D::Unsupported(U::UnsupportedNodeKind))
-                }
+            C::InsertNode { .. } | C::CopyNode { .. } | C::DuplicateSelected { .. } => {
+                A::Document(D::BasicNodeInsert)
             }
             C::UpdateNode { .. } => A::Document(D::NodePropertyBatch),
             C::SetImageVideoSrc { .. }
             | C::SetImageVideoPlayback { .. }
             | C::AddImageVideo { .. }
             | C::RemoveImageVideo { .. } => A::Document(D::NodePropertyBatch),
-            C::PatchNodeData { .. } => A::Document(D::Unsupported(U::UnsupportedNodeProperty)),
+            C::PatchNodeData { .. } => A::Document(D::NodePropertyBatch),
             C::DeleteNode { .. } | C::DeleteSelected => A::Document(D::NodeDelete),
             C::MoveNode { .. } | C::ReorderSelected { .. } => A::Document(D::NodeMove),
-            C::CopyNode { .. } | C::DuplicateSelected { .. } => {
-                A::Document(D::Unsupported(U::Duplicate))
-            }
-            C::ReplaceNode { .. } | C::ReplaceSubtree { .. } => {
-                A::Document(D::Unsupported(U::NodeReplacement))
-            }
-            C::BatchInsert { .. }
+            // The transaction diff decides about the contents of these, for
+            // example a batch that also sets a variable.
+            C::ReplaceNode { .. }
+            | C::ReplaceSubtree { .. }
+            | C::BatchInsert { .. }
             | C::InsertSubtree { .. }
             | C::InsertAuthoredSubtree { .. }
             | C::InsertAuthoredSubtreePreservingRoots { .. }
@@ -456,19 +449,19 @@ impl EditorCommand {
             | C::RefineDesign { .. }
             | C::Batch { .. }
             | C::ReplaceAllMatchingProperties { .. }
-            | C::PromoteLegacyWidgets => A::Document(D::Unsupported(U::BulkWrite)),
+            | C::CutSelected
+            | C::PasteClipboard { .. }
+            | C::ImportSvg { .. }
+            | C::PromoteLegacyWidgets => A::Document(D::NodeBatch),
 
-            C::MergeAppState { .. }
-            | C::SetDesignMd { .. }
-            | C::UpsertScreen { .. }
-            | C::Comment(_) => A::Document(D::Unsupported(U::RootMetadata)),
+            C::UpsertScreen { .. } | C::Comment(_) => A::Document(D::Unsupported(U::RootMetadata)),
             C::Motion(command) => A::Document(command.collab_mutation()),
             C::UpsertComponent { .. }
             | C::InstantiateComponent { .. }
             | C::CreateComponent { .. }
             | C::DeleteComponent { .. }
             | C::RenameComponent { .. } => A::Document(D::Unsupported(U::Components)),
-            C::InstantiateKitComponent { .. } => A::Document(D::Unsupported(U::UIKit)),
+            C::InstantiateKitComponent { .. } => A::Document(D::BasicNodeInsert),
 
             C::SetActivePage { .. }
             | C::SetActivePageById(_)
@@ -491,35 +484,30 @@ impl EditorCommand {
                 flag: NodeFlag::Collapsed,
                 ..
             } => A::LocalUi,
-            C::SetNodeFlag { .. } => A::Document(D::Unsupported(U::VisibilityAndLocking)),
-            C::SetNodeFlip { .. } | C::SetEllipseArc { .. } => {
-                A::Document(D::Unsupported(U::UnsupportedNodeProperty))
-            }
-            C::AddNodeEffect { .. }
+            C::SetNodeFlag { .. }
+            | C::SetNodeFlip { .. }
+            | C::SetEllipseArc { .. }
+            | C::AddNodeEffect { .. }
             | C::RemoveNodeEffect { .. }
             | C::SetEffectParam { .. }
-            | C::SetEffectColor { .. } => A::Document(D::Unsupported(U::Effects)),
+            | C::SetEffectColor { .. }
+            | C::SetNodeFontSize { .. }
+            | C::SetNodeFontWeight { .. }
+            | C::ReplaceFontFamily { .. } => A::Document(D::NodePropertyBatch),
 
             C::Undo => A::GlobalUndo,
             C::Redo => A::GlobalRedo,
-            C::CutSelected | C::PasteClipboard { .. } => {
-                A::Document(D::Unsupported(U::ClipboardPaste))
-            }
             C::NudgeSelected { .. } | C::AlignSelected { .. } => A::Document(D::NodePropertyBatch),
             C::GroupSelected => A::Document(D::Group),
             C::UngroupSelected => A::Document(D::Ungroup),
             C::SetNodeRotation { .. } => A::Document(D::NodeProperty(F::Rotation)),
             C::SetNodeText { .. } => A::Document(D::NodeProperty(F::Content)),
             C::SetNodeCornerRadius { .. } => A::Document(D::NodeProperty(F::CornerRadius)),
-            C::SetNodeFontSize { .. }
-            | C::SetNodeFontWeight { .. }
-            | C::ReplaceFontFamily { .. } => A::Document(D::Unsupported(U::Typography)),
             C::SetNodeStrokeHex { .. }
             | C::SetNodeStrokeWidth { .. }
             | C::SetNodeStrokeSideWidth { .. } => A::Document(D::NodeProperty(F::Stroke)),
             C::SetNodeFillHex { .. } => A::Document(D::NodeProperty(F::Fill)),
             C::SetNodeName { .. } => A::Document(D::NodeProperty(F::Name)),
-            C::ImportSvg { .. } => A::Document(D::Unsupported(U::ExternalAssets)),
             C::SetNodeLayoutProp { property, .. } => match property.as_str() {
                 "layout" => A::Document(D::NodeProperty(F::Layout)),
                 "gap" => A::Document(D::NodeProperty(F::Gap)),
@@ -530,9 +518,7 @@ impl EditorCommand {
                 "height" => A::Document(D::NodeProperty(F::Height)),
                 "clipContent" => A::Document(D::NodeProperty(F::ClipContent)),
                 "opacity" => A::Document(D::NodeProperty(F::Opacity)),
-                "letterSpacing" | "lineHeight" | "fontFamily" | "textAlign"
-                | "textAlignVertical" | "textGrowth" => A::Document(D::Unsupported(U::Typography)),
-                _ => A::Document(D::Unsupported(U::UnsupportedNodeProperty)),
+                _ => A::Document(D::NodePropertyBatch),
             },
         }
     }
@@ -571,16 +557,6 @@ impl EditorState {
         self.apply_with_allocator(command, allocator)
             .map_err(CollabApplyError::IdAllocation)
     }
-}
-
-fn is_basic_m1_node_kind(kind: &str) -> bool {
-    matches!(
-        kind.trim().to_ascii_lowercase().as_str(),
-        // `rect` is the canonical command spelling used by
-        // `command_node::builders`; `rectangle` is accepted defensively for
-        // callers that use the schema variant name.
-        "rect" | "rectangle" | "ellipse" | "polygon" | "line" | "path" | "text" | "frame"
-    )
 }
 
 #[cfg(test)]
@@ -630,13 +606,24 @@ mod tests {
             ),
             Err(CollabGateReason::PendingEdit)
         );
-        assert_eq!(
-            active(CollabUiRole::Editor).check(
-                CollabGateAction::Document(CollabDocumentMutation::NodeDelete),
-                CollabEditSource::Ai,
-            ),
-            Err(CollabGateReason::AiMcpDisabled)
-        );
+    }
+
+    #[test]
+    fn an_assistant_may_do_what_its_owner_may_do() {
+        let edit = CollabGateAction::Document(CollabDocumentMutation::NodeBatch);
+        for source in [
+            CollabEditSource::User,
+            CollabEditSource::Ai,
+            CollabEditSource::Mcp,
+            CollabEditSource::Import,
+            CollabEditSource::ExternalSync,
+        ] {
+            assert_eq!(active(CollabUiRole::Editor).check(edit, source), Ok(()));
+            assert_eq!(
+                active(CollabUiRole::Viewer).check(edit, source),
+                Err(CollabGateReason::ReadOnly)
+            );
+        }
     }
 
     #[test]
@@ -683,9 +670,7 @@ mod tests {
         };
         assert_eq!(
             typography.collab_gate_action(),
-            CollabGateAction::Document(CollabDocumentMutation::Unsupported(
-                CollabUnsupportedFeature::Typography
-            ))
+            CollabGateAction::Document(CollabDocumentMutation::NodePropertyBatch)
         );
 
         let icon = EditorCommand::InsertNode {
@@ -701,24 +686,6 @@ mod tests {
         };
         assert_eq!(
             icon.collab_gate_action(),
-            CollabGateAction::Document(CollabDocumentMutation::Unsupported(
-                CollabUnsupportedFeature::UnsupportedNodeKind
-            ))
-        );
-
-        let rectangle = EditorCommand::InsertNode {
-            kind: "rect".to_string(),
-            name: "Rectangle".to_string(),
-            x: 0,
-            y: 0,
-            width: 16,
-            height: 16,
-            fill_hex: None,
-            target_parent: NodeId::NONE,
-            page_id: None,
-        };
-        assert_eq!(
-            rectangle.collab_gate_action(),
             CollabGateAction::Document(CollabDocumentMutation::BasicNodeInsert)
         );
     }
@@ -731,15 +698,11 @@ mod tests {
         );
         assert_eq!(
             PropertyFocus::FontSize.collab_document_mutation(),
-            CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::Typography)
+            CollabDocumentMutation::NodePropertyBatch
         );
         assert_eq!(
             CollabGateReason::LeaveSessionFirst.notice_kind(),
             CollabNoticeKind::UnsupportedEdit(CollabUnsupportedFeature::ReplaceDocument)
-        );
-        assert_eq!(
-            CollabGateReason::AiMcpDisabled.notice_kind(),
-            CollabNoticeKind::Reject(CollabRejectUiCode::Unsupported)
         );
     }
 

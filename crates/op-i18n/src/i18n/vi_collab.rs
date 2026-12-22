@@ -139,7 +139,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "Chỉnh sửa tạm dừng trong khi chuẩn bị phiên.",
         "collab.gate.readOnly" => "Phiên cộng tác này chỉ đọc.",
         "collab.gate.pendingEdit" => "Hãy chờ chỉnh sửa đang chờ được xác nhận.",
-        "collab.gate.aiMcp" => "Ghi tài liệu bằng AI và MCP bị tắt khi cộng tác.",
         "collab.gate.undoUnavailable" => {
             "Hoàn tác toàn cục bị tắt. Chỉ có thể hoàn tác thay đổi đã xác nhận của bạn."
         }

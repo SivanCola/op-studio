@@ -129,7 +129,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "Pengeditan dijeda saat sesi disiapkan.",
         "collab.gate.readOnly" => "Sesi kolaborasi ini hanya baca.",
         "collab.gate.pendingEdit" => "Tunggu hingga edit tertunda dikonfirmasi.",
-        "collab.gate.aiMcp" => "Penulisan dokumen oleh AI dan MCP dinonaktifkan.",
         "collab.gate.undoUnavailable" => "Urungkan global dinonaktifkan. Hanya perubahan Anda yang terkonfirmasi yang dapat diurungkan.",
         "collab.gate.redoUnavailable" => "Ulangi belum tersedia dalam kolaborasi.",
         "collab.gate.ownerOnlySave" => "Hanya pemilik yang dapat menyimpan file sumber bersama.",

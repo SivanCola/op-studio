@@ -92,9 +92,7 @@ impl WidgetHostNative {
                     self.editor_state.editor_ui.pending_file_action,
                     Some(op_editor_core::editor_ui_state::FileAction::ImportImageOrSvg)
                 ) && !self.collab_allows_document_mutation_from(
-                    op_editor_core::CollabDocumentMutation::Unsupported(
-                        op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-                    ),
+                    op_editor_core::CollabDocumentMutation::NodeBatch,
                     op_editor_core::CollabEditSource::Import,
                 ) {
                     self.editor_state.editor_ui.pending_file_action = None;

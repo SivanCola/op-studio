@@ -29,7 +29,8 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::DetachComponent
         | A::DetachInstance
         | A::SetInstanceComponent(_) => G::Document(D::Unsupported(U::Components)),
-        A::SetNodeBlendMode(_)
+        A::ToggleWidgetChecked(_)
+        | A::SetNodeBlendMode(_)
         | A::SetNodeMaskType(_)
         | A::SetFillBlendMode { .. }
         | A::SetFillRule(_)
@@ -38,16 +39,14 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::RemoveFill(_)
         | A::MoveFill { .. }
         | A::AddGradientStop
-        | A::RemoveGradientStop(_)
-        | A::ToggleWidgetChecked(_)
-        | A::EditInteraction(_) => G::Document(D::Unsupported(U::UnsupportedNodeProperty)),
-        A::BindColorVariable { .. } | A::UnbindColorVariable(_) => {
-            G::Document(D::Unsupported(U::VariablesThemes))
-        }
-        A::AddEffect(_)
+        | A::RemoveGradientStop(_) => G::Document(D::NodePropertyBatch),
+        A::EditInteraction(_) => G::Document(D::Unsupported(U::UnsupportedNodeProperty)),
+        A::BindColorVariable { .. }
+        | A::UnbindColorVariable(_)
+        | A::AddEffect(_)
         | A::SetEffectVisible(_, _)
         | A::RemoveEffect(_)
-        | A::AdjustEffectParam { .. } => G::Document(D::Unsupported(U::Effects)),
+        | A::AdjustEffectParam { .. } => G::Document(D::NodePropertyBatch),
         A::SetImageFillMode(_)
         | A::PickFillImage
         | A::SetImageAdjustment { .. }
@@ -55,7 +54,7 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::MatchImageAspectRatio
         | A::SelectImageSearchResult(_)
         | A::ApplyGeneratedImage
-        | A::RelinkImage => G::Document(D::Unsupported(U::ExternalAssets)),
+        | A::RelinkImage => G::Document(D::NodePropertyBatch),
         A::Model3d(_) => G::Document(D::NodeProperty(F::Model3d)),
         A::EditMotion(_) => G::Document(D::NodeProperty(F::Motion)),
         A::AddVideo
@@ -73,7 +72,7 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::SetTextVerticalAlign(_)
         | A::SetTextGrowth(_)
         | A::SetFontFamilyIndex(_)
-        | A::SetFontWeight(_) => G::Document(D::Unsupported(U::Typography)),
+        | A::SetFontWeight(_) => G::Document(D::NodePropertyBatch),
 
         A::SetPropertyTab(_)
         | A::ToggleCornerExpand

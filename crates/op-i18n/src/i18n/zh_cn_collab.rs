@@ -131,7 +131,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "正在准备协作会话，编辑已暂停。",
         "collab.gate.readOnly" => "此协作会话为只读。",
         "collab.gate.pendingEdit" => "请等待当前编辑确认后再进行下一项更改。",
-        "collab.gate.aiMcp" => "协作期间已禁用 AI 和 MCP 文档写入。",
         "collab.gate.undoUnavailable" => "协作期间已禁用全局撤销，只能撤销本人已确认的更改。",
         "collab.gate.redoUnavailable" => "协作暂不支持重做。",
         "collab.gate.ownerOnlySave" => "只有所有者可以保存共享源文件。",

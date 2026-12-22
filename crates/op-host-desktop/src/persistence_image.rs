@@ -240,9 +240,7 @@ fn apply_relink(host: &mut WidgetHostNative, path: &Path) {
 fn allow_external_asset_import(host: &mut WidgetHostNative) -> bool {
     host.gate_collaboration_action(
         op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
+            op_editor_core::CollabDocumentMutation::NodeBatch,
         ),
         op_editor_core::CollabEditSource::Import,
     )

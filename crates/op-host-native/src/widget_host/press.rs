@@ -38,19 +38,18 @@ impl WidgetHostNative {
 
         let mutation = match action {
             Action::RenameLayer => Mutation::NodeProperty(Field::Name),
-            Action::Duplicate => Mutation::Unsupported(Unsupported::Duplicate),
+            Action::Duplicate => Mutation::BasicNodeInsert,
             Action::Delete => Mutation::NodeDelete,
             Action::GroupSelection => Mutation::Group,
             Action::BooleanUnion
             | Action::BooleanSubtract
             | Action::BooleanIntersect
-            | Action::BooleanExclude => Mutation::Unsupported(Unsupported::NodeReplacement),
+            | Action::BooleanExclude => Mutation::NodeBatch,
             Action::CreateComponent | Action::DetachComponent | Action::DetachInstance => {
                 Mutation::Unsupported(Unsupported::Components)
             }
-            Action::ToggleLock | Action::ToggleVisibility => {
-                Mutation::Unsupported(Unsupported::VisibilityAndLocking)
-            }
+            Action::ToggleLock
+            | Action::ToggleVisibility => Mutation::NodePropertyBatch,
             Action::RenamePage
             | Action::DuplicatePage
             | Action::MovePageUp

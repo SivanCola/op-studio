@@ -1,7 +1,5 @@
 use super::*;
-use crate::collab_gate::{
-    CollabDocumentMutation, CollabGateAction, CollabNodeField, CollabUnsupportedFeature,
-};
+use crate::collab_gate::{CollabDocumentMutation, CollabGateAction, CollabNodeField};
 use crate::motion_edit::MotionRetime;
 use crate::motion_timeline_projection::keyframe_ms;
 use jian_ops_schema::motion::Easing;
@@ -257,7 +255,7 @@ fn a_no_op_list_adds_no_undo_step() {
 }
 
 #[test]
-fn collaboration_carries_node_motion_and_audio_but_not_the_preference() {
+fn collaboration_carries_motion_audio_and_the_preference() {
     let transition = MotionCommand::SetTransition {
         node_id: id("a"),
         transition: None,
@@ -278,7 +276,7 @@ fn collaboration_carries_node_motion_and_audio_but_not_the_preference() {
         ),
         (
             preference,
-            CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::RootMetadata),
+            CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
         ),
     ] {
         assert_eq!(

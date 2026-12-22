@@ -14,11 +14,8 @@ impl WidgetHostNative {
         // mutate the document — commit any pending variable-row
         // edit first so the dirty draft lands before this op runs.
         self.commit_variable_row_focus_if_any();
-        if !self.collab_allows_document_mutation(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::NodeReplacement,
-            ),
-        ) {
+        if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeBatch)
+        {
             return true;
         }
         // The skia `Path::op` math runs against the layout-resolved

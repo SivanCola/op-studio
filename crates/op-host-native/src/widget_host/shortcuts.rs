@@ -46,11 +46,8 @@ impl WidgetHostNative {
         if self.editor_state.selection.is_empty() {
             return false;
         }
-        if !self.collab_allows_document_mutation(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ClipboardPaste,
-            ),
-        ) {
+        if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeBatch)
+        {
             return true;
         }
         self.editor_state.commit_history();
@@ -66,11 +63,8 @@ impl WidgetHostNative {
         if self.input_active() {
             return false;
         }
-        if !self.collab_allows_document_mutation(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ClipboardPaste,
-            ),
-        ) {
+        if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeBatch)
+        {
             return true;
         }
         use op_editor_ui::widgets::host_residual_bridge::HostResidualExt;
@@ -417,10 +411,8 @@ impl WidgetHostNative {
         {
             return true;
         }
-        if !self.collab_allows_document_mutation_from(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
+        if !self.collab_allows_action_from(
+            op_editor_core::CollabGateAction::ReplaceDocument,
             op_editor_core::CollabEditSource::Import,
         ) {
             return true;

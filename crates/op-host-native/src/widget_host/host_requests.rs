@@ -27,9 +27,7 @@ impl WidgetHostNative {
             return false;
         };
         if !self.collab_allows_document_mutation(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::UIKit,
-            ),
+            op_editor_core::CollabDocumentMutation::BasicNodeInsert,
         ) {
             return true;
         }
@@ -90,11 +88,8 @@ impl WidgetHostNative {
         if nodes.is_empty() {
             return false;
         }
-        if !self.collab_allows_document_mutation(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
-        ) {
+        if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeBatch)
+        {
             return true;
         }
         use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;

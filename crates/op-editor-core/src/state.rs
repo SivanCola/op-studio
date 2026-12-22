@@ -82,11 +82,9 @@ pub struct EditorState {
     pub find: Option<crate::document_find::DocumentFind>,
     /// Undo / redo stacks.
     pub history: History,
-    /// Monotonic local document-content revision. Selection, viewport,
-    /// hover, panels, and other editor-only state do not increment it.
+    /// Monotonic document-content revision; editor-only state never bumps it.
     pub revision: u64,
-    /// Revision captured by the host after a successful load / save /
-    /// save-as / new baseline.
+    /// Revision captured by the host after a load / save / new baseline.
     pub saved_revision: u64,
     /// Monotonic allocator behind `revision`. Never rolled back by
     /// undo/restore, so an edit made after undoing past the save point
@@ -103,6 +101,7 @@ pub struct EditorState {
     pub(crate) history_push_count: u64,
     pub(crate) committed_pose: Option<std::sync::Arc<CommittedPose>>,
     pub(crate) page_facts: crate::page_facts::PageFactsCache,
+    pub(crate) session_ids: crate::session_ids::SessionIds,
     /// Cross-action clipboard buffer. Copy / cut fill it; paste
     /// drains it (clones, so repeated paste works). Not part of the
     /// `.op` file — transient editor state.
@@ -181,6 +180,7 @@ impl EditorState {
             history_push_count: 0,
             committed_pose: None,
             page_facts: Default::default(),
+            session_ids: Default::default(),
             clipboard: Vec::new(),
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),

@@ -141,7 +141,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "협업 세션을 준비하는 동안 편집이 일시 중지됩니다.",
         "collab.gate.readOnly" => "이 협업 세션은 읽기 전용입니다.",
         "collab.gate.pendingEdit" => "대기 중인 편집이 확인될 때까지 다음 변경을 기다리세요.",
-        "collab.gate.aiMcp" => "협업 중에는 AI 및 MCP 문서 쓰기가 비활성화됩니다.",
         "collab.gate.undoUnavailable" => {
             "협업에서는 전체 실행 취소가 비활성화됩니다. 확인된 본인 변경만 취소할 수 있습니다."
         }

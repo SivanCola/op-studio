@@ -272,18 +272,14 @@ impl WidgetHost {
         &mut self,
         namespace: op_editor_core::PeerNamespace,
     ) -> Result<(), op_editor_core::IdAllocError> {
-        self.collab_id_allocator = Some(
-            op_editor_core::DocumentIdAllocator::namespaced_for_document(
-                &self.editor_state.doc,
-                namespace,
-            )?,
-        );
+        self.collab_id_allocator = Some(self.editor_state.enable_session_ids(namespace)?);
         Ok(())
     }
 
     /// Return to the standalone `n{counter}` allocation policy.
     pub(crate) fn disable_collaboration_ids(&mut self) {
         self.collab_id_allocator = None;
+        self.editor_state.disable_session_ids();
         if let Ok(next) = op_editor_core::next_sequential_counter(&self.editor_state.doc) {
             self.next_node_id = self.next_node_id.max(next);
         }

@@ -141,7 +141,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "共同編集セッションの準備中は編集できません。",
         "collab.gate.readOnly" => "この共同編集セッションは読み取り専用です。",
         "collab.gate.pendingEdit" => "保留中の編集が確認されるまで次の変更を待ってください。",
-        "collab.gate.aiMcp" => "共同編集中は AI と MCP による文書書き込みが無効です。",
         "collab.gate.undoUnavailable" => {
             "共同編集中は全体の取り消しが無効です。確認済みの自分の変更のみ取り消せます。"
         }

@@ -18,9 +18,7 @@ impl WidgetHostNative {
         // `SetEffectParam`, and reflect it back into the draft.
         if let Some(ef) = self.editor_state.editor_ui.effect_param_focus {
             if !self.collab_allows_document_mutation(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::Effects,
-                ),
+                op_editor_core::CollabDocumentMutation::NodePropertyBatch,
             ) {
                 let _ = op_editor_ui::widgets::property_panel_commit::discard_effect_param_focus(
                     &mut self.editor_state,

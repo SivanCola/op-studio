@@ -44,9 +44,9 @@ impl WidgetHostNative {
     /// deterministic property-diff set, so every native entry point uses one
     /// typed fail-closed policy seam while collaboration is bound.
     pub(in crate::widget_host) fn collab_allows_pen_path_mutation(&mut self) -> bool {
-        self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::Unsupported(
-            op_editor_core::CollabUnsupportedFeature::UnsupportedNodeProperty,
-        ))
+        self.collab_allows_document_mutation(
+            op_editor_core::CollabDocumentMutation::NodePropertyBatch,
+        )
     }
 
     /// Canvas press with the Pen tool active. Order mirrors TS:

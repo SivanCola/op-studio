@@ -186,6 +186,7 @@ pub mod scene_vars;
 pub mod scroll_viewport;
 pub mod selection;
 pub mod selection_resolve;
+mod session_ids;
 pub mod share_routes;
 pub mod shared_merge;
 pub mod state;

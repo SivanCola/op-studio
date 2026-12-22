@@ -77,6 +77,12 @@ impl PartialEq for SharedDoc {
 }
 
 impl SharedDoc {
+    /// Whether `doc` is untouched since this capture. Cheap: `false` only
+    /// means it has to be compared.
+    pub(crate) fn is_exactly(&self, doc: &TrackedDoc) -> bool {
+        self.epoch == doc.epoch()
+    }
+
     /// Capture `doc` into a shared snapshot, reusing `anchor`'s `Arc`s
     /// for any top-level subtree that is unchanged. `anchor` is the
     /// adjacent history state (see [`crate::state::EditorState::snapshot_for_history_with_anchor`]);

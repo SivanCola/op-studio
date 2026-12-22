@@ -11,6 +11,8 @@ use crate::NodeId;
 use jian_ops_schema::PenDocument;
 use op_util::collab_id::NamespacedId;
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 pub use op_util::collab_id::{PeerNamespace, MAX_PEER_NAMESPACE_LEN};
 
@@ -59,7 +61,7 @@ impl DocumentIdAllocator {
     }
 
     /// Build the collaboration policy at an explicit persisted high-water.
-    pub const fn namespaced(namespace: PeerNamespace, next: u64) -> Self {
+    pub fn namespaced(namespace: PeerNamespace, next: u64) -> Self {
         Self::Namespaced(NamespacedIdAllocator::new(namespace, next))
     }
 
@@ -78,7 +80,7 @@ impl DocumentIdAllocator {
     }
 
     /// Counter that will be considered by the next allocation attempt.
-    pub const fn next_counter(&self) -> u64 {
+    pub fn next_counter(&self) -> u64 {
         match self {
             Self::Sequential(allocator) => allocator.next_counter(),
             Self::Namespaced(allocator) => allocator.next_counter(),
@@ -128,18 +130,43 @@ impl IdAllocator for SequentialIdAllocator {
 
 /// Collaboration allocator producing `c_<namespace>_<counter>` ids.
 ///
-/// This allocator is intentionally not `Clone`: one session-owned instance
-/// must reserve every id for its peer namespace.
-#[derive(Debug, PartialEq, Eq)]
+/// This allocator is intentionally not `Clone`: every handle for one peer
+/// namespace must draw from the same counter, see [`Self::same_counter`].
+#[derive(Debug)]
 pub struct NamespacedIdAllocator {
     namespace: PeerNamespace,
-    next: u64,
+    next: Arc<AtomicU64>,
 }
+
+impl PartialEq for NamespacedIdAllocator {
+    fn eq(&self, other: &Self) -> bool {
+        self.namespace == other.namespace && self.next_counter() == other.next_counter()
+    }
+}
+
+impl Eq for NamespacedIdAllocator {}
 
 impl NamespacedIdAllocator {
     /// Build an allocator for an already validated owner-assigned namespace.
-    pub const fn new(namespace: PeerNamespace, next: u64) -> Self {
-        Self { namespace, next }
+    pub fn new(namespace: PeerNamespace, next: u64) -> Self {
+        Self {
+            namespace,
+            next: Arc::new(AtomicU64::new(next)),
+        }
+    }
+
+    /// Another handle on the same counter: an id taken through either one is
+    /// never handed out by the other.
+    pub(crate) fn same_counter(&self) -> Self {
+        Self {
+            namespace: self.namespace.clone(),
+            next: Arc::clone(&self.next),
+        }
+    }
+
+    /// Never hand out a counter below `next` again.
+    pub(crate) fn advance_to(&self, next: u64) {
+        self.next.fetch_max(next, Ordering::Relaxed);
     }
 
     /// The exact owner-assigned namespace used by this allocator.
@@ -148,17 +175,20 @@ impl NamespacedIdAllocator {
     }
 
     /// Counter that will be considered by the next allocation attempt.
-    pub const fn next_counter(&self) -> u64 {
-        self.next
+    pub fn next_counter(&self) -> u64 {
+        self.next.load(Ordering::Relaxed)
     }
 }
 
 impl IdAllocator for NamespacedIdAllocator {
     fn allocate(&mut self, taken: &mut HashSet<NodeId>) -> Result<NodeId, IdAllocError> {
         let namespace = &self.namespace;
-        allocate_with(taken, &mut self.next, |counter| {
+        let mut next = self.next_counter();
+        let allocated = allocate_with(taken, &mut next, |counter| {
             NamespacedId::new(namespace.clone(), counter).to_string()
-        })
+        });
+        self.advance_to(next);
+        allocated
     }
 }
 

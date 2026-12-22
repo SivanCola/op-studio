@@ -183,18 +183,14 @@ impl WidgetHostNative {
         &mut self,
         namespace: op_editor_core::PeerNamespace,
     ) -> Result<(), op_editor_core::IdAllocError> {
-        self.collab_id_allocator = Some(
-            op_editor_core::DocumentIdAllocator::namespaced_for_document(
-                &self.editor_state.doc,
-                namespace,
-            )?,
-        );
+        self.collab_id_allocator = Some(self.editor_state.enable_session_ids(namespace)?);
         Ok(())
     }
 
     /// Return to the unchanged standalone `n{counter}` allocation policy.
     pub fn disable_collaboration_ids(&mut self) {
         self.collab_id_allocator = None;
+        self.editor_state.disable_session_ids();
         if let Ok(next) = op_editor_core::next_sequential_counter(&self.editor_state.doc) {
             self.next_node_id = self.next_node_id.max(next);
         }
@@ -231,17 +227,16 @@ impl WidgetHostNative {
                 self.collab_id_allocator.as_ref()
             {
                 let namespace = allocator.namespace().clone();
-                let allocator = op_editor_core::DocumentIdAllocator::namespaced_for_document(
-                    &self.editor_state.doc,
-                    namespace.clone(),
-                )
-                .unwrap_or_else(|_| {
-                    // A snapshot may legitimately contain this peer's
-                    // final u64 id. Keep the session readable and make the
-                    // next creation fail with typed exhaustion instead of
-                    // rejecting an otherwise valid authoritative snapshot.
-                    op_editor_core::DocumentIdAllocator::namespaced(namespace, u64::MAX)
-                });
+                let allocator = self
+                    .editor_state
+                    .enable_session_ids(namespace.clone())
+                    .unwrap_or_else(|_| {
+                        // A snapshot may legitimately contain this peer's
+                        // final u64 id. Keep the session readable and make the
+                        // next creation fail with typed exhaustion instead of
+                        // rejecting an otherwise valid authoritative snapshot.
+                        self.editor_state.set_session_ids(namespace, u64::MAX)
+                    });
                 self.collab_id_allocator = Some(allocator);
             }
         }
@@ -393,10 +388,8 @@ impl WidgetHostNative {
     where
         F: FnOnce() + Send + 'static,
     {
-        if !self.collab_allows_document_mutation_from(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
+        if !self.collab_allows_action_from(
+            op_editor_core::CollabGateAction::ReplaceDocument,
             op_editor_core::CollabEditSource::Import,
         ) {
             return false;

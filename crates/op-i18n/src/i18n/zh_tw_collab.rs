@@ -131,7 +131,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "正在準備協作工作階段，已暫停編輯。",
         "collab.gate.readOnly" => "此協作工作階段為唯讀。",
         "collab.gate.pendingEdit" => "請等待目前編輯確認後再進行下一項變更。",
-        "collab.gate.aiMcp" => "協作期間已停用 AI 與 MCP 文件寫入。",
         "collab.gate.undoUnavailable" => "協作期間已停用全域復原，只能復原本人已確認的變更。",
         "collab.gate.redoUnavailable" => "協作尚不支援重做。",
         "collab.gate.ownerOnlySave" => "只有擁有者可以儲存共享來源檔案。",

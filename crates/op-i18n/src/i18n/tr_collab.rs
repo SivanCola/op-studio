@@ -129,7 +129,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "Oturum hazırlanırken düzenleme duraklatıldı.",
         "collab.gate.readOnly" => "Bu işbirliği oturumu salt okunurdur.",
         "collab.gate.pendingEdit" => "Yeni değişiklikten önce bekleyen düzenlemenin onaylanmasını bekleyin.",
-        "collab.gate.aiMcp" => "İşbirliği sırasında AI ve MCP belge yazımları devre dışıdır.",
         "collab.gate.undoUnavailable" => "Genel geri alma devre dışıdır. Yalnızca onaylanmış kendi değişikliklerinizi geri alabilirsiniz.",
         "collab.gate.redoUnavailable" => "İşbirliğinde yineleme henüz kullanılamıyor.",
         "collab.gate.ownerOnlySave" => "Paylaşılan kaynak dosyayı yalnızca sahip kaydedebilir.",

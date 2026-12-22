@@ -86,9 +86,7 @@ pub fn drain_preset_io(host: &mut WidgetHostNative) -> bool {
         ThemePresetIo::Import => {
             if host.gate_collaboration_action(
                 op_editor_core::CollabGateAction::Document(
-                    op_editor_core::CollabDocumentMutation::Unsupported(
-                        op_editor_core::CollabUnsupportedFeature::VariablesThemes,
-                    ),
+                    op_editor_core::CollabDocumentMutation::DocumentSetting,
                 ),
                 op_editor_core::CollabEditSource::Import,
             ) {
@@ -158,9 +156,7 @@ fn import_preset_dialog(host: &mut WidgetHostNative) {
     };
     if !host.gate_collaboration_action(
         op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::VariablesThemes,
-            ),
+            op_editor_core::CollabDocumentMutation::DocumentSetting,
         ),
         op_editor_core::CollabEditSource::Import,
     ) {

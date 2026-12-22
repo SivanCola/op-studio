@@ -137,15 +137,13 @@ impl CollabHost for DaemonCollabHost<'_> {
     }
 
     fn enable_collaboration_ids(&mut self, namespace: PeerNamespace) -> Result<(), IdAllocError> {
-        *self.id_allocator = Some(DocumentIdAllocator::namespaced_for_document(
-            &self.editor.doc,
-            namespace,
-        )?);
+        *self.id_allocator = Some(self.editor.enable_session_ids(namespace)?);
         Ok(())
     }
 
     fn disable_collaboration_ids(&mut self) {
         *self.id_allocator = None;
+        self.editor.disable_session_ids();
         if let Ok(next) = next_sequential_counter(&self.editor.doc) {
             *self.next_node_id = (*self.next_node_id).max(next);
         }

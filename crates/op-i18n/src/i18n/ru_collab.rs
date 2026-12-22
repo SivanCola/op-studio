@@ -155,7 +155,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         }
         "collab.gate.readOnly" => "Этот совместный сеанс доступен только для чтения.",
         "collab.gate.pendingEdit" => "Дождитесь подтверждения ожидающего изменения.",
-        "collab.gate.aiMcp" => "Запись документа через ИИ и MCP отключена.",
         "collab.gate.undoUnavailable" => {
             "Глобальная отмена отключена. Можно отменять только свои подтверждённые изменения."
         }

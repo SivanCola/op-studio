@@ -129,7 +129,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "La edición se pausa mientras se prepara la sesión.",
         "collab.gate.readOnly" => "Esta sesión colaborativa es de solo lectura.",
         "collab.gate.pendingEdit" => "Espera a que se confirme tu edición pendiente.",
-        "collab.gate.aiMcp" => "Las escrituras de documentos mediante IA y MCP están desactivadas.",
         "collab.gate.undoUnavailable" => "Deshacer globalmente está desactivado. Solo puedes deshacer cambios propios confirmados.",
         "collab.gate.redoUnavailable" => "Rehacer aún no está disponible en colaboración.",
         "collab.gate.ownerOnlySave" => "Solo el propietario puede guardar el archivo fuente compartido.",

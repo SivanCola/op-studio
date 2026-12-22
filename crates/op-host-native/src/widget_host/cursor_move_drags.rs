@@ -142,9 +142,7 @@ impl WidgetHostNative {
         // Ellipse arc-handle drag: recompute arc geometry from the cursor.
         if self.arc_handle_drag.is_some() {
             if !self.collab_allows_document_mutation(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::UnsupportedNodeProperty,
-                ),
+                op_editor_core::CollabDocumentMutation::NodePropertyBatch,
             ) {
                 self.arc_handle_drag = None;
                 return Some(true);

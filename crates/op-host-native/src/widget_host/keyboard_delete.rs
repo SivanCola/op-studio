@@ -436,9 +436,7 @@ impl WidgetHostNative {
             return false;
         }
         if !self.collab_allows_document_mutation(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::Duplicate,
-            ),
+            op_editor_core::CollabDocumentMutation::BasicNodeInsert,
         ) {
             return true;
         }

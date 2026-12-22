@@ -133,7 +133,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "सत्र तैयार होते समय संपादन रुका है।",
         "collab.gate.readOnly" => "यह सहयोग सत्र केवल पढ़ने योग्य है।",
         "collab.gate.pendingEdit" => "अगले परिवर्तन से पहले लंबित संपादन की पुष्टि होने दें।",
-        "collab.gate.aiMcp" => "सहयोग के दौरान AI और MCP दस्तावेज़ लेखन बंद है।",
         "collab.gate.undoUnavailable" => "वैश्विक पूर्ववत बंद है। केवल अपने पुष्ट बदलाव वापस किए जा सकते हैं।",
         "collab.gate.redoUnavailable" => "सहयोग में फिर से करना अभी उपलब्ध नहीं है।",
         "collab.gate.ownerOnlySave" => "साझा स्रोत फ़ाइल केवल स्वामी सहेज सकता है।",

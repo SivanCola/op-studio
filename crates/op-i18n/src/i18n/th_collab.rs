@@ -131,7 +131,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "หยุดแก้ไขชั่วคราวขณะเตรียมเซสชัน",
         "collab.gate.readOnly" => "เซสชันนี้เป็นแบบอ่านอย่างเดียว",
         "collab.gate.pendingEdit" => "รอให้การแก้ไขที่ค้างอยู่ได้รับการยืนยันก่อน",
-        "collab.gate.aiMcp" => "ปิดการเขียนเอกสารด้วย AI และ MCP ระหว่างการทำงานร่วมกัน",
         "collab.gate.undoUnavailable" => "ปิดการย้อนกลับทั้งหมด ย้อนกลับได้เฉพาะการเปลี่ยนของคุณที่ยืนยันแล้ว",
         "collab.gate.redoUnavailable" => "การทำซ้ำยังไม่พร้อมใช้ในการทำงานร่วมกัน",
         "collab.gate.ownerOnlySave" => "เฉพาะเจ้าของเท่านั้นที่บันทึกไฟล์ต้นฉบับร่วมได้",

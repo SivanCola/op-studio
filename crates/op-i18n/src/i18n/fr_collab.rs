@@ -129,7 +129,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "La modification est suspendue pendant la préparation de la session.",
         "collab.gate.readOnly" => "Cette session collaborative est en lecture seule.",
         "collab.gate.pendingEdit" => "Attendez la confirmation de la modification en attente.",
-        "collab.gate.aiMcp" => "Les écritures de document par IA et MCP sont désactivées.",
         "collab.gate.undoUnavailable" => "L’annulation globale est désactivée. Seules vos modifications confirmées peuvent être annulées.",
         "collab.gate.redoUnavailable" => "Le rétablissement n’est pas encore disponible.",
         "collab.gate.ownerOnlySave" => "Seul le propriétaire peut enregistrer le fichier source partagé.",

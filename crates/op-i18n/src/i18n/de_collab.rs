@@ -129,7 +129,6 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "collab.gate.sessionTransition" => "Die Bearbeitung pausiert, während die Sitzung vorbereitet wird.",
         "collab.gate.readOnly" => "Diese gemeinsame Sitzung ist schreibgeschützt.",
         "collab.gate.pendingEdit" => "Warten Sie auf die Bestätigung der ausstehenden Bearbeitung.",
-        "collab.gate.aiMcp" => "Dokumentschreibvorgänge durch KI und MCP sind deaktiviert.",
         "collab.gate.undoUnavailable" => "Globales Rückgängigmachen ist deaktiviert. Nur bestätigte eigene Änderungen können rückgängig gemacht werden.",
         "collab.gate.redoUnavailable" => "Wiederholen ist in der Zusammenarbeit noch nicht verfügbar.",
         "collab.gate.ownerOnlySave" => "Nur der Eigentümer kann die gemeinsame Quelldatei speichern.",

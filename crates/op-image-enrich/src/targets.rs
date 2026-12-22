@@ -103,6 +103,7 @@ pub fn collect_targets_with_scene(
         &[],
         state.doc.name.as_deref(),
     );
+    targets.retain(|target| state.fills_image_slot(&target.node_id));
     targets
 }
 

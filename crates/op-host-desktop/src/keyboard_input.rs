@@ -600,9 +600,7 @@ impl DesktopApp {
     fn paste_image_to_canvas(&mut self, image: crate::clipboard::ClipboardImage) -> bool {
         if !self.host.gate_collaboration_action(
             op_editor_core::CollabGateAction::Document(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::ClipboardPaste,
-                ),
+                op_editor_core::CollabDocumentMutation::NodeBatch,
             ),
             op_editor_core::CollabEditSource::User,
         ) {

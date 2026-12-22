@@ -103,9 +103,7 @@ impl WidgetHostNative {
         original_size: Option<[f32; 2]>,
     ) -> bool {
         if !self.collab_allows_document_mutation_from(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
+            op_editor_core::CollabDocumentMutation::NodeBatch,
             op_editor_core::CollabEditSource::Import,
         ) {
             return true;
@@ -130,9 +128,7 @@ impl WidgetHostNative {
         centre: (f64, f64),
     ) -> Option<NodeId> {
         if !self.collab_allows_document_mutation_from(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-            ),
+            op_editor_core::CollabDocumentMutation::NodeBatch,
             op_editor_core::CollabEditSource::Import,
         ) {
             return None;

@@ -42,10 +42,8 @@ impl WidgetHostNative {
                 let _ = self.blur_text_inputs_on_blank_press();
             }
             FigmaImportPressOutcome::QueueAction(action) => {
-                if !self.collab_allows_document_mutation_from(
-                    op_editor_core::CollabDocumentMutation::Unsupported(
-                        op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-                    ),
+                if !self.collab_allows_action_from(
+                    op_editor_core::CollabGateAction::ReplaceDocument,
                     op_editor_core::CollabEditSource::Import,
                 ) {
                     return;
@@ -128,9 +126,7 @@ impl WidgetHostNative {
     pub(in crate::widget_host) fn commit_effect_param_focus_if_any(&mut self) {
         if self.editor_state.editor_ui.effect_param_focus.is_some()
             && !self.collab_allows_document_mutation(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::Effects,
-                ),
+                op_editor_core::CollabDocumentMutation::NodePropertyBatch,
             )
         {
             if commit::discard_effect_param_focus(&mut self.editor_state) {

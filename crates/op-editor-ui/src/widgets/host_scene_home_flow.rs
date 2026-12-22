@@ -451,9 +451,7 @@ pub trait HostInteractionExt: HostInteractionSurface {
             let (_, alt_held, _, _) = self.ix_flags();
             *self.ix_layout_transition_mut() = None;
             let mutation = if alt_held {
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::Duplicate,
-                )
+                op_editor_core::CollabDocumentMutation::BasicNodeInsert
             } else {
                 op_editor_core::CollabDocumentMutation::NodeMove
             };

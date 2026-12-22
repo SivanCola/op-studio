@@ -621,9 +621,7 @@ pub fn run_action(
         FileAction::ImportImageOrSvg => {
             if host.gate_collaboration_action(
                 op_editor_core::CollabGateAction::Document(
-                    op_editor_core::CollabDocumentMutation::Unsupported(
-                        op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-                    ),
+                    op_editor_core::CollabDocumentMutation::NodeBatch,
                 ),
                 op_editor_core::CollabEditSource::Import,
             ) {
@@ -634,9 +632,7 @@ pub fn run_action(
         FileAction::PickFillImage => {
             if host.gate_collaboration_action(
                 op_editor_core::CollabGateAction::Document(
-                    op_editor_core::CollabDocumentMutation::Unsupported(
-                        op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-                    ),
+                    op_editor_core::CollabDocumentMutation::NodeBatch,
                 ),
                 op_editor_core::CollabEditSource::Import,
             ) {
@@ -647,9 +643,7 @@ pub fn run_action(
         FileAction::RelinkImage => {
             if host.gate_collaboration_action(
                 op_editor_core::CollabGateAction::Document(
-                    op_editor_core::CollabDocumentMutation::Unsupported(
-                        op_editor_core::CollabUnsupportedFeature::ExternalAssets,
-                    ),
+                    op_editor_core::CollabDocumentMutation::NodeBatch,
                 ),
                 op_editor_core::CollabEditSource::Import,
             ) {

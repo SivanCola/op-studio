@@ -113,9 +113,7 @@ impl WidgetHostNative {
         drop(panel);
         if matches!(hit, AgentSettingsHit::Fonts(FontsHit::SelectFont(_)))
             && !self.collab_allows_document_mutation(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::Typography,
-                ),
+                op_editor_core::CollabDocumentMutation::NodePropertyBatch,
             )
         {
             return true;

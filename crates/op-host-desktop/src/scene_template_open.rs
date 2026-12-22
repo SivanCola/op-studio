@@ -111,9 +111,7 @@ fn append_scene_template(
     // a shared session refuses it rather than diverging the peers.
     if !host.gate_collaboration_action(
         op_editor_core::CollabGateAction::Document(
-            op_editor_core::CollabDocumentMutation::Unsupported(
-                op_editor_core::CollabUnsupportedFeature::BulkWrite,
-            ),
+            op_editor_core::CollabDocumentMutation::NodeBatch,
         ),
         op_editor_core::CollabEditSource::User,
     ) {

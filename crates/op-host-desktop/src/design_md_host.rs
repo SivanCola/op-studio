@@ -349,9 +349,7 @@ impl DesktopApp {
     fn import_design_md(&mut self, locale: op_editor_core::Locale) -> bool {
         if !self.host.gate_collaboration_action(
             op_editor_core::CollabGateAction::Document(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::RootMetadata,
-                ),
+                op_editor_core::CollabDocumentMutation::DocumentSetting,
             ),
             op_editor_core::CollabEditSource::Import,
         ) {
@@ -375,9 +373,7 @@ impl DesktopApp {
         // immediately before the document sink.
         if !self.host.gate_collaboration_action(
             op_editor_core::CollabGateAction::Document(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::RootMetadata,
-                ),
+                op_editor_core::CollabDocumentMutation::DocumentSetting,
             ),
             op_editor_core::CollabEditSource::Import,
         ) {
@@ -495,9 +491,7 @@ impl DesktopApp {
     fn apply_generated_design_md(&mut self, markdown: String) {
         if !self.host.gate_collaboration_action(
             op_editor_core::CollabGateAction::Document(
-                op_editor_core::CollabDocumentMutation::Unsupported(
-                    op_editor_core::CollabUnsupportedFeature::RootMetadata,
-                ),
+                op_editor_core::CollabDocumentMutation::DocumentSetting,
             ),
             op_editor_core::CollabEditSource::Ai,
         ) {

@@ -4,7 +4,7 @@
 //! preserve paint order: a group inserts where its first member
 //! sat; ungroup splices the group's children back in-place.
 
-use crate::id_allocator::{IdAllocError, IdAllocator, SequentialIdAllocator};
+use crate::id_allocator::{IdAllocError, IdAllocator};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::{make_group, PenNodeExt};
 use crate::state::EditorState;
@@ -16,7 +16,7 @@ impl EditorState {
     /// same-parent (top-level) selections. Returns the new group's
     /// id, or `None` when the selection is empty / spans parents.
     pub fn group_selected(&mut self, next_id: &mut u64) -> Option<NodeId> {
-        let mut allocator = SequentialIdAllocator::for_document(&self.doc, *next_id).ok()?;
+        let mut allocator = self.document_ids(*next_id).ok()?;
         let result = self
             .group_selected_with_allocator(&mut allocator)
             .ok()
