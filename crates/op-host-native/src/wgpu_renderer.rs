@@ -12,12 +12,26 @@ mod quad_runs;
 use std::sync::Arc;
 
 use jian_a11y::DesktopBridge;
-use jian_gpu::{GpuConfig, GpuContext, GpuError, OffscreenTarget, PhysicalSize, SurfaceSlot};
+use jian_gpu::{
+    wgpu::Dx12Compiler, GpuConfig, GpuContext, GpuContextOptions, GpuError, OffscreenTarget,
+    PhysicalSize, SurfaceSlot,
+};
 use jian_render::{Color4, GpuRenderer, JianTextEngine, PainterSceneAdapter, RenderScene};
 use op_editor_ui::RenderBackend;
 use raw_window_handle::{RawDisplayHandle, RawWindowHandle};
 
 use crate::renderer_seam::DesktopSurfaceError;
+
+fn desktop_gpu_options(config: GpuConfig) -> GpuContextOptions {
+    GpuContextOptions {
+        config,
+        dx12_compiler: if cfg!(windows) {
+            Dx12Compiler::Fxc
+        } else {
+            Dx12Compiler::Auto
+        },
+    }
+}
 
 /// Convert a logical size and DPI factor into clamped physical pixel dimensions.
 fn scaled_physical_dimensions(logical_w: u32, logical_h: u32, dpi: f32) -> (u32, u32) {
@@ -97,10 +111,10 @@ impl WgpuDesktopSurface {
         // connection is owned by the event loop and outlives this surface.
         let (ctx, slot) = unsafe {
             GpuContext::new_with_raw_surface(
-                GpuConfig {
+                desktop_gpu_options(GpuConfig {
                     label: "op-host-desktop-wgpu".to_string(),
                     ..GpuConfig::default()
-                },
+                }),
                 raw_window_handle,
                 raw_display_handle,
                 PhysicalSize::new(width, height),
@@ -422,7 +436,7 @@ impl WgpuDesktopRenderer {
         let lh = logical_height.max(1);
         let (pw, ph) = scaled_physical_dimensions(lw, lh, safe_dpi);
 
-        let ctx = GpuContext::new_headless(GpuConfig::headless())?;
+        let ctx = GpuContext::new_headless(desktop_gpu_options(GpuConfig::headless()))?;
         let renderer = GpuRenderer::new(&ctx);
         let target = OffscreenTarget::new(&ctx, pw, ph)?;
         let font_generation = jian_text::font_generation();
@@ -628,4 +642,22 @@ pub fn sample_rgba8_pixel(rgba8: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
 /// Clear color helper returning opaque black in `jian_render::Color4`.
 pub const fn default_clear_color() -> Color4 {
     Color4::BLACK
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_compiler_policy_preserves_backend_selection() {
+        for config in [GpuConfig::default(), GpuConfig::headless()] {
+            let attempts = config.adapter_attempts();
+            let options = desktop_gpu_options(config);
+            assert_eq!(options.config.adapter_attempts(), attempts);
+            #[cfg(windows)]
+            assert!(matches!(options.dx12_compiler, Dx12Compiler::Fxc));
+            #[cfg(not(windows))]
+            assert!(matches!(options.dx12_compiler, Dx12Compiler::Auto));
+        }
+    }
 }
