@@ -656,6 +656,7 @@ pub fn open_layer_context_menu(
                 state.set_single_selection(id.clone());
             }
             state.editor_ui.layer_context_menu = Some(LayerContextMenuState {
+                picker: None,
                 target: LayerContextTarget::Layer(id),
                 anchor_x,
                 anchor_y,
@@ -665,6 +666,7 @@ pub fn open_layer_context_menu(
         }
         Some(LayerPanelHit::Page(idx)) => {
             state.editor_ui.layer_context_menu = Some(LayerContextMenuState {
+                picker: None,
                 target: LayerContextTarget::Page(idx),
                 anchor_x,
                 anchor_y,

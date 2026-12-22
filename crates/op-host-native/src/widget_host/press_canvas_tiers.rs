@@ -271,8 +271,12 @@ impl WidgetHostNative {
                 return true;
             }
         }
-        let canvas = CanvasViewport::from_editor(&self.editor_state, &self.layout_scene);
-        if let Some(node_id) = canvas.frame_label_at_point(canvas_rect, Point2D::new(x, y)) {
+        if let Some(node_id) = CanvasViewport::editor_frame_label_at_point(
+            &self.editor_state,
+            &self.layout_scene,
+            canvas_rect,
+            Point2D::new(x, y),
+        ) {
             let movable = self.movable_frame_label(&node_id);
             let ec_id = op_editor_core::NodeId::new(&node_id);
             let handled = self.apply_canvas_node_press(

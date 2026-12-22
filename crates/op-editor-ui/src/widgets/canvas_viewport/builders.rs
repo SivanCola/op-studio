@@ -133,8 +133,12 @@ impl<'a> CanvasViewport<'a> {
             now_ms: 0,
             hovered: state
                 .editor_ui
-                .canvas_hover_node
+                .layer_context_menu
                 .as_ref()
+                .and_then(|menu| menu.picker.as_ref())
+                .map_or(state.editor_ui.canvas_hover_node.as_ref(), |picker| {
+                    picker.preview.as_ref()
+                })
                 // The outline is a Select-tool affordance; a stale id
                 // from a previous tool must not paint.
                 .filter(|_| matches!(state.tool, op_editor_core::Tool::Select))
@@ -222,6 +226,38 @@ impl<'a> CanvasViewport<'a> {
             cull_override: None,
             pan_layer: None,
         }
+    }
+
+    pub fn editor_frame_label_at_point(
+        state: &EditorState,
+        scene: &'a LayoutScene,
+        rect: Rect,
+        point: Point2D,
+    ) -> Option<String> {
+        use crate::widgets::canvas_frame_labels;
+        if state.editor_ui.works_reader_visible() || !rect.contains(point) {
+            return None;
+        }
+        let roots = &scene.active_page()?.children;
+        let viewport = &state.viewport;
+        let origin = Point2D::new(
+            rect.origin.x + viewport.pan_x,
+            rect.origin.y + viewport.pan_y,
+        );
+        if !canvas_frame_labels::near_label(roots, origin, viewport.zoom, point) {
+            return None;
+        }
+        if state.editor_ui.workspace.visible {
+            return Self::from_editor(state, scene).frame_label_at_point(rect, point);
+        }
+        canvas_frame_labels::frame_label_at_point(
+            roots,
+            &collect_frame_labels(state),
+            origin,
+            viewport,
+            rect,
+            point,
+        )
     }
 
     pub fn frame_label_at_point(&self, rect: Rect, point: Point2D) -> Option<String> {

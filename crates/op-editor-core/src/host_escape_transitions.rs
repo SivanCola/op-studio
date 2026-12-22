@@ -531,6 +531,7 @@ mod tests {
             cursor: Some((3, 3)),
         });
         ui.layer_context_menu = Some(crate::LayerContextMenuState {
+            picker: None,
             target: crate::LayerContextTarget::Page(0),
             anchor_x: 10.0,
             anchor_y: 20.0,

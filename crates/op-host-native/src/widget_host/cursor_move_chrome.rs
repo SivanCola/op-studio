@@ -232,7 +232,8 @@ impl WidgetHostNative {
             // only ever bypasses the WALK; leaving the canvas (the
             // else branch) always clears, threshold or not.
             if let Some((hx, hy)) = self.last_hover_probe {
-                if !self.deep_select_held && (x - hx).abs() < 3.0 && (y - hy).abs() < 3.0 {
+                let threshold = if self.deep_select_held { 0.5 } else { 3.0 };
+                if (x - hx).abs() < threshold && (y - hy).abs() < threshold {
                     return ctx.cleared || ctx.upper_hover_changed;
                 }
             }

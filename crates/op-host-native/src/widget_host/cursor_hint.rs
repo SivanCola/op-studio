@@ -347,13 +347,13 @@ impl WidgetHostNative {
                 {
                     return CursorHint::Rotate;
                 }
-                let canvas = op_editor_ui::widgets::CanvasViewport::from_editor(
+                if op_editor_ui::widgets::CanvasViewport::editor_frame_label_at_point(
                     &self.editor_state,
                     &self.layout_scene,
-                );
-                if canvas
-                    .frame_label_at_point(canvas_rect, point)
-                    .is_some_and(|id| self.movable_frame_label(&id))
+                    canvas_rect,
+                    point,
+                )
+                .is_some_and(|id| self.movable_frame_label(&id))
                 {
                     return CursorHint::Move;
                 }

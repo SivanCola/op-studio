@@ -81,8 +81,12 @@ impl WidgetHostNative {
             origin: Point2D::new(left, top),
             size: Point2D::new(canvas_width, canvas_height),
         };
-        let canvas = CanvasViewport::from_editor(&self.editor_state, &self.layout_scene);
-        if let Some(root) = canvas.frame_label_at_point(rect, Point2D::new(x, y)) {
+        if let Some(root) = CanvasViewport::editor_frame_label_at_point(
+            &self.editor_state,
+            &self.layout_scene,
+            rect,
+            Point2D::new(x, y),
+        ) {
             return self.editor_state.selectable_canvas_path(&[root]);
         }
         let viewport = &self.editor_state.viewport;

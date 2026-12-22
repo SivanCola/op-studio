@@ -78,9 +78,21 @@ pub struct CanvasDropIndicator {
     pub insertion: Option<CanvasOverlayLine>,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct CanvasLayerPicker {
+    pub layers: Vec<crate::NodeId>,
+    pub left: f32,
+    pub top: f32,
+    pub capacity: usize,
+    pub offset: usize,
+    pub expanded: bool,
+    pub preview: Option<crate::NodeId>,
+}
+
 /// Right-click context-menu state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerContextMenuState {
+    pub picker: Option<CanvasLayerPicker>,
     pub target: LayerContextTarget,
     pub anchor_x: f32,
     pub anchor_y: f32,

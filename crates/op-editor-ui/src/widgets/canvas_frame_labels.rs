@@ -127,6 +127,16 @@ fn label_rect(
     )
 }
 
+pub(super) fn near_label(roots: &[SceneNode], origin: Point2D, zoom: f32, point: Point2D) -> bool {
+    roots.iter().any(|root| {
+        let bounds = root.aggregate_bounds();
+        let top = origin.y + bounds.origin.y * zoom - LABEL_BOX_TOP_OFFSET;
+        point.y >= top
+            && point.y <= top + LABEL_BOX_HEIGHT
+            && point.x >= origin.x + bounds.origin.x * zoom - LABEL_SIDE_PADDING
+    })
+}
+
 pub(super) fn frame_label_at_point(
     roots: &[SceneNode],
     labels: &[FrameLabel],

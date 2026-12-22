@@ -232,6 +232,7 @@ fn layer_context_create_component_click_promotes_frame() {
         ]}"#,
     );
     host.editor_state_mut().editor_ui.layer_context_menu = Some(LayerContextMenuState {
+        picker: None,
         target: LayerContextTarget::Layer(NodeId::new("n10")),
         anchor_x: 100.0,
         anchor_y: 100.0,

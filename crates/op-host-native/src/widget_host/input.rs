@@ -445,6 +445,9 @@ impl WidgetHostNative {
     }
 
     fn route_cursor_move(&mut self, x: f32, y: f32) -> bool {
+        if let Some(changed) = self.hover_canvas_menu(op_editor_ui::Point2D::new(x, y), 0.0) {
+            return changed;
+        }
         if self.editor_state.preview_model_orbit(x, y)
             || op_editor_ui::widgets::canvas_prototype_connections::move_drag(
                 &mut self.editor_state,

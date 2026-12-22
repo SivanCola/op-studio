@@ -117,6 +117,7 @@ fn multi_selection_layer_context_menu_tracks_the_hovered_row() {
     host.editor_state_mut().toggle_selection(NodeId::new("n13"));
     assert_eq!(host.editor_state().selection_count(), 2);
     host.editor_state_mut().editor_ui.layer_context_menu = Some(LayerContextMenuState {
+        picker: None,
         target: LayerContextTarget::Layer(NodeId::new("n11")),
         anchor_x: 220.0,
         anchor_y: 120.0,

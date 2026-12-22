@@ -574,6 +574,7 @@ impl WidgetHostNative {
             let menu_rect = menu.rect();
             let mut cx = PaintCx { backend: frame };
             menu.paint(&mut cx, menu_rect);
+            menu.paint_picker(&mut cx, &self.editor_state);
         }
 
         if let Some(state) = self.editor_state.ui.path_anchor_menu.clone() {

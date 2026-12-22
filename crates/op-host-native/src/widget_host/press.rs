@@ -20,6 +20,8 @@ use op_editor_ui::widgets::press_flow::{
 };
 use op_editor_ui::Point2D;
 
+mod canvas_menu;
+
 impl WidgetHostNative {
     // `pub(in crate::widget_host)` so the instance-panel tests can
     // drive the context-menu rows without simulating menu geometry.
@@ -130,6 +132,9 @@ impl WidgetHostNative {
         if self.try_open_path_anchor_menu(x, y, viewport_w, viewport_h) {
             return true;
         }
+        if self.open_canvas_menu(x, y, viewport_w, viewport_h) {
+            return true;
+        }
         if !self.layers_panel_visible() {
             // No layer panel to hit — the right press is blank chrome;
             // blur inputs like the sidebar-open fall-through below.
@@ -220,6 +225,9 @@ impl WidgetHostNative {
         self.editor_state.editor_ui.hint_pointer_down = true;
         self.last_viewport_w = viewport_width;
         self.last_viewport_h = viewport_height;
+        if self.press_canvas_menu(Point2D::new(x, y)) {
+            return true;
+        }
         // Any press hands Up / Down back to the selection; a slide click
         // takes them again on release (`slides_panel_flow::release`).
         self.editor_state

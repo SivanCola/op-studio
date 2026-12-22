@@ -23,6 +23,9 @@ pub use jian_widgets::components::menu::MenuHit;
 use op_editor_core::editor_ui_state::{LayerContextMenuState, LayerContextTarget};
 use op_editor_core::EditorState;
 
+mod canvas_layers;
+pub use canvas_layers::PickerHit;
+
 pub const LAYER_CONTEXT_MENU_WIDTH: f32 = 168.0;
 const ROW_HEIGHT: f32 = 32.0;
 const PAD_Y: f32 = 6.0;
@@ -246,20 +249,17 @@ impl LayerContextMenu {
     /// kept separate so the host can wire it from `cursor_move`
     /// without committing an action.
     pub fn hovered_row_at(&self, point: Point2D) -> Option<usize> {
-        let rect = self.rect();
-        if point.x < rect.origin.x
-            || point.x > rect.origin.x + rect.size.x
-            || point.y < rect.origin.y + PAD_Y
-            || point.y > rect.origin.y + rect.size.y - PAD_Y
-        {
-            return None;
+        match self.hit(point) {
+            MenuHit::Row(index) => Some(index),
+            _ => None,
         }
-        let local = point.y - rect.origin.y - PAD_Y;
-        let idx = (local / ROW_HEIGHT) as usize;
-        if idx < self.rows.len() {
-            Some(idx)
+    }
+
+    fn header_height(&self) -> f32 {
+        if self.state.picker.is_some() {
+            ROW_HEIGHT
         } else {
-            None
+            0.0
         }
     }
 
@@ -268,7 +268,7 @@ impl LayerContextMenu {
             origin: Point2D::new(self.state.anchor_x, self.state.anchor_y),
             size: Point2D::new(
                 LAYER_CONTEXT_MENU_WIDTH,
-                PAD_Y * 2.0 + self.rows.len() as f32 * ROW_HEIGHT,
+                PAD_Y * 2.0 + self.header_height() + self.rows.len() as f32 * ROW_HEIGHT,
             ),
         }
     }
@@ -286,7 +286,7 @@ impl LayerContextMenu {
         let rect = self.rect();
         if point.x < rect.origin.x
             || point.x > rect.origin.x + rect.size.x
-            || point.y < rect.origin.y + PAD_Y
+            || point.y < rect.origin.y + PAD_Y + self.header_height()
             || point.y > rect.origin.y + rect.size.y - PAD_Y
         {
             if (rect).contains(point) {
@@ -294,7 +294,7 @@ impl LayerContextMenu {
             }
             return MenuHit::Outside;
         }
-        let local = point.y - rect.origin.y - PAD_Y;
+        let local = point.y - rect.origin.y - PAD_Y - self.header_height();
         let idx = (local / ROW_HEIGHT) as usize;
         if idx < self.rows.len() {
             MenuHit::Row(idx)
@@ -328,7 +328,7 @@ impl Widget for LayerContextMenu {
             b: 0.32,
             a: 1.0,
         };
-        let mut y = rect.origin.y + PAD_Y;
+        let mut y = rect.origin.y + PAD_Y + self.header_height();
         for (i, row) in self.rows.iter().enumerate() {
             let row_rect = Rect {
                 origin: Point2D::new(rect.origin.x, y),

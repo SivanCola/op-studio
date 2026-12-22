@@ -330,6 +330,12 @@ impl WidgetHostNative {
         viewport_height: f32,
         zoom_intent: bool,
     ) -> bool {
+        if self
+            .hover_canvas_menu(op_editor_ui::Point2D::new(x, y), delta_y)
+            .is_some()
+        {
+            return true;
+        }
         if self.scroll_screen_strip(x, y, delta_y * 3.0, viewport_width, viewport_height) {
             return true;
         }
