@@ -112,8 +112,15 @@ impl Binary {
             false,
         );
         let mut primitive = json!({"attributes":{"POSITION":pos,"NORMAL":normal},"indices":index});
-        if let Some(light) = mesh.occlusion() {
-            let shade: Vec<_> = light.iter().map(|&v| [v; 3]).collect();
+        if mesh.occlusion().is_some() || mesh.colors().is_some() {
+            // glTF vertex colors are linear, the painted ones display RGB.
+            let shade: Vec<_> = (0..vertices.len())
+                .map(|i| {
+                    let light = mesh.occlusion().map_or(1., |v| v[i]);
+                    let tint = mesh.colors().map_or([255; 4], |c| c[i]);
+                    [tint[0], tint[1], tint[2]].map(|v| linear(v) * light)
+                })
+                .collect();
             primitive["attributes"]["COLOR_0"] = json!(self.vectors(&shade));
         }
         if let Some(uv) = mesh.uvs() {
