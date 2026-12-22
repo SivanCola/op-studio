@@ -137,7 +137,12 @@ pub fn base_animation_deadline_ms(
     if let Some(deadline) = transition.and_then(|t| t.next_deadline_ms(now_ms)) {
         next = earliest(next, deadline);
     }
-    if let Some(input) = state.active_text_input() {
+    if let Some(input) = state
+        .find
+        .as_ref()
+        .map(|find| &find.input)
+        .or_else(|| state.active_text_input())
+    {
         next = earliest(next, input.next_blink_flip_ms(now_ms));
     }
     // A dwelling top-bar tooltip becomes due without any further input,

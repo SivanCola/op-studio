@@ -117,6 +117,73 @@ fn prototype_tooltip_handles_and_annotation_controls_follow_the_current_style() 
 }
 
 #[test]
+fn annotation_editing_tracks_the_caret_and_keeps_the_full_draft() {
+    let (mut state, scene, _) = editable();
+    let id = state
+        .edit_annotation(
+            &NodeId::new("n2"),
+            &NodeId::new("detail"),
+            None,
+            op_editor_core::prototype::FlowStyle {
+                dashed: false,
+                arrow: true,
+            },
+        )
+        .unwrap();
+    state.clear_selection();
+    assert!(state.start_rename_layer(id));
+    let text = "订单详情 Order information and payment history";
+    state.ui.layer_rename.as_mut().unwrap().input.set_text(text);
+    let draw = |state: &EditorState, now_ms| {
+        let mut backend = RecordingBackend::default();
+        paint_editor_canvas(
+            state,
+            &scene,
+            None,
+            now_ms,
+            false,
+            None,
+            &mut backend,
+            Rect::xywh(10., 20., 900., 600.),
+        );
+        backend
+    };
+    let caret = |b: &RecordingBackend| {
+        b.fill_rects
+            .iter()
+            .copied()
+            .find(|rect| rect.size.x == 1.5 && rect.size.y == 16.)
+    };
+    let end = draw(&state, 0);
+    assert!(end.texts.iter().any(|run| run == text));
+    assert!(caret(&draw(&state, 500)).is_none());
+    state
+        .ui
+        .layer_rename
+        .as_mut()
+        .unwrap()
+        .input
+        .set_caret("订单".len(), 600);
+    assert!(caret(&draw(&state, 600)).unwrap().origin.x < caret(&end).unwrap().origin.x);
+    state
+        .ui
+        .layer_rename
+        .as_mut()
+        .unwrap()
+        .input
+        .drag_to("订单详情".len(), 601);
+    let selection = draw(&state, 601);
+    assert!(selection
+        .round_fills
+        .iter()
+        .any(|(rect, _)| rect.size.y == 17. && rect.size.x < 172.));
+    assert!(state.rename_commit());
+    assert!(
+        matches!(&connections(state.active_children())[0].kind, LinkKind::Annotation { label, .. } if label == text)
+    );
+}
+
+#[test]
 fn label_zoom_changes_paint_and_hit_area_together() {
     let (mut state, scene, canvas) = editable();
     state

@@ -365,3 +365,46 @@ fn document_find_ime_navigation_and_return_preserve_canvas_content() {
     assert!(!host.text_input_focus_active());
     assert_eq!(host.editor_state().doc, doc);
 }
+
+#[test]
+fn document_find_click_and_drag_move_the_caret_and_candidate_window() {
+    let mut host = WidgetHostNative::new();
+    host.editor_state_mut().editor_ui.home.visible = false;
+    host.set_now_ms(750);
+    assert!(host.document_find_key("f", true, false));
+    let start = host.ime_anchor_rect(1200., 800.).unwrap();
+    assert!(host
+        .editor_state()
+        .find
+        .as_ref()
+        .unwrap()
+        .input
+        .caret_visible(750));
+    assert!(host.apply_ime_commit("查找🔎"));
+    let end = host.ime_anchor_rect(1200., 800.).unwrap();
+    assert!(end.origin.x > start.origin.x);
+    assert_eq!(
+        host.cursor_hint(32., 108., 1200., 800.),
+        crate::CursorHint::Text
+    );
+    assert!(host.apply_press(32., 108., 1200., 800.));
+    assert_eq!(host.ime_anchor_rect(1200., 800.), Some(start));
+    assert!(host.apply_cursor_move(420., 130.));
+    assert!(host.apply_release_with_viewport(1200., 800.));
+    host.apply_cursor_move(32., 108.);
+    let input = &host.editor_state().find.as_ref().unwrap().input;
+    assert_eq!(input.highlight_range(), Some((0, "查找🔎".len())));
+    assert!(host.apply_text('x'));
+    assert_eq!(host.editor_state().find.as_ref().unwrap().input.text(), "x");
+    for shortcut in ["a", "f"] {
+        assert!(host.document_find_key("Home", false, false));
+        assert!(host.document_find_key(shortcut, true, false));
+        assert!(host
+            .editor_state()
+            .find
+            .as_ref()
+            .unwrap()
+            .input
+            .is_select_all());
+    }
+}

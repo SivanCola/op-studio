@@ -16,6 +16,11 @@ impl WidgetHostNative {
         y: f32,
     ) -> Option<bool> {
         let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
+        if let Some(changed) =
+            op_editor_ui::widgets::document_find::pointer_move(self, x, y, vw, vh)
+        {
+            return Some(changed);
+        }
         if self.drag_variable_columns(x, vw, vh) {
             return Some(true);
         }

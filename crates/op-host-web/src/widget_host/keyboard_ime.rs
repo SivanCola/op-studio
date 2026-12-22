@@ -46,8 +46,13 @@ impl WidgetHost {
     /// and chat expose exact geometry; older fields fall back to the last
     /// pointer position so browser candidates never anchor at viewport (0, 0).
     pub(crate) fn ime_anchor_rect(&self) -> Option<Rect> {
-        if self.editor_state.find.is_some() {
-            return Some(Rect::xywh(28., 95., 240., 32.));
+        if let Some(find) = self.editor_state.find.as_ref() {
+            return Some(op_editor_ui::widgets::document_find::ime_anchor(
+                find,
+                self.find_input_geometry.as_ref(),
+                self.last_viewport_w,
+                self.last_viewport_h,
+            ));
         }
         if self.home_composer_owns_keyboard() {
             return self.home_ime_anchor_rect();

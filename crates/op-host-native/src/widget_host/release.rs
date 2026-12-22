@@ -38,16 +38,7 @@ impl WidgetHostNative {
     }
 
     fn apply_release_with_viewport_inner(&mut self, viewport_w: f32, viewport_h: f32) -> bool {
-        self.editor_state.editor_ui.hint_pointer_down = false;
-        if self.editor_state.finish_model_orbit() {
-            self.mark_dirty();
-            return true;
-        }
-        if op_editor_ui::widgets::canvas_prototype_connections::release(
-            &mut self.editor_state,
-            &self.layout_scene,
-        ) {
-            self.mark_dirty();
+        if self.release_find_or_canvas_gesture() {
             return true;
         }
         if let Some(consumed) = self.try_release_kit_primary() {
@@ -243,16 +234,7 @@ impl WidgetHostNative {
     }
 
     pub fn apply_release(&mut self) -> bool {
-        self.editor_state.editor_ui.hint_pointer_down = false;
-        if self.editor_state.finish_model_orbit() {
-            self.mark_dirty();
-            return true;
-        }
-        if op_editor_ui::widgets::canvas_prototype_connections::release(
-            &mut self.editor_state,
-            &self.layout_scene,
-        ) {
-            self.mark_dirty();
+        if self.release_find_or_canvas_gesture() {
             return true;
         }
         if let Some(consumed) = self.release_agent_settings_touch_gesture() {

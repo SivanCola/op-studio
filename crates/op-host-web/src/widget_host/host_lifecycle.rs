@@ -40,6 +40,7 @@ impl WidgetHost {
             image_input_selection_drag: None,
             image_input_geometry: None,
             home_input_geometry: None,
+            find_input_geometry: None,
             chat_text_selection_drag: None,
             create_drag: None,
             path_anchor_drag: None,

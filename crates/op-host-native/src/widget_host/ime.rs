@@ -323,8 +323,13 @@ impl WidgetHostNative {
     /// Focused-input caret rect for candidate-window anchoring. Persistent
     /// image-popover inputs take priority over a stale chat-focus bit.
     pub fn ime_anchor_rect(&mut self, viewport_w: f32, viewport_h: f32) -> Option<Rect> {
-        if self.editor_state.find.is_some() {
-            return Some(Rect::xywh(28., 95., 240., 32.));
+        if let Some(find) = self.editor_state.find.as_ref() {
+            return Some(op_editor_ui::widgets::document_find::ime_anchor(
+                find,
+                self.find_input_geometry.as_ref(),
+                viewport_w,
+                viewport_h,
+            ));
         }
         if self.editor_state.editor_ui.home_composer_owns_keyboard() {
             let home =

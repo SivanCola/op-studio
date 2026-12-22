@@ -138,6 +138,33 @@ fn generate_prompt_drag_only_starts_when_the_editor_is_visible() {
 }
 
 #[test]
+fn document_find_uses_painted_glyphs_for_hit_testing_and_ime() {
+    let mut host = WidgetHost::new();
+    host.editor_state.editor_ui.home.visible = false;
+    host.set_now_ms(725);
+    assert!(host.document_find_key("f", true, false));
+    assert!(host.caret_animation_active());
+    assert_eq!(host.next_animation_deadline_ms(), Some(1_225));
+    assert!(host.apply_paste_text("iiiiWW中文"));
+    host.paint_editor(&mut ProportionalBackend, 1200., 800.);
+    let field = host.find_input_geometry.as_ref().unwrap().rect();
+    let x = field.origin.x + 8. + 4. * 2.;
+    let y = field.origin.y + 15.;
+    assert_eq!(host.resize_cursor_css(x, y), "text");
+    assert!(host.apply_press(x, y, 1200., 800.));
+    assert_eq!(host.editor_state.find.as_ref().unwrap().input.caret(), 4);
+    host.paint_editor(&mut ProportionalBackend, 1200., 800.);
+    assert_eq!(host.ime_anchor_rect().unwrap().origin.x, x);
+    assert!(host.apply_cursor_move(x + 20., y));
+    assert!(host.apply_release());
+    assert!(host.apply_paste_text("汉"));
+    assert_eq!(
+        host.editor_state.find.as_ref().unwrap().input.text(),
+        "iiii汉中文"
+    );
+}
+
+#[test]
 fn latest_real_paint_geometry_drives_image_click_and_ime_anchor() {
     let mut host = WidgetHost::new();
     let _ = host

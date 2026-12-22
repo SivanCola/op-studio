@@ -139,6 +139,7 @@ impl WidgetHostNative {
         cancelled |= self.code_selection_drag.take().is_some();
         cancelled |= self.chat_input_selection_drag.take().is_some();
         cancelled |= self.image_input_selection_drag.take().is_some();
+        cancelled |= op_editor_ui::widgets::document_find::release(&mut self.editor_state);
         cancelled |= self.chat_text_selection_drag.take().is_some();
         cancelled |= self.text_edit_selection_drag.take().is_some();
         cancelled |= self.panel_resize.take().is_some();

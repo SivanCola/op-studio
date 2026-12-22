@@ -50,6 +50,11 @@ impl EditorHostSurface for WidgetHostNative {
     fn host_now_ms(&self) -> u64 {
         self.now_ms
     }
+    fn host_find_geometry(
+        &self,
+    ) -> Option<&op_editor_ui::widgets::text_input::SingleLinePaintGeometry> {
+        self.find_input_geometry.as_ref()
+    }
     fn host_mark_dirty(&mut self) {
         self.mark_dirty();
     }

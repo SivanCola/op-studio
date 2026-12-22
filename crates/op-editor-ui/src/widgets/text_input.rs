@@ -13,6 +13,7 @@ use jian_widgets::Tokens;
 
 const DEFAULT_WIDTH: f32 = 160.0;
 const DEFAULT_HEIGHT: f32 = 30.0;
+const CARET_WIDTH: f32 = 1.5;
 
 pub struct TextInputWidget {
     pub id: WidgetId,
@@ -101,6 +102,18 @@ impl Widget for TextInputWidget {
     }
 }
 
+/// Keep scrolled glyphs off the field border. Leave room for the caret
+/// drawn to the right of the last visible character.
+pub(super) fn single_line_content_clip(rect: Rect, pad_x: f32) -> Rect {
+    let inset = (pad_x - CARET_WIDTH.ceil()).max(0.0);
+    Rect::xywh(
+        rect.origin.x + inset,
+        rect.origin.y,
+        (rect.size.x - 2.0 * inset).max(0.0),
+        rect.size.y,
+    )
+}
+
 /// Geometry captured with the real paint backend for one single-line input.
 /// Hosts retain the latest snapshot so pointer and IME placement use the same
 /// font metrics as the glyphs on screen.
@@ -149,7 +162,7 @@ impl SingleLinePaintGeometry {
         let caret_rect = Rect::xywh(
             base_x + caret_px,
             rect.origin.y + (rect.size.y - caret_h) / 2.0,
-            1.5,
+            CARET_WIDTH,
             caret_h,
         );
         Self {

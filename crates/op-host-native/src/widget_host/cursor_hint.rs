@@ -65,6 +65,19 @@ impl WidgetHostNative {
 
     pub fn cursor_hint(&self, x: f32, y: f32, viewport_w: f32, viewport_h: f32) -> CursorHint {
         use op_editor_core::Tool;
+        if let Some(text) = op_editor_ui::widgets::document_find::text_cursor(
+            &self.editor_state,
+            x,
+            y,
+            viewport_w,
+            viewport_h,
+        ) {
+            return if text {
+                CursorHint::Text
+            } else {
+                CursorHint::Default
+            };
+        }
         if let Some(preview) = self.preview.as_ref() {
             if self.is_panning_canvas()
                 && !self.device_mode_active()

@@ -140,18 +140,18 @@ impl WidgetHost {
         viewport_width: f32,
         viewport_height: f32,
     ) -> bool {
-        if op_editor_ui::widgets::document_find::press(self, x, y, viewport_width, viewport_height)
-        {
-            return true;
-        }
         self.editor_state.editor_ui.control_hint = None;
-        self.editor_state.editor_ui.hint_pointer_down = true;
         // Cache the viewport dims so `apply_cursor_move(x, y)` (no
         // viewport params in signature) can rebuild the canvas region
         // for the floating align toolbar's hover sync. Mirrors the
         // native host's `last_viewport_w` / `_h` cache.
         self.last_viewport_w = viewport_width;
         self.last_viewport_h = viewport_height;
+        if op_editor_ui::widgets::document_find::press(self, x, y, viewport_width, viewport_height)
+        {
+            return true;
+        }
+        self.editor_state.editor_ui.hint_pointer_down = true;
         self.last_cursor_x = x;
         self.last_cursor_y = y;
         // Same as native: any press hands Up / Down back to the selection.

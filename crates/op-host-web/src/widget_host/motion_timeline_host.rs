@@ -31,6 +31,15 @@ impl WidgetHost {
     /// a drag: the LayerPanel's Pages / Layers divider, then the timeline's
     /// grips. `""` hands the canvas back to the default arrow.
     pub fn resize_cursor_css(&self, x: f32, y: f32) -> &'static str {
+        if let Some(text) = op_editor_ui::widgets::document_find::text_cursor(
+            &self.editor_state,
+            x,
+            y,
+            self.last_viewport_w,
+            self.last_viewport_h,
+        ) {
+            return if text { "text" } else { "" };
+        }
         if self.editor_state.editor_ui.prototype.moving_label() {
             return "move";
         }

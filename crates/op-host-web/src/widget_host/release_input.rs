@@ -4,7 +4,7 @@
 //! the repo's 800-line cap.
 
 use op_editor_core::ButtonPressTarget;
-use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
+use op_editor_ui::widgets::host_surface_bridge::{EditorHostSurfaceExt, ImageCropHostExt};
 use op_editor_ui::Point2D;
 
 use super::{LayerDragState, MarqueeDragState, WidgetHost};
@@ -34,16 +34,7 @@ impl WidgetHost {
     /// chat-panel drag to the nearest corner, or ends the canvas
     /// pan-drag.
     pub fn apply_release_with_viewport(&mut self, viewport_w: f32, viewport_h: f32) -> bool {
-        self.editor_state.editor_ui.hint_pointer_down = false;
-        if self.editor_state.finish_model_orbit() {
-            self.mark_dirty();
-            return true;
-        }
-        if op_editor_ui::widgets::canvas_prototype_connections::release(
-            &mut self.editor_state,
-            &self.layout_scene,
-        ) {
-            self.mark_dirty();
+        if self.release_find_or_canvas_gesture() {
             return true;
         }
         self.last_viewport_w = viewport_w;
@@ -166,16 +157,7 @@ impl WidgetHost {
     /// the viewport-aware `apply_release_with_viewport` instead.
     #[allow(dead_code)]
     pub fn apply_release(&mut self) -> bool {
-        self.editor_state.editor_ui.hint_pointer_down = false;
-        if self.editor_state.finish_model_orbit() {
-            self.mark_dirty();
-            return true;
-        }
-        if op_editor_ui::widgets::canvas_prototype_connections::release(
-            &mut self.editor_state,
-            &self.layout_scene,
-        ) {
-            self.mark_dirty();
+        if self.release_find_or_canvas_gesture() {
             return true;
         }
         let pressed_released = self.release_pressed_feedback();

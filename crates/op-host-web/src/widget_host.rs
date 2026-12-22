@@ -325,6 +325,7 @@ pub struct WidgetHost {
     image_input_selection_drag: Option<image_panel_selection::ImageInputSelectionDragState>,
     /// Home prompt geometry measured with the real text painter.
     home_input_geometry: Option<op_editor_ui::widgets::home_surface::HomeInputGeometry>,
+    find_input_geometry: Option<op_editor_ui::widgets::text_input::SingleLinePaintGeometry>,
     /// Latest Search / Generate input geometry measured by the real painter.
     image_input_geometry:
         Option<op_editor_ui::widgets::property_panel_image_assets::ImagePopoverInputGeometry>,
@@ -523,7 +524,7 @@ impl WidgetHost {
     // deadline while native folds the same session deadline into its runner.
     #[allow(dead_code)]
     pub fn caret_animation_active(&self) -> bool {
-        self.editor_state.active_text_input().is_some()
+        self.editor_state.find.is_some() || self.editor_state.active_text_input().is_some()
     }
 
     /// The preview-only wake deadline used by the browser frame pump and the

@@ -610,12 +610,13 @@ impl WidgetHostNative {
             );
         }
 
-        op_editor_ui::widgets::document_find::paint(
+        self.find_input_geometry = op_editor_ui::widgets::document_find::paint(
             &self.editor_state,
             &self.theme,
             frame,
             viewport_width,
             viewport_height,
+            self.now_ms,
         );
         self.paint_save_name_dialog(frame, viewport_width, viewport_height);
         self.paint_topmost_overlays(frame, viewport_width, viewport_height);

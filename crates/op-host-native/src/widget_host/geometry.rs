@@ -374,6 +374,14 @@ impl WidgetHostNative {
         viewport_h: f32,
     ) -> bool {
         self.editor_state.editor_ui.sidebar_open
+            && op_editor_ui::widgets::document_find::text_cursor(
+                &self.editor_state,
+                x,
+                y,
+                viewport_w,
+                viewport_h,
+            )
+            .is_none()
             && self
                 .chat_model_picker_rect(viewport_w, viewport_h)
                 .is_none()

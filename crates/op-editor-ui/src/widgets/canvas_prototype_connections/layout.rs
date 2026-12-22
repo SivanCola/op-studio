@@ -300,7 +300,7 @@ impl<'a> Overlay<'a> {
         }
         for (link, path) in &self.paths {
             if let LinkKind::Annotation { label, .. } = &link.kind {
-                show_label(cx, path.middle, label, false);
+                show_label(cx, path.middle, label);
             }
         }
     }
