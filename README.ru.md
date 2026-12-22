@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## Редактирование 3D-модели
+
+OpenPencil теперь называется OP Studio. Старые файлы `.op` по-прежнему открываются. В [примере с павильоном](./docs/examples/native-3d.op) выберите крышу и потяните за зелёное кольцо, чтобы повернуть её. Для смены ракурса перетащите указатель по пустой области сцены. Сохраните исходник в `.op`. В GLB каждая видимая деталь сохраняет своё имя.
+
+В ветке `main` используйте несколько ракурсов и навык [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md), чтобы настроить форму и материалы через [CLI или MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). Для просмотра есть [веб-SDK](./packages/op-studio-web-sdk/README.md), для редактирования — [встраиваемый редактор](./packages/op-embedded-canvas/README.md).
+
 ## Почему OP Studio
 
 <table>
@@ -146,6 +152,12 @@
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -251,7 +263,7 @@ cargo run -p op-host-desktop
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 Затем откройте `http://localhost:3100/`.
@@ -260,7 +272,7 @@ docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## AI-нативный дизайн
@@ -446,21 +458,10 @@ OP Studio — часть семейства AI-нативных инструме
 
 OP Studio переписан с нуля на **Rust** ([#129](https://github.com/ZSeven-W/op-studio/issues/129)). Переписывание завершено — редактор на TypeScript + Electron был выведен из эксплуатации в `v0.7.5`, и Rust-пространство в этом репозитории — это и есть продукт: единое нативное ядро, значительно меньшее и быстрее, работающее на большем количестве платформ из единой кодовой базы.
 
-|                          | TypeScript + Electron (устарел, `v0.7.5`)      | Rust (сегодня)                                                                |
-| ------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------- |
-| **Рантайм на десктопе**  | Electron — включает Chromium + Node.js         | Нативное окно (`winit` + wgpu), без браузерного движка                    |
-| **Размер на десктопе**   | Полный рантайм Chromium при каждой установке   | Один самодостаточный бинарный файл — **55.5 MB**                              |
-| **Объём для веба**       | JS + WASM бандл                                | **8.2 MB** wasm / **2.18 MB** gzip по сети                                   |
-| **Рендеринг**            | CanvasKit/Skia на вебе                         | Jian · wgpu (Rust / WebAssembly) |
-| **Память**               | Паузы JavaScript GC                            | Без GC — владение Rust, предсказуемая задержка                                |
-| **Кодовая база**         | Веб-стек + Electron           | Одно Rust-пространство: редактор · CLI · MCP · AI · кодген · Figma · Git     |
-| **Платформы**            | Веб + десктоп, два раздельных стека            | Десктоп (macOS/Win/Linux) · мобильные (iOS/Android) · браузер — одно ядро    |
+При перетаскивании слоя редактор повторно использует неизменённые монтажные области. На 3D-сцене изменения видны сразу и записываются одной операцией после отпускания кнопки мыши.
 
-**Измеренные улучшения**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **Минимальный размер** — всё десктопное приложение представляет собой один нативный бинарный файл **55.5 MB** вместо встроенного браузерного движка плюс Node-рантайм. Веб-сборка составляет **8.2 MB** в несжатом виде / **2.18 MB** gzip после разбивки каталога иконок (−48% по сети).
-- **Масштабируется на больших документах** — холст с **10,000 узлами** в реальном времени (вложенный авто-layout, четыре уровня глубины) записывает, читает и делает снимок раскладки **без паник и при ~0% CPU в режиме ожидания**; полный снимок раскладки всех 10k узлов возвращается за **~0.68 с**.
-- **Быстрое взаимодействие** — панорамирование/зум больше не сериализует документ заново на каждом кадре (одно исправление горячего пути снизило CPU при зуме колесом с **~69% до ~0%**); перетаскивание обновляет сцену инкрементально, измерение текста кэшируется, а перерисовки объединяются в одну на кадр.
 - **Одно ядро, каждый экран** — одно и то же состояние редактора и один и тот же рендер-бэкенд компилируются в нативный десктоп, мобильные устройства и браузер через WASM — без параллельных реализаций, которые нужно синхронизировать.
 - **Нативная доступность** — AccessKit на macOS, Windows и Linux, плюс DOM-зеркало на вебе, вместо опоры на дерево доступности браузера.
 - **Одно типизированное пространство** — хост MCP, CLI, AI-провайдеры, генерация кода, импорт Figma и интеграция с Git — всё в одном Rust-пространстве с контролем цепочки поставок через `cargo-deny` в CI.
@@ -539,11 +540,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # Синхронизация версий (запускайте из корня репозитория)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -618,6 +619,8 @@ cargo deny check && cargo deny --target wasm32-unknown-unknown check bans       
 - [x] Презентации — шаблоны, режим докладчика слайд-шоу и экспорт PDF/HTML/PPTX/видео
 - [x] Вход с устройства и онлайн-режим мультиарендности для веб-хостинга
 - [x] Расширение веб-захвата для Chrome с импортом HTML / снимков браузера
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] Система плагинов
 
 ## Участники

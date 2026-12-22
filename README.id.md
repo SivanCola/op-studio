@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## Mengedit model 3D
+
+OpenPencil kini bernama OP Studio. Berkas `.op` lama tetap bisa dibuka. Buka [contoh paviliun](./docs/examples/native-3d.op), pilih atap, lalu seret cincin hijau untuk memutarnya. Seret area kosong di panggung untuk mengubah sudut pandang. Simpan sumber dalam format `.op`. Setiap bagian yang terlihat tetap memiliki nama saat diekspor ke GLB.
+
+Di cabang `main`, gunakan beberapa sudut pandang dan panduan [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) untuk menyesuaikan bentuk serta bahan melalui [CLI atau MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). Gunakan [SDK web](./packages/op-studio-web-sdk/README.md) untuk melihat dan [editor tersemat](./packages/op-embedded-canvas/README.md) untuk mengedit.
+
 ## Mengapa OP Studio
 
 <table>
@@ -146,6 +152,12 @@ Mendesain bersama melalui sesi peer-to-peer terautentikasi dengan relay publik d
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -252,7 +264,7 @@ Web UI hanya menampilkan built-in agent profiles; alat Claude/Codex/OpenCode/Cop
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 Lalu buka `http://localhost:3100/`.
@@ -261,7 +273,7 @@ Lalu buka `http://localhost:3100/`.
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## Desain Berbasis AI
@@ -447,21 +459,10 @@ OP Studio adalah bagian dari keluarga alat murni-Rust, berbasis AI dari **[ZSeve
 
 OP Studio telah ditulis ulang dari awal dalam **Rust** ([#129](https://github.com/ZSeven-W/op-studio/issues/129)). Penulisan ulang ini telah selesai — editor TypeScript + Electron dipensiunkan pada `v0.7.5`, dan workspace Rust di repo ini adalah produknya: satu inti native yang jauh lebih kecil dan lebih cepat, serta berjalan di lebih banyak platform dari satu basis kode.
 
-|                           | TypeScript + Electron (dipensiunkan, `v0.7.5`)     | Rust (saat ini)                                                                |
-| ------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **Runtime desktop**       | Electron — menyertakan Chromium + Node.js          | Jendela native (`winit` + wgpu), tanpa engine browser                     |
-| **Jejak desktop**         | Runtime Chromium penuh per instalasi               | Satu binary mandiri — **55.5 MB**                                             |
-| **Payload web**           | Bundle JS + WASM                                   | **8.2 MB** wasm / **2.18 MB** gzip melalui jaringan                          |
-| **Rendering**             | CanvasKit/Skia di web                              | Jian · wgpu (Rust / WebAssembly) |
-| **Memori**                | Jeda JavaScript GC                                 | Tanpa GC — kepemilikan Rust, latensi yang dapat diprediksi                   |
-| **Basis kode**            | Web stack + Electron              | Satu workspace Rust: editor · CLI · MCP · AI · codegen · Figma · Git          |
-| **Target**                | Web + desktop, dua stack terpisah                  | Desktop (macOS/Win/Linux) · mobile (iOS/Android) · browser — satu inti        |
+Saat lapisan diseret, editor menggunakan kembali papan kerja yang tidak berubah. Panggung 3D menampilkan posisi secara langsung dan mencatat satu perubahan saat penunjuk dilepas.
 
-**Peningkatan terukur**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **Jejak kecil** — seluruh aplikasi desktop adalah satu binary native **55.5 MB** alih-alih engine browser terbundel ditambah runtime Node. Build web berukuran **8.2 MB** mentah / **2.18 MB** gzip setelah pemisahan katalog ikon (−48% melalui jaringan).
-- **Skalabel untuk dokumen besar** — kanvas live dengan **10,000 node** (auto-layout bertingkat, empat level dalam) menulis, membaca, dan mengambil snapshot layout **tanpa panik dan ~0% CPU idle**; snapshot layout penuh dari semua 10k node dikembalikan dalam **~0.68 dtk**.
-- **Interaksi cepat** — pan/zoom tidak lagi menyerial ulang dokumen setiap frame (satu perbaikan hot-path memotong CPU wheel-zoom dari **~69% menjadi ~0%**); seret menambal scene secara inkremental, pengukuran teks di-cache, dan repaint digabungkan menjadi satu per frame.
 - **Satu inti, setiap layar** — state editor yang sama dan backend render yang sama dikompilasi ke desktop native, mobile, dan browser melalui WASM — tanpa reimplementasi paralel yang perlu disinkronkan.
 - **Aksesibilitas native** — AccessKit di macOS, Windows, dan Linux, ditambah mirror DOM di web, alih-alih mengandalkan pohon a11y browser.
 - **Satu workspace bertipe** — host MCP, CLI, penyedia AI, pembuatan kode, impor Figma, dan integrasi Git semuanya berada dalam satu workspace Rust, dengan penjagaan rantai pasokan `cargo-deny` di CI.
@@ -540,11 +541,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # Sinkronisasi versi (jalankan dari root repositori)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -619,6 +620,8 @@ Kontribusi sangat disambut! Lihat [CLAUDE.md](./CLAUDE.md) untuk detail arsitekt
 - [x] Dek presentasi — templat, presenter slideshow, dan ekspor PDF/HTML/PPTX/video
 - [x] Login perangkat dan hosting web multi-tenant online
 - [x] Ekstensi web-capture Chrome dengan impor HTML / browser-snapshot
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] Sistem plugin
 
 ## Kontributor

@@ -4,11 +4,11 @@
 
 <h1 align="center">OP Studio</h1>
 
-<p align="center"><a href="https://github.com/ZSeven-W/op-studio/releases/latest">Cloudspire · 云阙</a> &nbsp;·&nbsp; 3D &nbsp;·&nbsp; GLB</p>
+<p align="center"><a href="https://github.com/ZSeven-W/op-studio/releases/latest">Download Cloudspire · 云阙</a> &nbsp;·&nbsp; <a href="#install">Install</a> &nbsp;·&nbsp; <a href="#automation">CLI / MCP</a></p>
 
 <p align="center">
-  <strong>AI-native design for vectors, prototypes and editable 3D scenes.</strong><br />
-  <sub>Concurrent Agent Teams &bull; Design-as-Code &bull; Built-in MCP Server &bull; Multi-model Intelligence</sub>
+  <strong>Design interfaces, prototype interactions and build 3D models you can edit part by part.</strong><br />
+  <sub>Rust · Jian · Native desktop and WebAssembly · Built-in MCP server</sub>
 </p>
 
 <p align="center">
@@ -35,120 +35,28 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
-## Build a model in OP Studio
+**OP Studio is the new name for OpenPencil.** Your existing `.op` files still open. A document can hold interface layouts, screen transitions, slides and editable 3D parts together. Save the source once and choose a different export for each use.
 
-OP Studio is the new name for OpenPencil. Open your existing `.op` files as usual.
-
-Choose the cube in the toolbar and enter the **3D Stage**. Add a primitive, select its layer and drag an axis to move, rotate or scale it. Orbit by dragging empty space. Save the editable scene in your `.op` file, then choose **Export GLB** to use the model in a game or another 3D tool.
-
-The stage uses our [Jian](https://github.com/ZSeven-W/jian) rendering framework. See the [3D guide](./docs/3d-stage.md) for a prompt, the editing workflow and export notes.
-
-Attach a reference to a vision-capable agent and ask for an editable 3D model. The [built-in image-to-3d skill and CLI examples](./docs/NATIVE_3D.md#from-references-to-a-native-model) cover modeling, material controls and GLB export.
+[Install](#install) · [Try a model](#build-a-model-in-op-studio) · [Work with an agent](#ai-native-design) · [CLI and MCP](#automation) · [Embed the editor](#embed) · [Build from source](#development)
 
 ## Why OP Studio
 
-<table>
-<tr>
-<td width="50%">
+| What you want to make | Start here | What you can hand off |
+| --- | --- | --- |
+| An interface from a sketch or screenshot | Attach the reference to an agent, then edit layers, components and variables | An `.op` file, assets or [frontend code](#features) |
+| A clickable prototype | Connect a button to a destination screen, enter Preview and follow the flow | A working prototype or an HTML export |
+| A 3D asset | Open the [golden pavilion](./docs/examples/native-3d.op), select the roof and rotate it | A GLB with a named mesh node for each visible part |
+| A motion study | Open [3d-motion.op](./docs/examples/3d-motion.op) and press `M` to scrub the timeline | [Rendered motion](./docs/MOTION_GRAPHICS.md) or a still at the playhead |
+| A presentation | Arrange one slide per screen and present it in the editor | PDF, HTML, PowerPoint or video |
+| An editor in your product | Choose the [viewer SDK or portable editor](#embed) | An embedded `.op` viewer or an editable workspace |
 
-### 🎨 Prompt → Canvas
+### What ships in Cloudspire
 
-Describe any UI in natural language. Watch it appear on the infinite canvas in real-time with streaming animation. Modify existing designs by selecting elements and chatting.
+[Cloudspire · 云阙](https://github.com/ZSeven-W/op-studio/releases/latest) includes the native 3D stage, custom surfaces, material controls and GLB export. Some release filenames still start with `OpenPencil-`. Choose the asset for your OS and CPU from **ZSeven-W/op-studio**.
 
-</td>
-<td width="50%">
-
-### 🤖 Concurrent Agent Teams
-
-The orchestrator decomposes complex pages into spatial sub-tasks. Multiple AI agents work on different sections simultaneously — hero, features, footer — all streaming in parallel with per-member canvas indicators.
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### 🧠 Multi-Model Intelligence
-
-Automatically adapts to each model's capabilities. Claude gets full prompts with thinking; GPT-4o/Gemini disable thinking; smaller models (MiniMax, Qwen, Llama) get simplified prompts for reliable output.
-
-</td>
-<td width="50%">
-
-### 🔌 MCP Server
-
-One-click install into Claude Code, Codex, OpenCode, Kiro, or Copilot CLIs. Design from your terminal — read, create, and modify `.op` files through any MCP-compatible agent.
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### 🎨 Style Guides
-
-Built-in style guide library with tag-based fuzzy matching. Apply visual styles (glassmorphism, brutalist, retro, etc.) to AI-generated designs. MCP tools for external agent access.
-
-</td>
-<td width="50%">
-
-### 📦 Design-as-Code
-
-`.op` files are JSON — human-readable, Git-friendly, diffable. Design variables generate CSS custom properties. Code export to React + Tailwind or HTML + CSS.
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### 🖥️ Runs Everywhere
-
-Web app + native desktop on macOS, Windows, and Linux — one Rust core, a single self-contained binary, no browser engine. `.op` file association — double-click to open.
-
-</td>
-<td width="50%">
-
-### ⌨️ CLI — `op`
-
-Control the design tool from your terminal. `op design`, `op insert` — batch design DSL, node manipulation. Pipe in from files or stdin. Works with desktop app or web server.
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### 🎯 Multi-Platform Code Export
-
-Export to React + Tailwind, HTML + CSS, Vue, Svelte, Flutter, SwiftUI, Jetpack Compose, React Native — all from one `.op` file. Design variables become CSS custom properties.
-
-</td>
-<td width="50%">
-
-### 🧩 Embeddable SDK
-
-`@zseven-w/op-studio-web-sdk` (vanilla) + `@zseven-w/op-studio-web-sdk-react` / `@zseven-w/op-studio-web-sdk-vue` adapters — embed a read-only `.op` viewer in your own app, powered by the same wasm renderer the editor ships.
-
-</td>
-</tr>
-<tr>
-<td width="50%">
-
-### 🛡️ Design System Kit
-
-Manage reusable UIKits with style switching and component composition. Import/export kits from `.pen` files. Built-in registry with MCP tools for external access.
-
-</td>
-<td width="50%">
-
-### 👥 Real-Time Collaboration
-
-Design together over authenticated peer-to-peer sessions with a public relay and built-in regional hubs. Join with a short pairing code, see live remote cursors, and resolve conflicts with per-edit detail and replay.
-
-</td>
-</tr>
-</table>
+**On `main` since Cloudspire** — Build from source for the reference-image modeling skill, `op 3d` commands, layered finishes, the Pat tool, cross-page search and the portable editor. The examples below mark these additions explicitly.
 
 ## Install
-
-**Building from source on Windows:** see [BUILD_WINDOWS.md](./docs/build_windows/BUILD_WINDOWS.md)
 
 **macOS (Homebrew):**
 
@@ -156,10 +64,10 @@ Design together over authenticated peer-to-peer sessions with a public relay and
 brew install --cask op-studio
 ```
 
-The [official cask](https://formulae.brew.sh/cask/op-studio) includes the CLI inside the app. If 1Password already uses `op`, use a one-command PATH override. Your normal shell keeps using 1Password after the command finishes.
+The [official cask](https://formulae.brew.sh/cask/op-studio) installs the desktop app. Run the bundled CLI directly to keep the `op` command available for 1Password.
 
 ```bash
-PATH="/Applications/OP Studio.app/Contents/MacOS:$PATH" op --version
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
 ```
 
 **Windows (Scoop):**
@@ -169,7 +77,7 @@ scoop bucket add op-studio https://github.com/zseven-w/scoop-op-studio
 scoop install op-studio/op-studio
 ```
 
-**Linux / Windows direct download:** [GitHub Releases](https://github.com/ZSeven-W/op-studio/releases) — `.exe` (Windows), `.AppImage` / `.deb` (Linux)
+**Linux / Windows direct download:** [GitHub Releases](https://github.com/ZSeven-W/op-studio/releases/latest) — `.exe` (Windows), `.AppImage` / `.deb` (Linux)
 
 The Windows `.exe` installer, both Scoop packages, and the `install-op.ps1`
 CLI installer check and, when needed, service the pinned, Microsoft-signed
@@ -179,9 +87,35 @@ installer; install Microsoft's
 [latest supported Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170)
 before using those artifacts directly.
 
-> Antivirus flagged the Windows installer? That's a known heuristic false positive on new, low-prevalence releases — see [how to verify your download](docs/security/antivirus-false-positives.md).
+> If Windows flags a download, [verify the installer](./docs/security/antivirus-false-positives.md) before running it.
 
-**Nix (Linux x86_64):**
+<details>
+<summary>Install the standalone CLI</summary>
+
+The standalone `op` formula comes from the project tap. If you already use the 1Password CLI, use the bundled executable above to avoid a name conflict.
+
+```bash
+brew tap zseven-w/op-studio
+brew trust --tap zseven-w/op-studio
+brew install zseven-w/op-studio/op
+```
+
+Or use the install script (macOS / Linux):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ZSeven-W/op-studio/main/scripts/install-op.sh | bash
+```
+
+Windows PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ZSeven-W/op-studio/main/scripts/install-op.ps1 | iex
+```
+
+</details>
+
+<details>
+<summary>Nix · Linux x86_64</summary>
 
 ```bash
 nix develop
@@ -205,27 +139,152 @@ After a release is published, the release workflow opens a PR to refresh that
 manifest. Until it is merged, the prebuilt outputs continue to use the prior
 published release; the source-built outputs always build the checked-out source.
 
-**CLI (`op`):**
+</details>
 
-```bash
-brew tap zseven-w/op-studio
-brew trust --tap zseven-w/op-studio
-brew install zseven-w/op-studio/op
+## Build a model in OP Studio
+
+Try one edit before starting a new scene.
+
+1. Download [native-3d.op](./docs/examples/native-3d.op) using **Download raw file** on GitHub. Open it in OP Studio and enter the 3D stage. For a blank model, click the cube on the toolbar.
+2. In **Layers**, expand `金顶小亭` → `屋顶` and select `金顶`. Drag the green Y ring with **Rotate**. Drag empty space to orbit the camera. The base and walls stay in place.
+3. Hide the roof to inspect the structure, then show it again. Lock finished parts, adjust roughness and move the light to check reflections.
+4. Save the `.op` source. Choose **Export GLB** for another scene. Each visible part keeps a name, transform and material. The receiving tool can select the roof separately. The editing grid, axis handles and camera orbit stay in OP Studio.
+
+[Stage controls](./docs/3d-stage.md) · [Geometry, units and export details](./docs/NATIVE_3D.md) · [Jian, our Rust rendering framework](https://github.com/ZSeven-W/jian)
+
+### Model from reference images with GPT (`main`)
+
+Attach consistent front, side and back views to a vision-capable agent. Give it a scale reference and name the parts you want to edit later. A single view leaves the depth and hidden surfaces open to interpretation.
+
+> Use the attached views to model a desk lamp in OP Studio. Name the parts base, arm, hinge and shade. Match the front silhouette first. Set the shade depth from the side view and keep the hinge separate. Use Satin on the shade and Iron on the hinge. Render front and side checks, list any mismatches and change only the affected parts. Keep the editable source and export a GLB.
+
+The built-in [image-to-3d skill](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) guides the agent from measurements to editable geometry. Use lofts for changing cross sections, sweeps for curved trim and relief for surface detail. On `main`, choose from 12 finishes including stone, gold, timber, glaze, silk, fur and pearl. Tune clearcoat, sheen, anisotropy, texture scale and openwork. Try **Pat** to preview a local deformation. This interaction stays in the editor.
+
+## AI-Native Design
+
+Choose a provider in **Agent Settings**. The desktop app can also connect to local clients such as Claude Code, Codex, OpenCode and Copilot. The browser editor uses built-in API providers. For a first UI task, try this prompt on a new page.
+
+> Design a desktop orders dashboard with a filter bar, a sortable table and a detail drawer. Create reusable status badges and shared color variables. Link a row to the detail screen. Keep labels editable and show me the layer names.
+
+Select a single result and ask for a focused change, such as “Make the selected drawer narrower and keep the table fixed.” For larger projects, agent teams can divide a page into sections. Use the style guide and a shared component kit to keep the results consistent.
+
+<a id="automation"></a>
+
+## CLI — `op`
+
+The CLI drives OP Studio through HTTP MCP. Use `op start` to control the desktop canvas, `op start --web` for the browser editor, or `op start --headless --file study.op` for a local file. Check `op status` before writing. [CLI commands and flags](./crates/op-cli/src/usage.txt)
+
+### Create, inspect, edit and export a pendant (`main`)
+
+From the root of a [source checkout](#development) on macOS or Linux, build the CLI and desktop host together. This example uses a dedicated local port and a new file. Choose an unused port and filename. The shell function calls the local build directly, so any existing `op` command keeps working.
+
+```sh
+cargo build --locked -p op-cli -p op-host-desktop
+studio_cli() {
+  OPENPENCIL_DESKTOP_BIN="$PWD/target/debug/openpencil-desktop" ./target/debug/op --port 43121 "$@"
+}
+studio_cli start --headless --file study.op
+studio_cli status
+studio_cli tools
+studio_cli 3d create @docs/examples/pendant.json
 ```
 
-Or use the install script (macOS / Linux):
+Use the returned `nodeId` in place of `n1` below. The [pendant recipe](./docs/examples/pendant.json) gives the pearl and loop separate part IDs. This edit changes the pearl's finish and the camera angle.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/ZSeven-W/op-studio/main/scripts/install-op.sh | bash
+```sh
+NODE_ID=n1
+studio_cli 3d get "$NODE_ID" --part drop
+studio_cli 3d update "$NODE_ID" '{"part":{"id":"drop","clearcoat":0.65,"coat_roughness":0.18},"view":{"yaw":45,"spin":false}}'
+studio_cli 3d export "$NODE_ID" --output pendant.glb
+studio_cli stop
 ```
 
-Windows PowerShell:
+Open `study.op` to continue editing. Inspect `pendant.glb` in a glTF viewer and look for the `drop` and `loop` mesh nodes.
 
-```powershell
-irm https://raw.githubusercontent.com/ZSeven-W/op-studio/main/scripts/install-op.ps1 | iex
+### Automate a 2D workflow
+
+- Import a Figma file with `op import:figma dashboard.fig --out dashboard.op`.
+- With the target document open, use `op design @page.json` for a batch of edits and `op design:lint` to inspect the result.
+- Run `op codegen:export --framework react-tailwind --out ./ui` to generate source from the design.
+- Use `op export-deck --output slides.pptx` to export the boards on the active page.
+
+### Connect an MCP client
+
+Use the **full** tool catalog for modeling. The lean catalog omits the 3D tools. Check the connected document and the tools returned by `op tools`. The desktop binary also supports stdio with `--mcp <path>`.
+
+| Task | MCP tools |
+| --- | --- |
+| Plan the design | `get_guidelines`, `get_style_guide_tags`, `get_style_guide` |
+| Build a page in passes | `design_skeleton`, `design_content`, `design_refine` |
+| Create or revise a model | `create_3d_scene`, `get_3d_scene`, `update_3d_scene` |
+| Export one item or a batch | `export_item`, `export_nodes` |
+
+On `main`, request `get_guidelines` with `{"topic":"image-to-3d"}` or run `./target/debug/op skill:export image-to-3d --out ./skills` for a local copy. The modeling tools take structured geometry. [MCP examples](./docs/NATIVE_3D.md#from-references-to-a-native-model) · [Agent skill](https://github.com/ZSeven-W/openpencil-skill)
+
+## Features
+
+| Workflow | What you can edit or export |
+| --- | --- |
+| Drawing and layout | Draw vectors with the pen and boolean tools. Use frames, constraints, alignment guides, snapping, auto layout and multiple pages. Import images, SVGs and Iconify icons. |
+| Navigation | On `main`, use **Cmd/Ctrl + click** to select a nested layer. **Cmd/Ctrl + F** searches page names, boards, layer names and text across the document. Use **Return to origin** to restore your previous view. |
+| Design systems | Bind colors, numbers and strings to variables, switch theme axes and override component instances. Reuse UI kits and export CSS custom properties. |
+| Import and capture | Import Figma `.fig`, HTML or browser snapshots. Start from a template, import a DESIGN.md style guide or use the [Chrome capture extension](./packages/op-chrome-extension/README.md). |
+| Prototyping | Draw and adjust screen connections, label flows and inspect hotspots in Preview. On `main`, exported animated HTML supports a deterministic frame clock for repeatable captures. |
+| 3D modeling | Combine six solid types and custom surfaces. Group, name, hide and lock parts. Edit transforms, surface relief, materials, lighting and camera settings. Export visible parts to GLB. |
+| Motion and sound | Scrub clips on the timeline. Render MP4, GIF, APNG or PNG sequences, or export supported motion as Lottie. See the [audio workflow](./crates/op-audio/README.md) for importing, mixing and generating sound. |
+| Presentations | Start from a slide template, review the slide order in the rail and present in the editor. Export PDF, standalone HTML, editable PPTX or video. |
+| Assets and code | Export PNG, JPEG, WebP, SVG and PDF. Generate React + Tailwind, HTML + CSS, Vue, Svelte, Flutter, SwiftUI, Jetpack Compose or React Native. See [CLI export options](./crates/op-cli/src/usage.txt). |
+| Team editing | Pair peers, see remote cursors and review individual conflicts. [Collaboration boundaries](./docs/security/p2p-collaboration-threat-model.md) describe LAN sessions, admission and relay behavior. |
+| Git | Clone a repository, switch branches, pull and push from the editor. Folder mode includes a three-way merge and per-node conflict resolution. |
+
+<a id="embed"></a>
+
+### Choose an integration
+
+| Need | Package or guide |
+| --- | --- |
+| Display a read-only design in a website | [JavaScript viewer](./packages/op-studio-web-sdk/README.md) · [React](./packages/op-studio-web-sdk-react/README.md) · [Vue](./packages/op-studio-web-sdk-vue/README.md) |
+| Edit documents inside a host app | [Portable editor on `main`](./packages/op-embedded-canvas/README.md) for standalone HTML, Qwen Work and WorkBuddy. Open and save local files explicitly. |
+| Work inside an IDE or agent | [VS Code](./packages/op-vscode/README.md) · [Codex](./packages/op-codex/README.md) · [DeepSeek Harness](./packages/op-dsh/README.md) · [Qoder](./packages/op-qoder/README.md) · [Doubao](./packages/op-doubao/README.md) |
+| Run a full browser editor | [Start the web host](#development) locally or use the [Docker image](#docker). The browser editor uses built-in providers. Local CLI and ACP agent integrations run on desktop. |
+
+### Large documents and 3D interaction on `main`
+
+The native editor retains unchanged boards while you drag a layer, reuses edge pixels during zoom and draws a final sharp frame when the gesture ends. Moving a model in the 3D stage updates the live pose and inspector together. Releasing the pointer writes the pose to the document as one undo step. For an independent model, the editor can update its 3D data without laying out the other boards again.
+
+To measure on your hardware, run the [dense canvas probe](./crates/op-host-native/tests/large_doc_frame_probe.rs) or the [3D rotation probe](./crates/op-host-native/tests/model3d_frame_probe.rs). Both use the native wgpu renderer and include pixel readback. The canvas probe generates 100 boards with 10,100 nodes in total. The 3D probe needs an editable `.op` model with an unlocked visible part.
+
+```sh
+cargo test --release -p op-host-native --features desktop-host --test large_doc_frame_probe dense_board_ -- --ignored --nocapture --test-threads=1
+OP_PERF_3D=docs/examples/native-3d.op cargo test --release -p op-host-native --features desktop-host --test model3d_frame_probe -- --ignored --nocapture
 ```
+
+## Keyboard Shortcuts
+
+On `main`, use **Cmd+F** on macOS or **Ctrl+F** on Windows and Linux to search text, pages, boards and layers in this file. Type to filter, use ↑ or ↓ to choose a result and press Enter to jump. Esc keeps the new location. **Return to origin** restores the previous page, selection and viewport.
+
+| Key         | Action            |     | Key           | Action                    |
+| ----------- | ----------------- | --- | ------------- | ------------------------- |
+| `M`         | Motion timeline |     | `Esc`         | Exit the 3D stage       |
+| `V`         | Select            |     | `Cmd+S`       | Save                      |
+| `R`         | Rectangle         |     | `Cmd+Z`       | Undo                      |
+| `O`         | Ellipse           |     | `Cmd+Shift+Z` | Redo                      |
+| `L`         | Line              |     | `Cmd+C/X/V/D` | Copy/Cut/Paste/Duplicate  |
+| `T`         | Text              |     | `Cmd+G`       | Group                     |
+| `F`         | Frame             |     | `Cmd+Shift+G` | Ungroup                   |
+| `P`         | Pen tool          |     | `Cmd+Shift+P` | Export (PNG/JPG/WEBP/PDF) |
+| `H`         | Hand (pan)        |     | `Cmd+Shift+C` | Code panel                |
+| `Del`       | Delete            |     | `Cmd+Shift+V` | Variables panel           |
+| `[ / ]`     | Reorder           |     | `Cmd+J`       | AI chat                   |
+| Arrows      | Nudge 1px         |     | `Cmd+,`       | Agent settings            |
+| `Cmd+Alt+U` | Boolean union     |     | `Cmd+Alt+S`   | Boolean subtract          |
+| `Cmd+Alt+I` | Boolean intersect |     | `Cmd+Shift+S` | Save As                   |
+
+<a id="development"></a>
 
 ## Cloning (with submodules)
+
+For Windows prerequisites, see the [Windows build guide](./docs/build_windows/BUILD_WINDOWS.md).
 
 ```bash
 git clone --recurse-submodules https://github.com/ZSeven-W/op-studio.git
@@ -269,7 +328,7 @@ connect routes. The local web daemon answers browser requests only from its own
 origin on a loopback host or an IP address, and credential and AI endpoints
 additionally require a loopback/localhost origin by default. A public reverse
 proxy must set `OPENPENCIL_WEB_ALLOWED_ORIGINS` to a comma-separated list of
-exact origins, for example `https://demo.openpencil.dev`.
+exact origins, for example `https://studio.example.com`.
 
 Server persistence does not permit browser-controlled requests to loopback,
 private, link-local, metadata, or reserved provider endpoints. A trusted private
@@ -280,10 +339,10 @@ origins, for example `http://127.0.0.1:11434,https://llm.internal.example`.
 Or run as a desktop app:
 
 ```bash
-cargo run -p op-host-desktop
+cargo run --locked -p op-host-desktop --bin openpencil-desktop
 ```
 
-> **Prerequisites:** [Rust](https://www.rust-lang.org/) (stable) to build the product. [Bun](https://bun.sh/) >= 1.0 and [Node.js](https://nodejs.org/) >= 18 are only needed for the web SDK under `packages/`.
+> Use the [pinned Rust toolchain](./rust-toolchain.toml). The SDKs and plugins list their JavaScript build dependencies in their package guides.
 
 ### Docker
 
@@ -299,7 +358,7 @@ The web UI exposes built-in agent profiles only; Claude/Codex/OpenCode/Copilot C
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 Then open `http://localhost:3100/`.
@@ -308,159 +367,8 @@ Then open `http://localhost:3100/`.
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
-
-## AI-Native Design
-
-**Prompt to UI**
-
-- **Text-to-design** — describe a page, get it generated on canvas in real-time with SSE streaming animation
-- **Orchestrator** — decomposes complex pages into spatial sub-tasks for parallel generation
-- **Agent Teams** — concurrent team members with delegate tool, per-member canvas indicators, and fallback strategies
-- **Design modification** — select elements, then describe changes in natural language
-- **Vision input** — attach screenshots or mockups for reference-based design
-- **Style Guides** — apply visual styles (glassmorphism, brutalist, retro, etc.) via tag-based fuzzy matching
-- **Anti-slop** — cross-generation diversity tracking to avoid repetitive AI output
-
-**Multi-Agent Support**
-
-| Agent                       | Setup                                                                                             |
-| --------------------------- | ------------------------------------------------------------------------------------------------- |
-| **Built-in (9+ providers)** | Select from provider presets with region switcher — Anthropic, OpenAI, Google, DeepSeek, and more |
-| **Claude Code**             | No config — uses Claude Agent SDK with local OAuth                                                |
-| **Codex CLI**               | Connect in Agent Settings (`Cmd+,`)                                                               |
-| **OpenCode**                | Connect in Agent Settings (`Cmd+,`)                                                               |
-| **GitHub Copilot**          | `copilot login` then connect in Agent Settings (`Cmd+,`)                                          |
-
-**Model Capability Profiles** — automatically adapts prompts, thinking mode, and timeouts per model tier. Full-tier models (Claude) get complete prompts; standard-tier (GPT-4o, Gemini, DeepSeek) disable thinking; basic-tier (MiniMax, Qwen, Llama, Mistral) get simplified nested-JSON prompts for maximum reliability.
-
-**i18n** — Full interface localization in 15 languages: English, 简体中文, 繁體中文, 日本語, 한국어, Français, Español, Deutsch, Português, Русский, हिन्दी, Türkçe, ไทย, Tiếng Việt, Bahasa Indonesia.
-
-**MCP Server**
-
-- Built-in MCP server (`op-mcp` crate) — one-click install into Claude Code / Codex / OpenCode / Kiro / Copilot CLIs
-- No Node.js required — stdio transport via the desktop binary (`--mcp <path>`), plus a live HTTP endpoint (`127.0.0.1:<port>/mcp`) from the running app
-- Design automation from terminal: read, create, and modify `.op` files via any MCP-compatible agent
-- **Layered design workflow** — `design_skeleton` → `design_content` → `design_refine` for higher-fidelity multi-section designs
-- **Segmented prompt retrieval** — load only the design knowledge you need (schema, layout, roles, icons, planning, etc.)
-- **Style guide tools** — `get_style_guide_tags` and `get_style_guide` for applying visual styles via MCP
-- Multi-page support — create, rename, reorder, and duplicate pages via MCP tools
-
-**Code Generation**
-
-- React + Tailwind CSS, HTML + CSS, CSS Variables
-- Vue, Svelte, Flutter, SwiftUI, Jetpack Compose, React Native
-
-## CLI — `op`
-
-Install via Homebrew or the install script, then control the design tool from your terminal:
-
-```bash
-brew tap zseven-w/op-studio
-brew trust --tap zseven-w/op-studio
-brew install zseven-w/op-studio/op
-```
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/ZSeven-W/op-studio/main/scripts/install-op.sh | bash
-```
-
-```powershell
-irm https://raw.githubusercontent.com/ZSeven-W/op-studio/main/scripts/install-op.ps1 | iex
-```
-
-```bash
-op start                     # Launch desktop app
-op start --headless --file design.op # Launch headless file-backed server
-op design @landing.txt       # Batch design from file
-op design @ui.js             # Sandboxed JavaScript with loops
-op insert '{"type":"rectangle"}' # Insert a node
-op import:figma design.fig   # Import Figma file
-cat design.dsl | op design - # Pipe from stdin
-```
-
-Supports three input methods: inline string, `@filepath` (read from file), or `-` (read from stdin). Works with the desktop app, web server, or headless file-backed server. See the [CLI command reference](./crates/op-cli/src/usage.txt) for all commands.
-
-**LLM Skill** — install the [OpenPencil Skill](https://github.com/ZSeven-W/openpencil-skill) plugin to teach AI agents how to design with `op`. Run `op install` for detected agents, or target one explicitly with `op install --target codex`.
-
-## Features
-
-**Canvas & Drawing**
-
-- Infinite canvas with pan, zoom, smart alignment guides, and snapping
-- Rectangle, Ellipse, Line, Polygon, Pen (Bezier), Frame, Text
-- Boolean operations — union, subtract, intersect with contextual toolbar
-- Icon picker (Iconify) and image import (PNG/JPEG/SVG/WebP/GIF)
-- Auto-layout — vertical/horizontal with gap, padding, justify, align
-- Multi-page documents with tab navigation
-
-**Design System**
-
-- Design variables — color, number, string tokens with `$variable` references
-- Multi-theme support — multiple axes, each with variants (Light/Dark, Compact/Comfortable)
-- Component system — reusable components with instances and overrides
-- CSS sync — auto-generated custom properties, `var(--name)` in code output
-- Reusable UIKits — import/export component kits from `.pen` files
-
-**AI & Agents**
-
-- Prompt-to-canvas with streaming generation and orchestrator-driven spatial decomposition
-- Concurrent Agent Teams — multiple designers work on different sections in parallel with per-member canvas indicators
-- Layered workflow — `design_skeleton` → `design_content` → `design_refine` with focused prompts per phase
-- Style Guides — 50+ built-in styles (glassmorphism, brutalist, retro, etc.) with tag-based fuzzy matching, wired into planning and generation
-- Multi-model capability profiles — auto-adapts thinking mode, effort, and prompt shape per model tier
-- Built-in Rust agent runtime + Anthropic, Claude Agent SDK, OpenCode, Codex, Copilot, Google Gemini API providers
-- Anthropic-format passthrough for Chinese LLM providers — Kimi, Zhipu, GLM, DouBao, Ark, Bailian/DashScope, ModelScope, Coding Plans
-
-**Collaboration**
-
-- Authenticated peer-to-peer sessions with a public relay fallback and built-in regional collaboration hubs
-- Join with a 10-character region-tagged pairing code — no account required for LAN sessions
-- Live remote cursors, cross-account collaboration, and a conflict panel with per-edit detail and replay of discarded edits
-- Online multi-tenant mode for the `--serve-web` daemon, authenticated against the op-hub with cross-account tenant sharing
-- Device login — sign in from the browser through the serve-web daemon, with profile avatars and usernames in the editor
-
-**Presentation Decks**
-
-- Six 16:9 deck templates with a template picker, plus AI deck planning at projector size — one slide per screen
-- Present a deck as a slideshow with presenter controls
-- Export a deck as PDF (one page per slide), a self-contained slideshow HTML file, an editable PowerPoint (`.pptx`), or a hyperframes video composition
-- Slides rail navigator; the agent validates deck board geometry (aspect, overflow, centering) as well as the prompt
-
-**Templates & Web Capture**
-
-- Scene template center — a browsable catalogue of 58 templates across six scenes, opened from File ▸ New from template
-- Prompt center with web, dashboard, component, and modify entries and visual prompt previews
-- Asset center — a full-window responsive gallery with dual-action templates and DESIGN.md style import
-- [Chrome web-capture extension](https://chromewebstore.google.com/detail/openpencil/ahfofgelkdaobcmglejmjbpnajhpgcij) — snapshot any webpage into OP Studio with faithful HTML / layout capture; snapshots are delivered to your account's inbox on the hub, or downloaded as a ready-to-open `.op` file offline
-
-**Git Integration**
-
-- Clone wizard with SSH / HTTPS auth and SSH key management
-- Branch picker — create, switch, delete, merge, all from the git panel
-- Pull / push cascades with auth retry and non-fast-forward handling
-- Folder-mode three-way merge with on-disk `MERGE_HEAD` state tracking
-- Conflict panel with per-node / per-field three-way cards, inline JSON editor, bulk actions, and inline diff block
-- Remote settings and SSH keys UI; 15-locale i18n across the whole Git surface
-
-**Export**
-
-- Canvas export — PNG, JPEG, WEBP, PDF (`Cmd+Shift+P`)
-- Code export — React + Tailwind, HTML + CSS, Vue, Svelte, Flutter, SwiftUI, Jetpack Compose, React Native
-- Incremental MCP codegen pipeline — `codegen_plan`, `codegen_submit_chunk`, `codegen_assemble`, `codegen_clean`
-
-**Figma Import**
-
-- Import `.fig` files with layout, fills, strokes, effects, text, images, and vectors preserved
-
-**Desktop App**
-
-- Native macOS, Windows, and Linux — a single self-contained binary (winit + wgpu, no Electron)
-- `.op` file association — double-click to open, single-instance lock
-- Background update check against GitHub Releases
-- Native application menu with Save As, Open Recent, and an unsaved-changes dialog on close
-- Recent files persistence
 
 ## Tech Stack
 
@@ -490,33 +398,12 @@ OP Studio is part of a family of pure-Rust, AI-native tools from **[ZSeven-W](ht
 | <img src="./screenshot/logo-jian-rounded.png" alt="jian logo" width="40" /> **[jian](https://github.com/ZSeven-W/jian)** | Pure-Rust, wgpu UI framework — widgets, layout, events, and hot reload in one stack. Turns a declarative `.op` document into a native, AI-controllable app with no JS runtime, no DOM, no Electron. OP Studio's UI framework (`vendor/jian`). |
 | <img src="./screenshot/logo-noema-rounded.png" alt="noema logo" width="84" /> **[noema](https://github.com/ZSeven-W/noema)** | Local-first, non-vector memory system for coding agents. Durable memory as inspectable files, a review queue for new entries, and lexical (embedding-free) recall — works across Zode, Codex, Claude Code, and MCP runtimes. |
 
-## Why Rust
-
-OP Studio was rewritten from the ground up in **Rust** ([#129](https://github.com/ZSeven-W/op-studio/issues/129)). The rewrite is complete — the TypeScript + Electron editor was retired at `v0.7.5`, and the Rust workspace in this repo is the product: one native core that is dramatically smaller and faster, and runs on more platforms from a single codebase.
-
-|                       | TypeScript + Electron (retired, `v0.7.5`)      | Rust (today)                                                        |
-| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
-| **Desktop runtime**   | Electron — bundles Chromium + Node.js          | Native window (`winit` + wgpu), no browser engine               |
-| **Desktop footprint** | Full Chromium runtime per install              | Single self-contained binary — **55.5 MB**                          |
-| **Web payload**       | JS + WASM bundle                               | **8.2 MB** wasm / **2.18 MB** gzip over the wire                    |
-| **Rendering**         | CanvasKit/Skia on web                          | Jian · wgpu (Rust / WebAssembly) |
-| **Memory**            | JavaScript GC pauses                           | No GC — Rust ownership, predictable latency                         |
-| **Codebase**          | Web stack + Electron                           | One Rust workspace: editor · CLI · MCP · AI · codegen · Figma · Git  |
-| **Targets**           | Web + desktop, two separate stacks             | Desktop (macOS/Win/Linux) · mobile (iOS/Android) · browser — one core |
-
-**Measured improvements**
-
-- **Tiny footprint** — the whole desktop app is one **55.5 MB** native binary instead of a bundled browser engine plus a Node runtime. The web build is **8.2 MB** raw / **2.18 MB** gzip after splitting the icon catalog (−48% over the wire).
-- **Scales to large documents** — a **10,000-node** live canvas (nested auto-layout, four levels deep) writes, reads, and snapshots layout with **no panics and ~0% idle CPU**; a full layout snapshot of all 10k nodes returns in **~0.68 s**.
-- **Fast interaction** — pan/zoom no longer re-serializes the document every frame (a single hot-path fix cut wheel-zoom CPU from **~69% to ~0%**); drags patch the scene incrementally, text measurement is cached, and repaints coalesce to one per frame.
-- **One core, every screen** — the same editor state and the same render backend compile to native desktop, mobile, and the browser via WASM — no parallel reimplementations to keep in sync.
-- **Shared rendering** — Our Jian framework runs the same wgpu rendering pipeline on desktop, mobile and the web.
-- **Native accessibility** — AccessKit on macOS, Windows, and Linux, plus a DOM mirror on web, instead of leaning on a browser's a11y tree.
-- **One type-checked workspace** — the MCP host, CLI, AI providers, code generation, Figma import, and Git integration all live in a single Rust workspace, with `cargo-deny` supply-chain gating in CI.
-
-> **Status:** the TypeScript editor was retired at `v0.7.5` and lives only in git history; this repository is the Rust workspace. The Rust product is under active development (see the Roadmap below).
-
 ## Project Structure
+
+The desktop and browser editors share a Rust document model. [Jian](./vendor/jian) provides widgets and GPU rendering. [The editor core](./crates/op-editor-core) owns document edits and undo, while [the host layer](./crates/op-editor-host-core) connects them to each platform.
+
+<details>
+<summary>Browse the workspace</summary>
 
 ```text
 op-studio/
@@ -545,6 +432,7 @@ op-studio/
 │   └── ...                   op-opmerge / op-pen-loader / op-design-lint / op-i18n /
 │                             op-config-store / op-process-io / op-acp / op-smoke / ...
 ├── packages/                 Web SDK & editor/agent integrations
+│   ├── op-embedded-canvas/    Portable WebAssembly editor
 │   ├── op-studio-web-sdk/           Read-only `.op` web viewer SDK (wraps the wasm bundle)
 │   ├── op-studio-web-sdk-react/     React 19 adapter
 │   ├── op-studio-web-sdk-vue/       Vue 3 adapter
@@ -559,25 +447,7 @@ op-studio/
 └── .githooks/                Pre-commit version drift check
 ```
 
-## Keyboard Shortcuts
-
-Use **Cmd+F** on macOS or **Ctrl+F** on Windows and Linux to search text, pages, boards and layers in this file. Type to filter, use ↑ or ↓ to choose a result and press Enter to jump. Esc keeps the new location. **Return to origin** restores the previous page, selection and viewport.
-
-| Key         | Action            |     | Key           | Action                    |
-| ----------- | ----------------- | --- | ------------- | ------------------------- |
-| `V`         | Select            |     | `Cmd+S`       | Save                      |
-| `R`         | Rectangle         |     | `Cmd+Z`       | Undo                      |
-| `O`         | Ellipse           |     | `Cmd+Shift+Z` | Redo                      |
-| `L`         | Line              |     | `Cmd+C/X/V/D` | Copy/Cut/Paste/Duplicate  |
-| `T`         | Text              |     | `Cmd+G`       | Group                     |
-| `F`         | Frame             |     | `Cmd+Shift+G` | Ungroup                   |
-| `P`         | Pen tool          |     | `Cmd+Shift+P` | Export (PNG/JPG/WEBP/PDF) |
-| `H`         | Hand (pan)        |     | `Cmd+Shift+C` | Code panel                |
-| `Del`       | Delete            |     | `Cmd+Shift+V` | Variables panel           |
-| `[ / ]`     | Reorder           |     | `Cmd+J`       | AI chat                   |
-| Arrows      | Nudge 1px         |     | `Cmd+,`       | Agent settings            |
-| `Cmd+Alt+U` | Boolean union     |     | `Cmd+Alt+S`   | Boolean subtract          |
-| `Cmd+Alt+I` | Boolean intersect |     | `Cmd+Shift+S` | Save As                   |
+</details>
 
 ## Scripts
 
@@ -590,11 +460,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # Version synchronization (run from repository root)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -603,7 +473,7 @@ tools/check-version-sync.sh                        # Verify all managed versions
 
 ### Rust workspace details
 
-The Rust-ification is complete — the Rust workspace is the product. Kickoff spec: `openpencil-docs/superpowers/specs/2026-05-02-rust-ification-kickoff.md` (v7 FROZEN).
+The workspace pins Rust in [rust-toolchain.toml](./rust-toolchain.toml). Use the desktop-host feature when testing native input or paint changes.
 
 ```bash
 # Install Rust toolchain (rust-toolchain.toml auto-pins 1.94)
@@ -615,7 +485,7 @@ cargo check --workspace
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo check --target wasm32-unknown-unknown -p op-collab --no-default-features
-cargo check --target wasm32-unknown-unknown -p op-host-web --no-default-features --features web  # kickoff §1.2 wasm32 invariant
+cargo check --target wasm32-unknown-unknown -p op-host-web --no-default-features --features web  # §1.2 wasm32 invariant
 cargo deny check && cargo deny --target wasm32-unknown-unknown check bans        # cargo-deny (native + wasm32 bans; CI uses cargo-deny-action@v2)
 ```
 
@@ -647,28 +517,14 @@ Contributions are welcome! See [CLAUDE.md](./CLAUDE.md) for architecture details
 
 ## Roadmap
 
-- [x] Design variables & tokens with CSS sync
-- [x] Component system (instances & overrides)
-- [x] AI design generation with orchestrator
-- [x] MCP server integration with layered design workflow
-- [x] Multi-page support
-- [x] Figma `.fig` import
-- [x] Boolean operations (union, subtract, intersect)
-- [x] Multi-model capability profiles
-- [x] Cargo workspace with reusable Rust crates and web SDK packages
-- [x] Rust desktop & web editor
-- [x] CLI tool (`op`) for terminal control
-- [x] Built-in Rust agent runtime with multi-provider support
-- [x] i18n — 15 languages
-- [x] Wasm-backed viewer SDKs for JavaScript, React & Vue
-- [x] Style Guides with tag-based matching and MCP tools
-- [x] Concurrent Agent Teams with delegation and canvas indicators
-- [x] Git integration — clone, branch, push/pull, folder-mode three-way merge
-- [x] Canvas export (SVG / PNG / JPEG / WEBP / PDF)
-- [x] Collaborative editing — authenticated P2P, public relay, and regional hubs
-- [x] Presentation decks — templates, slideshow presenter, and PDF/HTML/PPTX/video export
-- [x] Device login and online multi-tenant web hosting
-- [x] Chrome web-capture extension with HTML / browser-snapshot import
+Checked items are available on `main`. See the [release notes](https://github.com/ZSeven-W/op-studio/releases/latest) for the packaged build.
+
+- [x] 2D design, variables, components, Figma import and interactive prototypes
+- [x] Native 3D stage, part-level editing and GLB export
+- [x] Image-to-3D skill and structured modeling with MCP and the CLI
+- [x] Motion timeline, presentation decks and audiovisual export
+- [x] Live collaboration, Git integration and a localized interface
+- [x] Read-only web SDKs and the portable editor
 - [ ] Plugin system
 
 ## Contributors

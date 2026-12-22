@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## แก้ไขโมเดล 3D
+
+OpenPencil เปลี่ยนชื่อเป็น OP Studio แล้ว และยังเปิดไฟล์ `.op` เดิมได้ เปิด[ตัวอย่างศาลา](./docs/examples/native-3d.op) เลือกหลังคาแล้วลากวงแหวนสีเขียวเพื่อหมุน ลากพื้นที่ว่างบนเวทีเพื่อเปลี่ยนมุมมอง บันทึกต้นฉบับเป็น `.op` เมื่อส่งออก GLB ชิ้นส่วนที่มองเห็นแต่ละชิ้นจะยังมีชื่อของตัวเอง
+
+ในสาขา `main` ใช้ภาพอ้างอิงหลายมุมและทักษะ [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) เพื่อปรับรูปทรงและวัสดุผ่าน [CLI หรือ MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) ใช้ [Web SDK](./packages/op-studio-web-sdk/README.md) สำหรับดูอย่างเดียว หรือใช้[ตัวแก้ไขแบบฝัง](./packages/op-embedded-canvas/README.md) เพื่อแก้ไขเอกสาร
+
 ## ทำไมต้อง OP Studio
 
 <table>
@@ -146,6 +152,12 @@ Orchestrator แบ่งหน้าที่ซับซ้อนออกเ�
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -251,7 +263,7 @@ Web UI แสดงเฉพาะ built-in agent profiles เท่านั้
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 จากนั้นเปิด `http://localhost:3100/`
@@ -260,7 +272,7 @@ docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## การออกแบบที่ขับเคลื่อนด้วย AI
@@ -446,21 +458,10 @@ OP Studio เป็นส่วนหนึ่งของตระกูลเ�
 
 OP Studio ถูกเขียนใหม่ตั้งแต่ต้นด้วย **Rust** ([#129](https://github.com/ZSeven-W/op-studio/issues/129)) การเขียนใหม่เสร็จสมบูรณ์แล้ว — editor แบบ TypeScript + Electron ถูกเลิกใช้ที่ `v0.7.5` และ Rust workspace ในรีโปนี้คือตัวผลิตภัณฑ์: core แบบ native เดียวที่เล็กและเร็วกว่าอย่างเห็นได้ชัด และรองรับได้บนหลายแพลตฟอร์มจาก codebase เดียว
 
-|                        | TypeScript + Electron (เลิกใช้แล้ว, `v0.7.5`) | Rust (ปัจจุบัน)                                                       |
-| ---------------------- | --------------------------------------------- | -------------------------------------------------------------------- |
-| **Desktop runtime**    | Electron — รวม Chromium + Node.js             | หน้าต่างแบบ native (`winit` + wgpu) ไม่มี browser engine         |
-| **ขนาดบน Desktop**     | Chromium runtime เต็มรูปแบบต่อการติดตั้ง     | ไฟล์ binary เดียวที่พร้อมใช้งาน — **55.5 MB**                        |
-| **ขนาด payload บนเว็บ** | JS + WASM bundle                              | **8.2 MB** wasm / **2.18 MB** gzip บนเครือข่าย                       |
-| **การ Render**          | CanvasKit/Skia บนเว็บ                         | Jian · wgpu (Rust / WebAssembly) |
-| **หน่วยความจำ**         | JavaScript GC หยุดชั่วคราว                   | ไม่มี GC — Rust ownership latency คาดเดาได้                          |
-| **Codebase**            | Web stack + Electron         | Rust workspace เดียว: editor · CLI · MCP · AI · codegen · Figma · Git |
-| **เป้าหมาย**           | Web + desktop สอง stack แยกกัน               | Desktop (macOS/Win/Linux) · mobile (iOS/Android) · browser — one core |
+ขณะลากเลเยอร์ ระบบจะใช้ภาพของอาร์ตบอร์ดที่ไม่เปลี่ยนแปลงซ้ำ เวที 3D จะแสดงท่าทางทันทีและบันทึกการเปลี่ยนแปลงครั้งเดียวเมื่อปล่อยเมาส์
 
-**ผลการวัดที่ได้จริง**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **ขนาดเล็กมาก** — แอปเดสก์ท็อปทั้งหมดเป็น binary แบบ native เดียวขนาด **55.5 MB** แทนที่จะเป็น browser engine รวมกับ Node runtime เว็บบิลด์มีขนาด **8.2 MB** raw / **2.18 MB** gzip หลังจากแยก icon catalog (−48% บนเครือข่าย)
-- **รองรับเอกสารขนาดใหญ่** — canvas ที่มี **10,000-node** (nested auto-layout สี่ระดับ) เขียน อ่าน และ snapshot layout **โดยไม่มี panic และ ~0% idle CPU**; การ snapshot layout ทั้งหมด 10k node คืนค่าใน **~0.68 s**
-- **การโต้ตอบที่รวดเร็ว** — pan/zoom ไม่ต้อง re-serialize เอกสารทุก frame อีกต่อไป (การแก้ไข hot-path เพียงครั้งเดียวลด CPU ของ wheel-zoom จาก **~69% เหลือ ~0%**); การลากแก้ไข scene แบบ incremental การวัดตัวอักษรถูก cache และการวาดซ้ำรวมเป็นหนึ่งต่อ frame
 - **Core เดียว ทุกหน้าจอ** — editor state และ render backend เดียวกันคอมไพล์ไปยัง native desktop, mobile และ browser ผ่าน WASM — ไม่ต้องคงการ implement แบบคู่ขนานให้ตรงกัน
 - **Accessibility แบบ native** — AccessKit บน macOS, Windows และ Linux พร้อม DOM mirror บนเว็บ แทนที่จะพึ่งพา a11y tree ของ browser
 - **Workspace ที่ตรวจสอบ type เดียว** — MCP host, CLI, AI providers, code generation, Figma import และ Git integration ทั้งหมดอยู่ใน Rust workspace เดียว พร้อม `cargo-deny` ตรวจสอบ supply-chain ใน CI
@@ -539,11 +540,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # การซิงค์เวอร์ชัน (เรียกใช้จากรากของ repository)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -618,6 +619,8 @@ cargo deny check && cargo deny --target wasm32-unknown-unknown check bans       
 - [x] เด็คงานนำเสนอ — เทมเพลต, ตัวนำเสนอสไลด์โชว์ และการส่งออก PDF/HTML/PPTX/video
 - [x] Device login และการโฮสต์เว็บแบบ multi-tenant ออนไลน์
 - [x] ส่วนขยาย Chrome web-capture พร้อมการนำเข้า HTML / browser-snapshot
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] ระบบปลั๊กอิน
 
 ## ผู้มีส่วนร่วม

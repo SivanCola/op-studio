@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## Bir 3D modeli düzenleyin
+
+OpenPencil artık OP Studio adını taşıyor. Mevcut `.op` dosyalarınızı açabilirsiniz. [Köşk örneğinde](./docs/examples/native-3d.op) çatıyı seçip yeşil halkayı sürükleyerek döndürün. Bakış açısını değiştirmek için sahnedeki boş alanı sürükleyin. Kaynak dosyayı `.op` olarak kaydedin. Görünen her parçanın adı GLB dosyasında korunur.
+
+`main` dalında farklı açılardan çekilmiş referans görsellerini ve [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) becerisini kullanarak [CLI veya MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) ile şekilleri ve malzemeleri düzenleyebilirsiniz. Görüntüleme için [Web SDK](./packages/op-studio-web-sdk/README.md), düzenleme için [gömülü düzenleyici](./packages/op-embedded-canvas/README.md) kullanın.
+
 ## Neden OP Studio
 
 <table>
@@ -146,6 +152,12 @@ Genel aktarıcı ve yerleşik bölgesel hub'larla kimliği doğrulanmış eşler
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -252,7 +264,7 @@ Web UI yalnızca yerleşik agent profillerini gösterir; Claude/Codex/OpenCode/C
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 Ardından `http://localhost:3100/` adresini açın.
@@ -261,7 +273,7 @@ Ardından `http://localhost:3100/` adresini açın.
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## AI Destekli Tasarım
@@ -447,21 +459,10 @@ OP Studio, **[ZSeven-W](https://github.com/ZSeven-W)** tarafından geliştirilen
 
 OP Studio, sıfırdan **Rust** ile yeniden yazıldı ([#129](https://github.com/ZSeven-W/op-studio/issues/129)). Yeniden yazım tamamlandı — TypeScript + Electron editörü `v0.7.5` sürümünde kullanımdan kaldırıldı ve bu depodaki Rust çalışma alanı artık ürünün kendisidir: tek bir doğal çekirdek, çok daha küçük, çok daha hızlı ve tek bir kod tabanından daha fazla platformda çalışır.
 
-|                          | TypeScript + Electron (kullanımdan kaldırıldı, `v0.7.5`) | Rust (bugün)                                                             |
-| ------------------------ | ------------------------------------------------- | ------------------------------------------------------------------------ |
-| **Masaüstü çalışma ortamı** | Electron — Chromium + Node.js içerir           | Yerel pencere (`winit` + wgpu), tarayıcı motoru yok                  |
-| **Masaüstü boyutu**      | Kurulum başına tam Chromium çalışma ortamı        | Tek, bağımsız ikili — **55.5 MB**                                        |
-| **Web yükü**             | JS + WASM paketi                                  | **8.2 MB** wasm / **2.18 MB** gzip ile transfer                          |
-| **Görüntü işleme**       | Web'de CanvasKit/Skia                             | Jian · wgpu (Rust / WebAssembly) |
-| **Bellek**               | JavaScript GC duraklamaları                       | GC yok — Rust sahiplik modeli, öngörülebilir gecikme                     |
-| **Kod tabanı**           | Web yığını + Electron             | Tek Rust çalışma alanı: editör · CLI · MCP · AI · codegen · Figma · Git  |
-| **Hedefler**             | Web + masaüstü, iki ayrı yığın                   | Masaüstü (macOS/Win/Linux) · mobil (iOS/Android) · tarayıcı — tek çekirdek |
+Sürükleme sırasında değişmeyen çalışma yüzeyleri yeniden kullanılır. 3D sahne konumu anında gösterir ve sürükleme bittiğinde tek bir değişiklik kaydeder.
 
-**Ölçülen iyileştirmeler**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **Küçük boyut** — tüm masaüstü uygulaması, paketlenmiş bir tarayıcı motoru ve Node çalışma ortamı yerine tek bir **55.5 MB** yerel ikili dosyasıdır. Web derlemesi, simge kataloğu bölümlendirmesinin ardından ham **8.2 MB** / **2.18 MB** gzip boyutuna ulaşır (transfer üzerinde −48%).
-- **Büyük belgelere ölçeklenir** — dört seviye derinliğinde iç içe otomatik düzen içeren **10,000 düğümlü** canlı bir kanvas; **panik olmadan ve ~0% boşta CPU** kullanımıyla yazar, okur ve düzeni anlık görüntüler; tüm 10k düğümün tam düzen anlık görüntüsü **~0.68 saniyede** döner.
-- **Hızlı etkileşim** — kaydırma/yakınlaştırma artık her karede belgeyi yeniden serileştirmiyor (tek bir sıcak yol düzeltmesiyle tekerlek yakınlaştırma CPU kullanımı **~69%'dan ~0%'a** düştü); sürükleme işlemleri sahneyi artımlı olarak günceller, metin ölçümü önbelleğe alınır ve yeniden boyamalar kare başına birleştirilir.
 - **Tek çekirdek, her ekran** — aynı editör durumu ve aynı görüntü işleme arka ucu; yerel masaüstüne, mobil cihazlara ve WASM aracılığıyla tarayıcıya derlenir — senkronda tutulacak paralel yeniden uygulama yoktur.
 - **Yerel erişilebilirlik** — tarayıcının a11y ağacına güvenmek yerine macOS, Windows ve Linux'ta AccessKit; web'de ise bir DOM aynası.
 - **Tek tip denetimli çalışma alanı** — MCP sunucusu, CLI, AI sağlayıcıları, kod üretimi, Figma içe aktarma ve Git entegrasyonu; CI'da `cargo-deny` tedarik zinciri denetimi ile tek bir Rust çalışma alanında bulunur.
@@ -540,11 +541,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # Sürüm eşitleme (depo kökünden çalıştırın)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -619,6 +620,8 @@ Katkılarınızı bekliyoruz! Mimari ayrıntılar ve kod stili için [CLAUDE.md]
 - [x] Sunum desteleri — şablonlar, slayt gösterisi sunucusu ve PDF/HTML/PPTX/video dışa aktarımı
 - [x] Cihaz girişi ve çevrimiçi çok kiracılı web barındırma
 - [x] HTML / tarayıcı anlık görüntüsü içe aktarımlı Chrome web yakalama uzantısı
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] Eklenti sistemi
 
 ## Katkıda Bulunanlar

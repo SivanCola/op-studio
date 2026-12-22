@@ -35,13 +35,11 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
-## 在 OP Studio 裡建模
+## 從可編輯的 3D 模型開始
 
-OpenPencil 已更名為 OP Studio，既有的 `.op` 檔案仍可開啟。
+OpenPencil 已更名為 OP Studio，原有的 `.op` 檔案仍可開啟。下載[金頂小亭](./docs/examples/native-3d.op)，在圖層中選取屋頂。拖曳綠色圓環旋轉屋頂，拖曳舞台空白處環繞檢視。儲存 `.op` 檔保留編輯能力，匯出 GLB 後每個可見零件仍有獨立的名稱。
 
-點選工具列的立方體進入 **3D 舞台**。加入基本形體，在圖層中選取零件，拖曳軸柄即可移動、旋轉或縮放。拖曳舞台空白處可環繞檢視。用 `.op` 儲存可編輯的場景，再選擇 **匯出 GLB**。
-
-舞台採用我們自研的 [Jian](https://github.com/ZSeven-W/jian) 框架。[建模指南](./docs/3d-stage.md) 包含 AI 提示詞、編輯流程與匯出說明。
+在 `main` 上，將正面、側面和背面參考圖交給支援視覺輸入的智慧代理，使用 [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) 技能和 [CLI 或 MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) 建立模型、調整材質並匯出。用 [Web SDK](./packages/op-studio-web-sdk/README.md) 唯讀預覽，或在宿主應用程式中使用[可編輯畫布](./packages/op-embedded-canvas/README.md)。
 
 ## 為什麼選擇 OP Studio
 
@@ -154,6 +152,12 @@ Web 應用程式 + macOS、Windows 和 Linux 上的原生桌面應用程式 — 
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows（Scoop）：**
 
 ```powershell
@@ -258,7 +262,7 @@ Web UI 僅公開內建 agent profiles；Docker 映像檔不再內建 Claude/Code
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 然後開啟 `http://localhost:3100/`。
@@ -267,7 +271,7 @@ docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## AI 原生設計
@@ -453,21 +457,10 @@ OP Studio 是 **[ZSeven-W](https://github.com/ZSeven-W)** 出品的一系列純 
 
 OP Studio 已以 **Rust** 從頭重寫完成（[#129](https://github.com/ZSeven-W/op-studio/issues/129)）。重寫工作已經完成——TypeScript + Electron 版本的編輯器已在 `v0.7.5` 退役，本存放庫中的 Rust workspace 就是產品本身：一個原生核心，體積大幅縮小、速度更快，並能從單一程式碼庫支援更多平台。
 
-|                       | TypeScript + Electron（已退役，`v0.7.5`）        | Rust（現行版本）                                                      |
-| --------------------- | ------------------------------------------------ | -------------------------------------------------------------------- |
-| **桌面端執行環境**    | Electron — 內建 Chromium + Node.js               | 原生視窗（`winit` + wgpu），無需瀏覽器引擎                        |
-| **桌面端安裝體積**    | 每次安裝包含完整 Chromium 執行環境               | 單一自包含二進位檔 — **55.5 MB**                                      |
-| **Web 傳輸大小**      | JS + WASM 套件                                   | **8.2 MB** wasm / **2.18 MB** gzip 傳輸                              |
-| **渲染**              | Web 上的 CanvasKit/Skia                          | Jian · wgpu (Rust / WebAssembly) |
-| **記憶體**            | JavaScript GC 暫停                               | 無 GC — Rust 所有權機制，延遲可預測                                   |
-| **程式碼庫**          | Web 技術棧 + Electron          | 單一 Rust workspace：編輯器 · CLI · MCP · AI · 程式碼生成 · Figma · Git |
-| **支援平台**          | Web + 桌面端，兩套獨立技術棧                     | 桌面端（macOS/Win/Linux）· 行動端（iOS/Android）· 瀏覽器 — 同一核心  |
+拖曳圖層時可重用未變動的畫板。3D 舞台在操作期間預覽姿態，放開後寫回文件，單次操作即可復原。
 
-**實測改善成果**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **極小體積** — 整個桌面應用程式僅為一個 **55.5 MB** 原生二進位檔，而非打包瀏覽器引擎加上 Node 執行環境。Web 版本在拆分圖示目錄後為 **8.2 MB** 原始大小 / **2.18 MB** gzip（傳輸減少 −48%）。
-- **可擴展至大型文件** — **10,000 個節點**的即時畫布（巢狀自動版面配置，四層深）可在**無 panic 且閒置 CPU 約 ~0%** 的情況下完成讀寫與版面快照；全部 10k 節點的完整版面快照約在 **~0.68 s** 內返回。
-- **快速互動** — 縮放平移不再在每個影格重新序列化文件（單一熱路徑修正將滾輪縮放 CPU 佔用從 **~69% 降至 ~0%**）；拖曳以增量方式更新場景、文字測量結果已快取，且每影格重繪次數合並為一次。
 - **一個核心，全平台** — 相同的編輯器狀態與渲染後端，透過 WASM 編譯至原生桌面端、行動端和瀏覽器——無需維護多套平行實作。
 - **跨平台渲染** — 桌面、行動裝置和瀏覽器共用自研 Jian 框架的 wgpu 渲染管線。
 - **原生無障礙支援** — 在 macOS、Windows 和 Linux 使用 AccessKit，在 Web 上使用 DOM 鏡像，而非依賴瀏覽器的 a11y 樹狀結構。
@@ -547,11 +540,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # 版本同步（從存放庫根目錄執行）
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -626,6 +619,8 @@ cargo deny check && cargo deny --target wasm32-unknown-unknown check bans       
 - [x] 簡報 — 範本、投影片放映簡報者，以及 PDF/HTML/PPTX/影片匯出
 - [x] 裝置登入與線上多租戶 Web 託管
 - [x] Chrome 網頁擷取擴充功能，支援 HTML / 瀏覽器快照匯入
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] 外掛程式系統
 
 ## 貢獻者

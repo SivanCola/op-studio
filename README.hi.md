@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## 3D मॉडल संपादित करें
+
+OpenPencil का नया नाम OP Studio है। आपकी पुरानी `.op` फ़ाइलें भी खुलेंगी। [मंडप का उदाहरण](./docs/examples/native-3d.op) खोलें, छत चुनें और उसे घुमाने के लिए हरे छल्ले को खींचें। देखने का कोण बदलने के लिए मंच की खाली जगह पर खींचें। मूल फ़ाइल `.op` में सहेजें। GLB में हर दिखाई देने वाले हिस्से का अलग नाम रहता है।
+
+`main` शाखा पर कई कोणों की तस्वीरों और [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) कौशल से [CLI या MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) के ज़रिए आकृति और सामग्री बदलें। केवल देखने के लिए [Web SDK](./packages/op-studio-web-sdk/README.md) और बदलाव करने के लिए [एम्बेड किया गया संपादक](./packages/op-embedded-canvas/README.md) चुनें।
+
 ## OP Studio क्यों
 
 <table>
@@ -146,6 +152,12 @@ Claude Code, Codex, OpenCode, Kiro, या Copilot CLIs में वन-क्�
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -252,7 +264,7 @@ Web UI केवल built-in agent profiles दिखाता है; Claude/Co
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 फिर `http://localhost:3100/` खोलें।
@@ -261,7 +273,7 @@ docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## AI-नेटिव डिज़ाइन
@@ -447,21 +459,10 @@ OP Studio, **[ZSeven-W](https://github.com/ZSeven-W)** के शुद्ध-Ru
 
 OP Studio को पूरी तरह **Rust** में नए सिरे से लिखा गया है ([#129](https://github.com/ZSeven-W/op-studio/issues/129))। रीराइट पूरा हो चुका है — TypeScript + Electron एडिटर को `v0.7.5` पर रिटायर कर दिया गया, और इस रिपॉज़िटरी का Rust वर्कस्पेस अब स्वयं प्रोडक्ट है: एक नेटिव कोर जो काफ़ी छोटा और तेज़ है, और एक ही कोडबेस से अधिक प्लेटफ़ॉर्म पर चलता है।
 
-|                         | TypeScript + Electron (रिटायर, `v0.7.5`)         | Rust (आज)                                                             |
-| ----------------------- | ----------------------------------------------- | -------------------------------------------------------------------- |
-| **डेस्कटॉप रनटाइम**    | Electron — Chromium + Node.js बंडल करता है      | नेटिव विंडो (`winit` + wgpu), कोई ब्राउज़र इंजन नहीं            |
-| **डेस्कटॉप फ़ुटप्रिंट** | प्रति इंस्टॉल पूरा Chromium रनटाइम              | एकल स्व-निहित बाइनरी — **55.5 MB**                                  |
-| **वेब पेलोड**           | JS + WASM बंडल                                  | **8.2 MB** wasm / **2.18 MB** gzip वायर पर                          |
-| **रेंडरिंग**            | CanvasKit/Skia वेब पर                           | Jian · wgpu (Rust / WebAssembly) |
-| **मेमोरी**              | JavaScript GC पॉज़                              | कोई GC नहीं — Rust ओनरशिप, अनुमानित लेटेंसी                         |
-| **कोडबेस**              | वेब स्टैक + Electron           | एक Rust वर्कस्पेस: editor · CLI · MCP · AI · codegen · Figma · Git   |
-| **टार्गेट**             | Web + desktop, दो अलग स्टैक                     | Desktop (macOS/Win/Linux) · mobile (iOS/Android) · browser — एक कोर |
+परत खींचते समय संपादक उन आर्टबोर्ड का फिर से उपयोग करता है जिनमें बदलाव नहीं हुआ। 3D मंच पर नई स्थिति तुरंत दिखती है और माउस छोड़ने पर एक ही बदलाव दर्ज होता है।
 
-**मापे गए सुधार**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **छोटा फ़ुटप्रिंट** — पूरा डेस्कटॉप ऐप एक **55.5 MB** नेटिव बाइनरी है, न कि बंडल किया हुआ ब्राउज़र इंजन और Node रनटाइम। आइकन कैटलॉग विभाजन के बाद वेब बिल्ड **8.2 MB** रॉ / **2.18 MB** gzip है (वायर पर −48%)।
-- **बड़े दस्तावेज़ों में स्केल** — **10,000-node** लाइव कैनवास (नेस्टेड ऑटो-लेआउट, चार स्तर गहरा) बिना किसी पैनिक और **~0% आइडल CPU** के लिखता, पढ़ता और लेआउट स्नैपशॉट करता है; सभी 10k नोड्स का पूर्ण लेआउट स्नैपशॉट **~0.68 s** में वापस आता है।
-- **तेज़ इंटरैक्शन** — pan/zoom अब हर फ़्रेम में दस्तावेज़ को री-सीरियलाइज़ नहीं करता (एकल हॉट-पाथ फ़िक्स ने व्हील-ज़ूम CPU को **~69% से ~0%** तक घटा दिया); ड्रैग दृश्य को इन्क्रीमेंटली पैच करते हैं, टेक्स्ट मेज़रमेंट कैश्ड है, और रिपेंट प्रति फ़्रेम एक में संयोजित होते हैं।
 - **एक कोर, हर स्क्रीन** — वही एडिटर स्टेट और वही रेंडर बैकएंड नेटिव डेस्कटॉप, मोबाइल और WASM के ज़रिए ब्राउज़र में कंपाइल होते हैं — सिंक में रखने के लिए कोई समानांतर पुनर्कार्यान्वयन नहीं।
 - **नेटिव एक्सेसिबिलिटी** — macOS, Windows और Linux पर AccessKit, साथ ही वेब पर DOM मिरर — ब्राउज़र के a11y ट्री पर निर्भर रहने के बजाय।
 - **एक टाइप-चेक्ड वर्कस्पेस** — MCP होस्ट, CLI, AI प्रदाता, कोड जनरेशन, Figma इम्पोर्ट और Git इंटीग्रेशन सभी एक ही Rust वर्कस्पेस में रहते हैं, CI में `cargo-deny` सप्लाई-चेन गेटिंग के साथ।
@@ -540,11 +541,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # वर्शन सिंक्रोनाइज़ेशन (रिपॉज़िटरी रूट से चलाएँ)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -619,6 +620,8 @@ cargo deny check && cargo deny --target wasm32-unknown-unknown check bans       
 - [x] प्रेज़ेंटेशन डेक — टेम्पलेट, स्लाइडशो प्रेज़ेंटर, और PDF/HTML/PPTX/वीडियो एक्सपोर्ट
 - [x] डिवाइस लॉगिन और ऑनलाइन मल्टी-टेनेंट वेब होस्टिंग
 - [x] HTML / ब्राउज़र-स्नैपशॉट इम्पोर्ट वाला Chrome वेब-कैप्चर एक्सटेंशन
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] प्लगइन सिस्टम
 
 ## योगदानकर्ता

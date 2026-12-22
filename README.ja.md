@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## 編集できる 3D モデルを試す
+
+OpenPencil は OP Studio に名称を変更しました。既存の `.op` ファイルも開けます。[東屋のサンプル](./docs/examples/native-3d.op)で屋根を選び、緑のリングをドラッグして回転させます。ステージの余白をドラッグすると視点が変わります。編集用には `.op` を保存します。GLB には表示中の各パーツが名前付きで書き出されます。
+
+`main` では、複数方向からの参考画像と [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) を使い、[CLI または MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model) から形状や材質を編集できます。閲覧には [Web SDK](./packages/op-studio-web-sdk/README.md)、編集には[埋め込みエディター](./packages/op-embedded-canvas/README.md)を使います。
+
 ## Why OP Studio
 
 <table>
@@ -146,6 +152,12 @@ Web アプリ + macOS・Windows・Linux ネイティブデスクトップ — �
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows（Scoop）：**
 
 ```powershell
@@ -252,7 +264,7 @@ Web UI は built-in agent profiles のみを公開します。Claude/Codex/OpenC
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 その後 `http://localhost:3100/` を開いてください。
@@ -261,7 +273,7 @@ docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## AI ネイティブデザイン
@@ -447,21 +459,10 @@ OP Studio は **[ZSeven-W](https://github.com/ZSeven-W)** による純 Rust・AI
 
 OP Studio は **Rust** で一から書き直されました ([#129](https://github.com/ZSeven-W/op-studio/issues/129))。書き直しは完了しています — TypeScript + Electron エディターは `v0.7.5` で廃止され、このリポジトリの Rust ワークスペースが製品そのものです：ひとつのネイティブコアで劇的に軽量かつ高速になり、単一のコードベースからより多くのプラットフォームで動作します。
 
-|                       | TypeScript + Electron（廃止済み、`v0.7.5`）    | Rust（現在）                                                        |
-| --------------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
-| **デスクトップランタイム** | Electron — Chromium + Node.js をバンドル       | ネイティブウィンドウ（`winit` + wgpu）、ブラウザエンジン不要     |
-| **デスクトップフットプリント** | インストールごとに Chromium ランタイム全体     | 単一の自己完結型バイナリ — **55.5 MB**                              |
-| **Web ペイロード**    | JS + WASM バンドル                             | **8.2 MB** wasm / **2.18 MB** gzip（転送時）                        |
-| **レンダリング**      | Web 上の CanvasKit/Skia                        | Jian · wgpu (Rust / WebAssembly) |
-| **メモリ**            | JavaScript GC によるポーズ                     | GC なし — Rust 所有権モデル、予測可能なレイテンシ                   |
-| **コードベース**      | Web スタック + Electron | 単一 Rust ワークスペース：エディター・CLI・MCP・AI・codegen・Figma・Git |
-| **ターゲット**        | Web + デスクトップ、別々のスタック             | デスクトップ（macOS/Win/Linux）・モバイル（iOS/Android）・ブラウザ — 単一コア |
+ドラッグ中は変更のないアートボードを再利用します。3D ステージでは操作中の姿勢をプレビューし、指を離したときに一度だけ記録します。
 
-**実測改善値**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **極小フットプリント** — デスクトップアプリ全体が、ブラウザエンジンと Node ランタイムのバンドルではなく、**55.5 MB** のネイティブバイナリ 1 つ。Web ビルドはアイコンカタログを分割した後、**8.2 MB** 生 / **2.18 MB** gzip（転送量 −48%）。
-- **大規模ドキュメントへのスケール** — **10,000-node** のライブキャンバス（ネスト 4 段のオートレイアウト）で、書き込み・読み込み・レイアウトスナップショットを**パニックなし、アイドル CPU ~0%** で実行。全 10k ノードのレイアウトスナップショットは **~0.68 s** で返却。
-- **高速インタラクション** — パン/ズームがフレームごとにドキュメントを再シリアライズしなくなった（ホットパスの修正 1 点でホイールズーム CPU を **~69% から ~0%** に削減）。ドラッグはシーンをインクリメンタルにパッチし、テキスト計測はキャッシュされ、再描画は 1 フレームあたり 1 回にまとめられる。
 - **単一コア、あらゆる画面** — 同じエディターステートと同じレンダリングバックエンドが、WASM 経由でネイティブデスクトップ、モバイル、ブラウザにコンパイル — 同期を保つための並列再実装は不要。
 - **ネイティブアクセシビリティ** — macOS・Windows・Linux では AccessKit を使用し、Web ではブラウザの a11y ツリーに依存する代わりに DOM ミラーを提供。
 - **型チェック済みの単一ワークスペース** — MCP ホスト、CLI、AI プロバイダー、コード生成、Figma インポート、Git 統合がすべて単一の Rust ワークスペースに収まり、CI では `cargo-deny` によるサプライチェーンのゲーティングを実施。
@@ -540,11 +541,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # バージョン同期（リポジトリルートから実行）
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -619,6 +620,8 @@ cargo deny check && cargo deny --target wasm32-unknown-unknown check bans       
 - [x] プレゼンテーションデッキ — テンプレート、スライドショープレゼンター、PDF/HTML/PPTX/ビデオエクスポート
 - [x] デバイスログインとオンラインマルチテナント Web ホスティング
 - [x] HTML / ブラウザスナップショットインポートを備えた Chrome Web キャプチャ拡張機能
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] プラグインシステム
 
 ## コントリビューター

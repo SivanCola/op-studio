@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## 편집 가능한 3D 모델 체험하기
+
+OpenPencil의 새 이름은 OP Studio입니다. 기존 `.op` 파일도 열 수 있습니다. [정자 예제](./docs/examples/native-3d.op)에서 지붕을 선택하고 녹색 고리를 드래그해 회전해 보세요. 무대의 빈 곳을 드래그하면 시점이 바뀝니다. 편집용 원본은 `.op`로 저장하고, 표시된 부품은 각각 이름이 있는 노드로 GLB에 내보낼 수 있습니다.
+
+`main`에서는 여러 각도의 참고 이미지와 [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md)를 사용해 [CLI 또는 MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model)로 모양과 재질을 편집할 수 있습니다. 보기 전용으로는 [Web SDK](./packages/op-studio-web-sdk/README.md)를, 직접 편집하려면 [내장 편집기](./packages/op-embedded-canvas/README.md)를 사용하세요.
+
 ## OP Studio을 선택하는 이유
 
 <table>
@@ -146,6 +152,12 @@ Claude Code, Codex, OpenCode, Kiro 또는 Copilot CLI에 원클릭 설치. 터�
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -251,7 +263,7 @@ cargo run -p op-host-desktop
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 그런 다음 `http://localhost:3100/`을 여세요.
@@ -260,7 +272,7 @@ docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## AI 네이티브 디자인
@@ -446,21 +458,10 @@ OP Studio은 **[ZSeven-W](https://github.com/ZSeven-W)**의 순수 Rust, AI 네�
 
 OP Studio은 처음부터 **Rust**로 다시 작성되었습니다 ([#129](https://github.com/ZSeven-W/op-studio/issues/129)). 재작성이 완료되었습니다 — TypeScript + Electron 에디터는 `v0.7.5`에서 은퇴했고, 이 저장소의 Rust 워크스페이스가 바로 제품입니다: 단일 네이티브 코어로 크기는 획기적으로 줄고 속도는 빨라지며, 하나의 코드베이스에서 더 많은 플랫폼을 지원합니다.
 
-|                         | TypeScript + Electron (은퇴, `v0.7.5`)                    | Rust (현재)                                                              |
-| ----------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
-| **데스크톱 런타임**     | Electron — Chromium + Node.js 번들                        | 네이티브 윈도우 (`winit` + wgpu), 브라우저 엔진 없음                 |
-| **데스크톱 설치 크기**  | 설치마다 전체 Chromium 런타임 포함                        | 단일 자급자족 바이너리 — **55.5 MB**                                     |
-| **웹 페이로드**         | JS + WASM 번들                                            | **8.2 MB** wasm / 전송 시 **2.18 MB** gzip                              |
-| **렌더링**              | 웹에서 CanvasKit/Skia                                     | Jian · wgpu (Rust / WebAssembly) |
-| **메모리**              | JavaScript GC 일시 중단                                   | GC 없음 — Rust 소유권, 예측 가능한 레이턴시                              |
-| **코드베이스**          | 웹 스택 + Electron                    | 단일 Rust 워크스페이스: 에디터 · CLI · MCP · AI · 코드젠 · Figma · Git  |
-| **지원 플랫폼**         | 웹 + 데스크톱, 두 개의 별도 스택                         | 데스크톱 (macOS/Win/Linux) · 모바일 (iOS/Android) · 브라우저 — 코어 하나 |
+드래그 중에는 변경되지 않은 아트보드를 재사용합니다. 3D 무대는 편집 중인 자세를 미리 보여 주고 드래그가 끝나면 한 번에 기록합니다.
 
-**측정된 개선 사항**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **작은 설치 크기** — 전체 데스크톱 앱이 번들된 브라우저 엔진과 Node 런타임 대신 단 하나의 **55.5 MB** 네이티브 바이너리입니다. 아이콘 카탈로그 분할 후 웹 빌드는 원본 **8.2 MB** / gzip **2.18 MB**입니다 (전송량 −48%).
-- **대용량 문서 확장성** — **10,000-node** 라이브 캔버스(중첩 오토 레이아웃, 4단계 깊이)에서 쓰기, 읽기, 레이아웃 스냅샷을 **패닉 없이 유휴 CPU ~0%**로 처리하며, 10k 노드 전체 레이아웃 스냅샷이 **~0.68 s** 안에 반환됩니다.
-- **빠른 인터랙션** — 팬/줌 시 매 프레임마다 문서를 재직렬화하지 않습니다 (핫 경로 수정 하나로 휠 줌 CPU 사용률이 **~69%에서 ~0%로** 감소). 드래그는 씬을 증분 방식으로 패치하고, 텍스트 측정은 캐시되며, 리페인트는 프레임당 하나로 합산됩니다.
 - **코어 하나로 모든 화면** — 동일한 에디터 상태와 동일한 렌더 백엔드가 WASM을 통해 네이티브 데스크톱, 모바일, 브라우저로 컴파일됩니다 — 동기화가 필요한 별도 구현체가 없습니다.
 - **네이티브 접근성** — 브라우저의 접근성 트리에 의존하는 대신 macOS, Windows, Linux에서는 AccessKit을, 웹에서는 DOM 미러를 사용합니다.
 - **타입 검사된 단일 워크스페이스** — MCP 호스트, CLI, AI 제공자, 코드 생성, Figma 가져오기, Git 통합이 모두 단일 Rust 워크스페이스 안에 있으며, CI에서 `cargo-deny`로 공급망을 검증합니다.
@@ -539,11 +540,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # 버전 동기화 (저장소 루트에서 실행)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -618,6 +619,8 @@ cargo deny check && cargo deny --target wasm32-unknown-unknown check bans       
 - [x] 프레젠테이션 덱 — 템플릿, 슬라이드쇼 프레젠터, PDF/HTML/PPTX/비디오 내보내기
 - [x] 디바이스 로그인 및 온라인 멀티테넌트 웹 호스팅
 - [x] HTML / 브라우저 스냅샷 가져오기를 갖춘 Chrome Web 캡처 확장
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] 플러그인 시스템
 
 ## 기여자

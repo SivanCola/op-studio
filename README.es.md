@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## Editar un modelo 3D
+
+OpenPencil ahora se llama OP Studio y abre tus archivos `.op` anteriores. Abre el [pabellón](./docs/examples/native-3d.op), selecciona el tejado y arrastra el aro verde para girarlo. Arrastra un espacio vacío del escenario para cambiar de vista. Guarda el original en `.op`. Al exportar a GLB, cada pieza visible conserva su nombre.
+
+En `main`, usa varias vistas de referencia y la guía [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) para ajustar la geometría y los materiales con la [CLI o MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). El [SDK web](./packages/op-studio-web-sdk/README.md) permite visualizar diseños y el [editor integrado](./packages/op-embedded-canvas/README.md) permite modificarlos.
+
 ## Por Qué OP Studio
 
 <table>
@@ -146,6 +152,12 @@ Diseñad juntos mediante sesiones peer-to-peer autenticadas con un relay públic
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -252,7 +264,7 @@ La UI web expone solo perfiles de agente integrados; las herramientas Claude/Cod
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 Luego abre `http://localhost:3100/`.
@@ -261,7 +273,7 @@ Luego abre `http://localhost:3100/`.
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## Diseño Nativo de IA
@@ -447,21 +459,10 @@ OP Studio forma parte de una familia de herramientas en Rust puro, nativas de IA
 
 OP Studio fue reescrito desde cero en **Rust** ([#129](https://github.com/ZSeven-W/op-studio/issues/129)). La reescritura está completa — el editor TypeScript + Electron se retiró en `v0.7.5`, y el workspace Rust de este repositorio es el producto: un único núcleo nativo considerablemente más pequeño y rápido, que funciona en más plataformas desde una sola base de código.
 
-|                          | TypeScript + Electron (retirado, `v0.7.5`)          | Rust (hoy)                                                                  |
-| ------------------------ | --------------------------------------------------- | --------------------------------------------------------------------------- |
-| **Entorno de escritorio** | Electron — incluye Chromium + Node.js              | Ventana nativa (`winit` + wgpu), sin motor de navegador                 |
-| **Tamaño en escritorio** | Runtime completo de Chromium por instalación        | Binario único autocontenido — **55.5 MB**                                   |
-| **Carga web**            | Bundle JS + WASM                                    | **8.2 MB** wasm / **2.18 MB** gzip sobre la red                             |
-| **Renderizado**          | CanvasKit/Skia en web                               | Jian · wgpu (Rust / WebAssembly) |
-| **Memoria**              | Pausas del JavaScript GC                            | Sin GC — ownership de Rust, latencia predecible                             |
-| **Base de código**       | Web stack + Electron               | Un workspace Rust: editor · CLI · MCP · AI · codegen · Figma · Git          |
-| **Plataformas**          | Web + escritorio, dos stacks separados              | Escritorio (macOS/Win/Linux) · móvil (iOS/Android) · navegador — un núcleo  |
+Al arrastrar una capa se reutilizan las mesas de trabajo sin cambios. El escenario 3D muestra la posición en directo y guarda el cambio al soltar el puntero.
 
-**Mejoras medidas**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **Tamaño mínimo** — toda la aplicación de escritorio es un único binario nativo de **55.5 MB** en lugar de un motor de navegador empaquetado más un runtime de Node. La build web es **8.2 MB** sin comprimir / **2.18 MB** gzip tras dividir el catálogo de iconos (−48% sobre la red).
-- **Escala con documentos grandes** — un lienzo en vivo con **10,000 nodos** (auto-layout anidado, cuatro niveles de profundidad) escribe, lee y captura el layout **sin panics y con ~0% de CPU en reposo**; una captura completa del layout de los 10k nodos se completa en **~0.68 s**.
-- **Interacción rápida** — el pan/zoom ya no re-serializa el documento en cada fotograma (una sola corrección en la ruta crítica redujo el CPU en wheel-zoom de **~69% a ~0%**); los arrastres actualizan la escena de forma incremental, la medición de texto se almacena en caché y los repintados se fusionan en uno por fotograma.
 - **Un núcleo, cada pantalla** — el mismo estado del editor y el mismo backend de renderizado compilan a escritorio nativo, móvil y navegador mediante WASM, sin reimplementaciones paralelas que mantener sincronizadas.
 - **Accesibilidad nativa** — AccessKit en macOS, Windows y Linux, más un espejo DOM en web, en lugar de depender del árbol de accesibilidad del navegador.
 - **Un workspace con tipado estricto** — el host MCP, CLI, proveedores de AI, generación de código, importación de Figma y la integración con Git conviven en un único workspace Rust, con `cargo-deny` vigilando la cadena de suministro en CI.
@@ -540,11 +541,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # Sincronización de versiones (ejecutar desde la raíz del repositorio)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -619,6 +620,8 @@ cargo deny check && cargo deny --target wasm32-unknown-unknown check bans       
 - [x] Presentaciones (decks) — plantillas, presentador de pase de diapositivas y exportación PDF/HTML/PPTX/video
 - [x] Inicio de sesión por dispositivo y alojamiento web multiinquilino en línea
 - [x] Extensión de Chrome de captura web con importación de HTML / instantánea del navegador
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] Sistema de plugins
 
 ## Colaboradores

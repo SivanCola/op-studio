@@ -35,6 +35,12 @@
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
 
+## Chỉnh sửa mô hình 3D
+
+OpenPencil đã đổi tên thành OP Studio. Bạn vẫn có thể mở tệp `.op` cũ. Mở [mẫu đình](./docs/examples/native-3d.op), chọn mái và kéo vòng màu xanh lá để xoay mái. Kéo vùng trống trên sân khấu để đổi góc nhìn. Lưu bản gốc dưới dạng `.op`. Mỗi bộ phận đang hiển thị đều giữ tên riêng khi xuất GLB.
+
+Trên nhánh `main`, dùng ảnh tham chiếu từ nhiều góc và kỹ năng [image-to-3d](./crates/op-ai-skills/skills/knowledge/image-to-3d.md) để chỉnh hình dạng và vật liệu qua [CLI hoặc MCP](./docs/NATIVE_3D.md#from-references-to-a-native-model). Dùng [Web SDK](./packages/op-studio-web-sdk/README.md) để xem hoặc [trình chỉnh sửa nhúng](./packages/op-embedded-canvas/README.md) để chỉnh sửa.
+
 ## Tại sao chọn OP Studio
 
 <table>
@@ -146,6 +152,12 @@ Cùng thiết kế qua các phiên peer-to-peer đã xác thực, có relay côn
 brew install --cask op-studio
 ```
 
+[Homebrew Cask](https://formulae.brew.sh/cask/op-studio) · CLI (`op` / 1Password)
+
+```sh
+"/Applications/OP Studio.app/Contents/MacOS/op" --version
+```
+
 **Windows (Scoop):**
 
 ```powershell
@@ -251,7 +263,7 @@ Web UI chỉ hiển thị các built-in agent profiles; công cụ Claude/Codex/
 
 ```bash
 VERSION="$(scripts/workspace-version.sh)"
-docker run -d -p 3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
 ```
 
 Sau đó mở `http://localhost:3100/`.
@@ -260,7 +272,7 @@ Sau đó mở `http://localhost:3100/`.
 
 ```bash
 docker build -f Dockerfile.web-rust -t op-studio-web .
-docker run -p 3100:3100 op-studio-web
+docker run -p 127.0.0.1:3100:3100 op-studio-web
 ```
 
 ## Thiết kế thuần AI
@@ -446,21 +458,10 @@ OP Studio là một phần của bộ công cụ thuần Rust, thuần AI đến
 
 OP Studio đã được viết lại từ đầu bằng **Rust** ([#129](https://github.com/ZSeven-W/op-studio/issues/129)). Việc viết lại đã hoàn tất — editor TypeScript + Electron đã bị khai tử tại `v0.7.5`, và Rust workspace trong repo này chính là sản phẩm: một nhân gốc duy nhất nhỏ hơn và nhanh hơn đáng kể, chạy trên nhiều nền tảng hơn từ một codebase duy nhất.
 
-|                              | TypeScript + Electron (đã khai tử, `v0.7.5`)   | Rust (hiện tại)                                                      |
-| ---------------------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
-| **Runtime desktop**          | Electron — đi kèm Chromium + Node.js           | Cửa sổ gốc (`winit` + wgpu), không có browser engine             |
-| **Dung lượng desktop**       | Toàn bộ runtime Chromium mỗi lần cài đặt       | Tệp nhị phân độc lập duy nhất — **55.5 MB**                          |
-| **Tải trọng web**            | Bundle JS + WASM                               | **8.2 MB** wasm / **2.18 MB** gzip qua mạng                         |
-| **Dựng hình**                | CanvasKit/Skia trên web                        | Jian · wgpu (Rust / WebAssembly) |
-| **Bộ nhớ**                   | Dừng do JavaScript GC                         | Không có GC — sở hữu Rust, độ trễ có thể dự đoán                    |
-| **Codebase**                 | Web stack + Electron          | Một Rust workspace: editor · CLI · MCP · AI · codegen · Figma · Git  |
-| **Nền tảng**                 | Web + desktop, hai stack riêng biệt            | Desktop (macOS/Win/Linux) · mobile (iOS/Android) · browser — một nhân |
+Khi kéo một lớp, trình chỉnh sửa dùng lại các bảng vẽ không thay đổi. Sân khấu 3D hiển thị ngay tư thế mới và ghi lại một thay đổi khi bạn thả chuột.
 
-**Cải thiện đã đo lường**
+[2D · 10,100](./crates/op-host-native/tests/large_doc_frame_probe.rs) · [3D · wgpu](./crates/op-host-native/tests/model3d_frame_probe.rs)
 
-- **Dung lượng nhỏ** — toàn bộ ứng dụng desktop là một tệp nhị phân gốc **55.5 MB** thay vì một browser engine đóng gói cùng với Node runtime. Bản dựng web là **8.2 MB** thô / **2.18 MB** gzip sau khi tách catalog icon (−48% qua mạng).
-- **Mở rộng tốt với tài liệu lớn** — canvas trực tiếp với **10,000 node** (auto-layout lồng nhau, bốn cấp độ) ghi, đọc và snapshot layout **không có panic và ~0% CPU khi rỗi**; snapshot layout đầy đủ của toàn bộ 10k node trả về trong **~0.68 s**.
-- **Tương tác nhanh** — pan/zoom không còn tuần tự hóa lại tài liệu mỗi frame (một bản sửa hot-path duy nhất giảm CPU zoom bằng bánh xe từ **~69% xuống ~0%**); kéo cập nhật cảnh gia tăng, đo lường văn bản được cache, và các lần vẽ lại gộp thành một lần mỗi frame.
 - **Một nhân, mọi màn hình** — cùng trạng thái editor và cùng render backend biên dịch sang desktop gốc, mobile và browser qua WASM — không có các cài đặt lại song song cần đồng bộ.
 - **Trợ năng gốc** — AccessKit trên macOS, Windows và Linux, cộng với DOM mirror trên web, thay vì dựa vào cây a11y của browser.
 - **Một workspace có kiểm tra kiểu** — MCP host, CLI, nhà cung cấp AI, tạo mã, nhập Figma và tích hợp Git đều nằm trong một Rust workspace duy nhất, với `cargo-deny` kiểm soát chuỗi cung ứng trong CI.
@@ -539,11 +540,11 @@ cargo clippy --workspace --all-targets -- -D warnings   # Lint
 cargo fmt --all                      # Format
 bash scripts/start-web-rust.sh       # Web dev server (wasm bundle + headless host)
 cargo run -p op-host-desktop         # Desktop app (binary: openpencil-desktop)
-cargo run -p op-cli -- <args>        # CLI (binary: op)
+cargo run -p op-cli -- help          # CLI (binary: op)
 
 # Web SDK / JS tooling (run from packages/)
-cd packages && bun run lint          # Lint the web SDK (oxlint); also: bun run format
-cd packages && bun run generate-iconify-catalog   # Regenerate the Rust icon catalog assets
+(cd packages && bun run lint)          # Lint the web SDK (oxlint); also: bun run format
+(cd packages && bun run generate-iconify-catalog)   # Regenerate the Rust icon catalog assets
 
 # Đồng bộ phiên bản (chạy từ thư mục gốc của kho mã)
 scripts/sync-version.sh                            # Sync all managed versions from root Cargo.toml
@@ -618,6 +619,8 @@ Chào mừng đóng góp! Xem [CLAUDE.md](./CLAUDE.md) để biết chi tiết v
 - [x] Bộ trình chiếu — mẫu, người thuyết trình slideshow, và xuất PDF/HTML/PPTX/video
 - [x] Đăng nhập thiết bị và web hosting đa tenant trực tuyến
 - [x] Tiện ích thu thập web Chrome với nhập HTML / browser-snapshot
+- [x] 3D · XYZ · GLB
+- [x] `image-to-3d` · `op 3d` · MCP
 - [ ] Hệ thống plugin
 
 ## Người đóng góp
