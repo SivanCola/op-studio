@@ -106,7 +106,9 @@ impl EditorState {
             None => held,
         };
         let value = match drag {
-            MotionTimelineDrag::StripEnd { .. } | MotionTimelineDrag::Playhead => snapped,
+            MotionTimelineDrag::StripEnd { .. }
+            | MotionTimelineDrag::Audio { .. }
+            | MotionTimelineDrag::Playhead => snapped,
             MotionTimelineDrag::Strip { .. } | MotionTimelineDrag::Keyframes { .. } => {
                 snapped - anchor.held_ms
             }
@@ -135,7 +137,9 @@ impl EditorState {
     fn held_keys(&self, drag: &MotionTimelineDrag) -> Vec<TimelineKeyframeRef> {
         let (node_id, animation) = match drag {
             MotionTimelineDrag::Keyframes { keys, .. } => return keys.clone(),
-            MotionTimelineDrag::Playhead | MotionTimelineDrag::Height { .. } => return Vec::new(),
+            MotionTimelineDrag::Playhead
+            | MotionTimelineDrag::Audio { .. }
+            | MotionTimelineDrag::Height { .. } => return Vec::new(),
             MotionTimelineDrag::Strip {
                 node_id, animation, ..
             }
@@ -159,7 +163,7 @@ impl EditorState {
     }
 
     /// Feed the pointer: a delta for strip and keyframe drags, the new end
-    /// for an end drag, the playhead position for a scrub.
+    /// for an end drag, a recording's new start, the playhead position for a scrub.
     pub fn update_motion_timeline_drag(&mut self, value_ms: f64, now_ms: u64) {
         let Some(drag) = self.editor_ui.motion_timeline.drag.as_mut() else {
             return;
@@ -168,6 +172,7 @@ impl EditorState {
             MotionTimelineDrag::Strip { delta_ms, .. }
             | MotionTimelineDrag::Keyframes { delta_ms, .. } => *delta_ms = value_ms,
             MotionTimelineDrag::StripEnd { end_ms, .. } => *end_ms = value_ms,
+            MotionTimelineDrag::Audio { start_ms, .. } => *start_ms = value_ms,
             MotionTimelineDrag::Playhead => self.scrub_motion_playhead(value_ms, now_ms),
             MotionTimelineDrag::Height { .. } => {}
         }
@@ -227,6 +232,16 @@ impl EditorState {
                     }
                 }
             }
+            MotionTimelineDrag::Audio {
+                node_id,
+                track_id,
+                trim,
+                start_ms,
+            } => {
+                return self.write_audio_track(&node_id, &track_id, |track| {
+                    Some(dragged(&track, trim, start_ms))
+                });
+            }
             MotionTimelineDrag::Playhead | MotionTimelineDrag::Height { .. } => return false,
         }
         self.apply_motion_edits(commands).unwrap_or(false)
@@ -282,6 +297,21 @@ impl EditorState {
             .1?
             .get(index)
             .cloned()
+    }
+}
+
+/// `track` as a drag to `start_ms` leaves it: moved, or trimmed.
+pub fn dragged(
+    track: &crate::audio_tracks::AudioTrack,
+    trim: bool,
+    start_ms: f64,
+) -> crate::audio_tracks::AudioTrack {
+    if trim {
+        return crate::audio_edit::trimmed(track, start_ms);
+    }
+    crate::audio_tracks::AudioTrack {
+        start_ms: start_ms.max(0.0).round() as u64,
+        ..track.clone()
     }
 }
 

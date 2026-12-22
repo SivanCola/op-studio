@@ -85,6 +85,7 @@ pub mod editor_toast;
 pub mod quality_report;
 pub mod size_class;
 // Runtime-fetched product assets for the browser bundle (native embeds them).
+pub mod audio_edit;
 pub mod audio_request;
 pub mod audio_tracks;
 pub mod document_find;

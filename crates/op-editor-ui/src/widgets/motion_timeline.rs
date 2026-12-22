@@ -285,7 +285,10 @@ fn preview_drag(strips: &mut [TimelineStrip], drag: &MotionTimelineDrag) {
                 }
             }
         }
-        MotionTimelineDrag::Playhead | MotionTimelineDrag::Height { .. } => {}
+        // A recording's draft is applied to its own row.
+        MotionTimelineDrag::Audio { .. }
+        | MotionTimelineDrag::Playhead
+        | MotionTimelineDrag::Height { .. } => {}
     }
 }
 

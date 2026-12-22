@@ -46,6 +46,13 @@ pub enum MotionTimelineDrag {
         keys: Vec<TimelineKeyframeRef>,
         delta_ms: f64,
     },
+    /// Moving a recording, or trimming its beginning, to `start_ms`.
+    Audio {
+        node_id: String,
+        track_id: String,
+        trim: bool,
+        start_ms: f64,
+    },
     /// Scrubbing the playhead.
     Playhead,
     /// Resizing the panel from its top edge: the pointer's y and the
@@ -78,6 +85,8 @@ pub struct MotionTimelineState {
     pub scope_anchor: Option<String>,
     /// The header's screen dropdown is open.
     pub scope_menu_open: bool,
+    /// The recording (node id, track id) whose menu is open.
+    pub audio_menu: Option<(String, String)>,
     /// Lanes (node id, animation index) showing their property sub-tracks.
     pub expanded: Vec<(String, usize)>,
     /// The last strip press and when, to tell a double-click.
@@ -153,6 +162,7 @@ impl MotionTimelineState {
         self.manual_id = manual_id;
         self.selection.clear();
         self.drag = None;
+        self.audio_menu = None;
         self.playhead_ms = 0.0;
         self.playing = false;
         self.play_clock = None;
@@ -172,6 +182,7 @@ impl Default for MotionTimelineState {
             scope_root: None,
             scope_anchor: None,
             scope_menu_open: false,
+            audio_menu: None,
             expanded: Vec::new(),
             last_strip_press: None,
             tab: MotionTimelineTab::default(),
