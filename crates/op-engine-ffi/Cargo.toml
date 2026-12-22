@@ -171,7 +171,7 @@ zeroize = { version = "1", optional = true }
 # BINDGEN_EXTRA_CLANG_ARGS_<triple> with the NDK sysroot (see
 # packaging/android); OHOS exports its sysroot via scripts/build-ohos.sh.
 [target.'cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))'.dependencies]
-rquickjs = { version = "0.12", features = ["bindgen"], optional = true }
+rquickjs = { version = "0.15", features = ["bindgen"], optional = true }
 
 [dev-dependencies]
 # Host-side tests render through the raster CPU path only.
