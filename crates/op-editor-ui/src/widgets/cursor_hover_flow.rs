@@ -288,6 +288,10 @@ pub fn canvas_hover_target(
                 &path,
                 state.editor_ui.entered_container.as_ref(),
             )
-            .map(|targets| targets.primary)
+            .map(|targets| {
+                // The next frame asks which board holds the hovered node.
+                state.hint_page_root(&targets.primary, &path[0]);
+                targets.primary
+            })
         })
 }

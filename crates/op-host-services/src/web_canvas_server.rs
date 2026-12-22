@@ -1,10 +1,8 @@
 //! Headless web-canvas daemon — serves the document to the Rust WASM web shell
 //! (`op-host-web`, which runs in a browser and can't bind a socket) and to
-//! external MCP/CLI clients. It is the Rust analog of the TS web app's
-//! `apps/web/server/api/mcp/*` Nitro routes + `setSyncDocument`: it owns the
-//! canonical document in memory and answers the same whole-document REST sync
-//! shape, so a JSON-RPC/REST client (e.g. the `op` CLI or any MCP client) can
-//! drive the Rust *web* canvas the same way it drives the desktop canvas.
+//! external MCP/CLI clients. It owns the canonical document in memory and
+//! answers whole-document REST sync requests, so a JSON-RPC/REST client (e.g.
+//! the `op` CLI or any MCP client) can drive the Rust *web* canvas the same way it drives the desktop canvas.
 //!
 //! This module ships the request-handling CORE (`handle_web_canvas_request`,
 //! fully unit-testable without a socket) plus a runnable loop
@@ -205,7 +203,8 @@ impl WebCanvasState {
             set_file_name_display(&mut next, &path);
             self.editor = next;
         } else {
-            self.editor.replace_document(EditorState::starter().doc);
+            let starter = EditorState::starter().doc;
+            self.editor.replace_document(starter.into_inner());
         }
         self.version += 1;
         Ok(self.version)

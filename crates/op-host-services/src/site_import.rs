@@ -133,7 +133,7 @@ pub fn import_site(
     };
     let report = build_report(&state, &repairs, &summary, &components, locale);
     Ok(SiteImportResult {
-        document: Box::new(state.doc),
+        document: Box::new(state.doc.into_inner()),
         summary,
         report,
     })

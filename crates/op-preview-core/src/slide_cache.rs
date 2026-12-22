@@ -84,14 +84,14 @@ impl PreviewSession {
         let pages = document.pages.take();
         let children = std::mem::take(&mut document.children);
         let cache = SlideCache {
-            shell: document.clone(),
+            shell: document.clone().into_inner(),
             recent: VecDeque::new(),
             fonts: op_pen_loader::current_font_generation(),
         };
         document.pages = pages;
         document.children = children;
         let seed = ResetSeed {
-            document,
+            document: document.into_inner(),
             canvas_size,
             active_theme: state.ui.variables.active_theme.clone(),
             active_page_index: state.ui.active_page_index,

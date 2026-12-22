@@ -169,7 +169,7 @@ impl Reference {
 // --- Property / equivalence suite ------------------------------------
 
 fn run_equivalence(mut state: EditorState, mut seed: u64, steps: usize) {
-    let mut reference = Reference::new(state.doc.clone());
+    let mut reference = Reference::new(state.doc.clone().into_inner());
     for step in 0..steps {
         match next_rand(&mut seed) % 6 {
             0 | 1 => {

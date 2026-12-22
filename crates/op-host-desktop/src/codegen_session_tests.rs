@@ -289,7 +289,7 @@ fn pump_drops_terminal_delta_after_live_document_replacement() {
     // MCP/live-sync replaces the document in-place: the host epoch stays
     // the same, but EditorState's document generation advances.
     host.editor_state_mut()
-        .replace_document(op_editor_core::EditorState::new().doc);
+        .replace_document(op_editor_core::EditorState::new().doc.into_inner());
     assert_ne!(document_identity(&host), launched_identity);
 
     assert!(!pump(&mut host, &mut current, &mut results));
@@ -334,7 +334,10 @@ fn pump_drops_late_done_after_remote_commit_preserves_document_generation() {
 
     let remote = host.editor_state().doc.clone();
     host.editor_state_mut()
-        .install_verified_document(remote, op_editor_core::EditOrigin::RemoteCommit)
+        .install_verified_document(
+            remote.into_inner(),
+            op_editor_core::EditOrigin::RemoteCommit,
+        )
         .expect("remote commit installs");
     assert_eq!(host.document_epoch(), host_epoch);
     assert_eq!(
@@ -409,7 +412,7 @@ fn stale_document_run_does_not_block_new_document_launch() {
     });
 
     host.editor_state_mut()
-        .replace_document(op_editor_core::EditorState::new().doc);
+        .replace_document(op_editor_core::EditorState::new().doc.into_inner());
     assert_ne!(document_identity(&host), old_identity);
     host.editor_state_mut().codegen.pending_generate = true;
 

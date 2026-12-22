@@ -8,7 +8,7 @@ const MAX_SHRINK: f64 = 0.12;
 const MAX_CANDIDATES: usize = 16;
 
 fn measurement_copy(state: &EditorState) -> EditorState {
-    let mut copy = EditorState::from_document(state.doc.clone());
+    let mut copy = EditorState::from_document(state.doc.clone().into_inner());
     copy.ui.active_page_index = state.ui.active_page_index;
     copy.ui.variables.active_theme = state.ui.variables.active_theme.clone();
     copy

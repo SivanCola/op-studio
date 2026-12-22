@@ -22,7 +22,7 @@ fn fixture() -> jian_ops_schema::PenDocument {
     ]}]})).unwrap();
     let mut state = op_editor_core::EditorState::from_document(doc);
     op_orchestrator::apply_loop_finalize(&mut state);
-    state.doc
+    state.doc.into_inner()
 }
 fn rows(s: &PreviewSession) -> Vec<String> {
     s.preview_scene_for_test()

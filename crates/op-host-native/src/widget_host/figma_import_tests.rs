@@ -113,7 +113,7 @@ fn install_imported_state_rebuilds_even_when_the_import_matches_the_cache() {
     // document + same authored-geometry latch). `install_imported_state` takes
     // (empties) the scene and defers the rebuild; without invalidating the cache
     // the matching-input refresh would skip and leave the canvas blank.
-    let mut imported = EditorState::from_document(host.editor_state.doc.clone());
+    let mut imported = EditorState::from_document(host.editor_state.doc.clone().into_inner());
     imported.editor_ui.preserve_authored_geometry =
         host.editor_state.editor_ui.preserve_authored_geometry;
     host.install_imported_state(imported);

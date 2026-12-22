@@ -72,7 +72,7 @@ fn removing_any_real_review_still_rejects_two_of_three() {
             .card_ids;
         for id in ids {
             let mut missing = VecDocSink::new();
-            missing.state = EditorState::from_document(sink.state.doc.clone());
+            missing.state = EditorState::from_document(sink.state.doc.clone().into_inner());
             assert!(missing.apply(EditorCommand::DeleteNode {
                 node_id: NodeId::new(id),
                 page_id: None

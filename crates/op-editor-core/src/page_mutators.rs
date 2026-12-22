@@ -478,7 +478,7 @@ impl EditorState {
         if name.trim().is_empty() {
             return false;
         }
-        let Some(node) = walkers::find_node_mut(self.active_children_mut(), id) else {
+        let Some(node) = self.node_mut(id) else {
             return false;
         };
         use crate::pen_node_ext::PenNodeExt;

@@ -63,7 +63,7 @@ pub(crate) fn reset_for_new_identity<C: RepaintContext + 'static>(inner: &Rc<Ref
         state.editor_ui.locale_persistence_override = None;
         // Back to the same starter a fresh tab paints, so nothing of the
         // previous account survives on screen.
-        state.replace_document(op_editor_core::EditorState::starter().doc);
+        state.replace_document(op_editor_core::EditorState::starter().doc.into_inner());
         state.editor_ui.collab = op_editor_core::CollabUiState::default();
         // A toast describes something that happened to the PREVIOUS account's
         // document. Leaving it up would show one user a sentence about another

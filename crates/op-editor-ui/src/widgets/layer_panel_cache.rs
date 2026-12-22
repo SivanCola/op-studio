@@ -74,6 +74,7 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use op_editor_core::tracked_doc::DocEpoch;
 use op_editor_core::ui_draft::LayerContextTarget;
 use op_editor_core::EditorState;
 
@@ -108,6 +109,8 @@ pub(crate) struct CachedLayerRows {
     pub items: Rc<Vec<LayerItem>>,
     pub pages_content_width: f32,
     pub layers_content_width: f32,
+    /// Row of each page root in `items`.
+    pub root_rows: Vec<usize>,
 }
 
 /// Identity of a cached build. Selection / hover are intentionally
@@ -178,11 +181,14 @@ fn rename_fingerprint(state: &EditorState) -> u64 {
     h.finish()
 }
 
+/// Owner, key, the document content the rows were last checked against, rows.
+type CacheSlot = (u64, LayerRowKey, DocEpoch, Rc<CachedLayerRows>);
+
 thread_local! {
     /// The single row-model slot, tagged with the `owner` of whichever
     /// panel last resolved it. Served only to that same owner on a key
     /// match; every other resolve rebuilds (and re-stamps the slot).
-    static CACHE: RefCell<Option<(u64, LayerRowKey, Rc<CachedLayerRows>)>> =
+    static CACHE: RefCell<Option<CacheSlot>> =
         const { RefCell::new(None) };
     /// Observable rebuild counter — increments only when a fresh build
     /// runs. Lets tests prove a cache hit does not recompute.
@@ -195,7 +201,7 @@ impl super::layer_panel::LayerPanel {
     /// non-revision inputs are still checked on the next resolve.
     pub fn note_translation(owner: u64, previous: u64, current: u64) {
         CACHE.with(|slot| {
-            if let Some((cached_owner, key, _)) = slot.borrow_mut().as_mut() {
+            if let Some((cached_owner, key, ..)) = slot.borrow_mut().as_mut() {
                 if *cached_owner == owner && key.revision == previous {
                     key.revision = current;
                 }
@@ -204,14 +210,23 @@ impl super::layer_panel::LayerPanel {
     }
 }
 
-fn rows_unchanged(state: &EditorState, rows: &CachedLayerRows) -> bool {
+/// Whether the document still produces `rows`, built from its content at
+/// `epoch`. Only the roots edited since need looking at, when they are known.
+fn rows_unchanged(state: &EditorState, epoch: DocEpoch, rows: &CachedLayerRows) -> bool {
     use super::layer_panel_walkers::{pages_from_state, rows_unchanged, RenameView, WalkCx};
-    pages_from_state(state, &RenameView::default()) == *rows.pages
-        && rows_unchanged(
-            state.active_children(),
-            &WalkCx::from_state(state),
-            &rows.items,
-        )
+    if pages_from_state(state, &RenameView::default()) != *rows.pages {
+        return false;
+    }
+    let roots = state.active_children();
+    let cx = WalkCx::from_state(state);
+    match state.page_roots_edited_since(epoch) {
+        Some(edited) if roots.len() == rows.root_rows.len() => edited.into_iter().all(|index| {
+            let end = rows.root_rows.get(index + 1).copied();
+            let row_range = rows.root_rows[index]..end.unwrap_or(rows.items.len());
+            rows_unchanged(&roots[index..=index], &cx, &rows.items[row_range])
+        }),
+        _ => rows_unchanged(roots, &cx, &rows.items),
+    }
 }
 
 /// Owner-scoped resolve. When `owner` is [`UNOWNED`] the shared slot is
@@ -234,7 +249,7 @@ pub(crate) fn resolve_owned(
     // is dropped before `build` could ever run).
     let hit = CACHE.with(|cell| {
         let mut slot = cell.borrow_mut();
-        let (slot_owner, slot_key, rows) = slot.as_mut()?;
+        let (slot_owner, slot_key, slot_epoch, rows) = slot.as_mut()?;
         if *slot_owner != owner {
             return None;
         }
@@ -253,9 +268,10 @@ pub(crate) fn resolve_owned(
                     revision: slot_key.revision,
                     ..key
                 })
-            && rows_unchanged(state, rows)
+            && rows_unchanged(state, *slot_epoch, rows)
         {
             slot_key.revision = key.revision;
+            *slot_epoch = state.doc.epoch();
         }
         (*slot_key == key).then(|| rows.clone())
     });
@@ -265,7 +281,7 @@ pub(crate) fn resolve_owned(
     let built = Rc::new(build());
     BUILD_COUNT.with(|c| c.set(c.get() + 1));
     CACHE.with(|cell| {
-        *cell.borrow_mut() = Some((owner, key, built.clone()));
+        *cell.borrow_mut() = Some((owner, key, state.doc.epoch(), built.clone()));
     });
     built
 }

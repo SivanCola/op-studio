@@ -410,7 +410,7 @@ fn seed_baseline(state: &mut WebCanvasState, name: &str, thumb_id: &str) {
     let body = seeded_body(name, thumb_id);
     let mut push = PendingDocumentPush::parse(&body, ServeMode::Local).expect("parses");
     let prepared = push.prepared.take().expect("a document push");
-    state.editor.doc = prepared.into_document();
+    *state.editor.doc = prepared.into_document();
 }
 
 /// The node name the daemon's document currently carries.
@@ -443,7 +443,7 @@ fn a_session_rejected_ingest_rolls_the_thumbnail_registry_back() {
     let baseline_doc = state.editor.doc.clone();
     let _lane = with_owner_session(
         &mut state,
-        op_collab_host::test_support::owner_session(baseline_doc),
+        op_collab_host::test_support::owner_session(baseline_doc.into_inner()),
     );
 
     jian_ops_schema::image_thumbs::store_thumb(KEPT, vec![4, 5, 6]);
@@ -491,7 +491,9 @@ fn a_standalone_fallback_failure_keeps_the_new_thumbnails() {
     let baseline_doc = state.editor.doc.clone();
     let _lane = with_owner_session(
         &mut state,
-        op_collab_host::test_support::owner_session_with_saturated_command_lane(baseline_doc),
+        op_collab_host::test_support::owner_session_with_saturated_command_lane(
+            baseline_doc.into_inner(),
+        ),
     );
 
     // Same document shape, renamed node: a supported diff, so the session gets

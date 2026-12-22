@@ -10,7 +10,7 @@ use crate::motion_edit::{MotionCommand, MotionEditError};
 use crate::motion_presets::{stagger_delay, MotionPreset};
 use crate::motion_timeline_edit::set_easing_keep_times;
 use crate::pen_node_ext::PenNodeExt;
-use crate::walkers::{find_node, find_node_mut};
+use crate::walkers::find_node;
 use crate::{EditorCommand, EditorState, NodeId};
 use jian_ops_schema::motion::{
     validate_animations, MotionPreference, MotionTrigger, NodeAnimation, Transition,
@@ -300,7 +300,8 @@ impl EditorState {
     fn write_motion_plan(&mut self, plan: Plan) -> bool {
         let mut changed = false;
         for (id, tracks) in plan.audio {
-            if let Some(slot) = find_node_mut(self.active_children_mut(), &NodeId::new(id))
+            if let Some(slot) = self
+                .node_mut(&NodeId::new(id))
                 .and_then(crate::audio_tracks::audio_tracks_mut)
             {
                 let next = (!tracks.is_empty()).then_some(tracks);
@@ -315,7 +316,7 @@ impl EditorState {
             self.doc.motion = Some(preference);
         }
         for motion in plan.nodes.into_values() {
-            let Some(node) = find_node_mut(self.active_children_mut(), &motion.node_id) else {
+            let Some(node) = self.node_mut(&motion.node_id) else {
                 continue;
             };
             let base = node.base_mut();

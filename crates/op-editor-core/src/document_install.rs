@@ -136,7 +136,7 @@ impl EditorState {
         let prepared = self.prepare_document_install(&doc);
         let local_snapshot = (origin == EditOrigin::Local).then(|| self.snapshot_for_history());
 
-        let old_doc = std::mem::replace(&mut self.doc, doc);
+        let old_doc = std::mem::replace(&mut self.doc, doc.into()).into_inner();
         self.components = prepared.components;
         self.selection = prepared.selection;
         self.clear_document_drafts(prepared.variables.active_theme);

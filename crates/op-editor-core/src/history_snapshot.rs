@@ -37,6 +37,7 @@ use crate::component_backing::DocumentComponentBacking;
 use crate::components::{Component, ComponentLibrary};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
+use crate::tracked_doc::{DocEpoch, RootSlot, TrackedDoc};
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::page::PenPage;
 use jian_ops_schema::variable::VariableDefinition;
@@ -53,7 +54,7 @@ use std::sync::Arc;
 /// carries all the cheap scalar / collection fields verbatim. The
 /// actual top-level nodes live in `root_children` / `page_children` as
 /// shared `Arc`s, parallel to `skeleton.pages`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct SharedDoc {
     /// The document minus every node-children vector. Cheap to clone
     /// and, being a real `PenDocument`, robust against schema growth.
@@ -63,6 +64,16 @@ pub struct SharedDoc {
     /// Shared top-level nodes per page — `page_children[i]` parallels
     /// `skeleton.pages[i]`.
     page_children: Vec<Vec<Arc<PenNode>>>,
+    /// The live content this was captured from.
+    epoch: DocEpoch,
+}
+
+impl PartialEq for SharedDoc {
+    fn eq(&self, other: &Self) -> bool {
+        self.skeleton == other.skeleton
+            && self.root_children == other.root_children
+            && self.page_children == other.page_children
+    }
 }
 
 impl SharedDoc {
@@ -71,21 +82,50 @@ impl SharedDoc {
     /// adjacent history state (see [`crate::state::EditorState::snapshot_for_history_with_anchor`]);
     /// `None` produces all-fresh `Arc`s.
     pub fn capture(doc: &PenDocument, anchor: Option<&SharedDoc>) -> SharedDoc {
-        let root_children =
-            share_children(&doc.children, anchor.map(|a| a.root_children.as_slice()));
+        Self::share(doc, DocEpoch::next(), anchor, None)
+    }
+
+    /// [`Self::capture`] for the live document, whose edit record tells which
+    /// roots still need comparing.
+    pub fn capture_live(doc: &TrackedDoc, anchor: Option<&SharedDoc>) -> SharedDoc {
+        let edited = anchor.and_then(|anchor| doc.roots_edited_since(anchor.epoch));
+        Self::share(doc, doc.epoch(), anchor, edited)
+    }
+
+    fn share(
+        doc: &PenDocument,
+        epoch: DocEpoch,
+        anchor: Option<&SharedDoc>,
+        edited: Option<Vec<RootSlot>>,
+    ) -> SharedDoc {
+        let edited = |page| {
+            let slots = edited.as_ref()?.iter();
+            Some(
+                slots
+                    .filter(|slot| slot.0 == page)
+                    .map(|slot| slot.1)
+                    .collect(),
+            )
+        };
+        let root_children = share_children(
+            &doc.children,
+            anchor.map(|a| a.root_children.as_slice()),
+            edited(None),
+        );
         let mut page_children = Vec::new();
         if let Some(pages) = doc.pages.as_ref() {
             for (i, page) in pages.iter().enumerate() {
                 let prev = anchor
                     .and_then(|a| a.page_children.get(i))
                     .map(|v| v.as_slice());
-                page_children.push(share_children(&page.children, prev));
+                page_children.push(share_children(&page.children, prev, edited(Some(i))));
             }
         }
         SharedDoc {
             skeleton: strip_children(doc),
             root_children,
             page_children,
+            epoch,
         }
     }
 
@@ -122,6 +162,11 @@ impl SharedDoc {
         let pages = self.skeleton.pages.as_ref()?;
         let last = pages.len().checked_sub(1)?;
         Some(&pages[active_page_index.min(last)].id)
+    }
+
+    /// The live content this was captured from, or a fresh name once repaired.
+    pub fn epoch(&self) -> DocEpoch {
+        self.epoch
     }
 
     /// The document's theme axes, as carried by the skeleton.
@@ -164,6 +209,7 @@ impl SharedDoc {
     /// `replacement`. Entries without contamination keep their shared
     /// `Arc` untouched (their `ptr_eq` sharing is preserved).
     pub(crate) fn repair_swap(&mut self, id: &NodeId, replacement: &PenNode) {
+        self.epoch = DocEpoch::next();
         for entry in &mut self.root_children {
             repair_entry(entry, id, replacement);
         }
@@ -397,13 +443,21 @@ fn strip_page_children(page: &PenPage) -> PenPage {
 /// deep-equal) with a lazily-allocated id-keyed fallback map. The
 /// equality check gates every reuse, so a shared `Arc` is guaranteed
 /// content-identical to a fresh clone.
-fn share_children(current: &[PenNode], prev: Option<&[Arc<PenNode>]>) -> Vec<Arc<PenNode>> {
+fn share_children(
+    current: &[PenNode],
+    prev: Option<&[Arc<PenNode>]>,
+    edited: Option<Vec<usize>>,
+) -> Vec<Arc<PenNode>> {
     let Some(prev) = prev else {
         return current.iter().map(|n| Arc::new(n.clone())).collect();
     };
     current
         .iter()
-        .zip(crate::root_diff::unchanged_roots(current, prev))
+        .zip(crate::root_diff::unchanged_roots(
+            current,
+            prev,
+            edited.as_deref(),
+        ))
         .map(|(node, same)| match same {
             Some(index) => Arc::clone(&prev[index]),
             None => Arc::new(node.clone()),

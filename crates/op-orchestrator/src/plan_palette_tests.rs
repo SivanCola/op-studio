@@ -198,7 +198,7 @@ fn shared_palette_keeps_generated_cta_and_owned_map_on_the_same_brand_token() {
     // The token survives a save/load round trip and a theme switch.
     let doc = serde_json::to_value(&sink.state.doc).unwrap();
     let mut restored = op_editor_core::EditorState::new();
-    restored.doc = serde_json::from_value(doc).unwrap();
+    *restored.doc = serde_json::from_value(doc).unwrap();
     restored
         .ui
         .variables

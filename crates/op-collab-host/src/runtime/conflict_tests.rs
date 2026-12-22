@@ -32,7 +32,7 @@ pub(super) fn guest_runtime_with_owner(
     HeadlessCollabHost,
 ) {
     let mut owner_host = HeadlessCollabHost::new();
-    owner_host.editor_state_mut().doc = document_named("Before");
+    *owner_host.editor_state_mut().doc = document_named("Before");
     let mut owner =
         OwnerActor::new(SessionId::from(SESSION), Epoch(1), auth(0), &mut owner_host).unwrap();
     let connection = connection(2);
@@ -82,7 +82,7 @@ fn property_conflict_stashes_discarded_edit_and_reapply_resubmits_it() {
 
     // Guest optimistically renames the shared node.
     assert!(runtime.begin_local_edit(&mut host));
-    host.editor_state_mut().doc = document_named("Guest intent");
+    *host.editor_state_mut().doc = document_named("Guest intent");
     assert!(!matches!(
         runtime.finish_local_edit(&mut host),
         crate::runtime::local_edit::LocalEditOutcome::Failed { .. }
@@ -91,7 +91,7 @@ fn property_conflict_stashes_discarded_edit_and_reapply_resubmits_it() {
 
     // The owner concurrently renames the same field and wins seq 1.
     owner.session.begin_local_edit(&owner_host).unwrap();
-    owner_host.editor_state_mut().doc = document_named("Owner intent");
+    *owner_host.editor_state_mut().doc = document_named("Owner intent");
     let output = owner.session.finish_local_edit(&mut owner_host).unwrap();
     let commit = output
         .effects

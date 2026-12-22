@@ -62,7 +62,7 @@ fn main() {
             // to an empty placeholder.
             if let Ok(src) = std::fs::read_to_string("packaging/ios/Resources/sample.op") {
                 if let Ok(loaded) = op_pen_loader::load_canonical(&src) {
-                    host.editor_state_mut().doc = loaded.value;
+                    *host.editor_state_mut().doc = loaded.value;
                     host.editor_state_mut().mark_document_changed();
                 }
             }

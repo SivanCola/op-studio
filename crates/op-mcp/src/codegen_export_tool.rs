@@ -47,7 +47,7 @@ pub fn codegen_export_targets() -> Vec<&'static str> {
 
 pub fn codegen_export_snapshot(state: &EditorState) -> CodegenExport {
     CodegenExport {
-        doc: state.doc.clone(),
+        doc: state.doc.clone().into_inner(),
         active_page: state.ui.active_page_index,
         selection: state
             .selection

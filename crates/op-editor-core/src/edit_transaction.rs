@@ -146,7 +146,7 @@ impl EditorState {
         if self.revision == capture.rollback.snapshot.revision {
             self.mark_document_changed();
         }
-        let after = self.doc.clone();
+        let after = PenDocument::clone(&self.doc);
         Ok(LocalEditOutcome::Changed(CompletedLocalEdit {
             inner: Box::new(CompletedLocalEditData {
                 generation: capture.generation,

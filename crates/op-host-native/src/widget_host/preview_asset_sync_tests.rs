@@ -23,7 +23,7 @@ fn scene_rebuild_updates_retained_preview_asset_and_save_source() {
     let source = "op-image:accepted-native-photo";
     // Match the background enrich completion: in-place canonical mutation,
     // revision bump, host dirty mark; do not reopen the preview.
-    host.editor_state.doc = document(source);
+    *host.editor_state.doc = document(source);
     host.editor_state.mark_document_changed();
     host.mark_editor_state_dirty();
     host.refresh_layout_scene();

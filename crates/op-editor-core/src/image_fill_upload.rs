@@ -1,7 +1,6 @@
 //! Host-facing image-fill upload mutation.
 
 use crate::fills::node_fills_mut;
-use crate::walkers::find_node_mut;
 use crate::{EditorState, ImageFillMode, NodeId};
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::style::{ImageFillBody, ImageOriginalSize, PenFill};
@@ -55,7 +54,7 @@ impl EditorState {
                 .then_some(ImageOriginalSize { width, height })
         });
         let updated = {
-            let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+            let Some(node) = self.node_mut(&sel) else {
                 return false;
             };
             if let PenNode::Image(image) = node {

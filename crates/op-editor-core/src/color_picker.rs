@@ -31,7 +31,6 @@ use crate::fills::{
 };
 use crate::state::EditorState;
 use crate::ui_draft::{ColorPickerDrag, ColorPickerState, ColorTarget};
-use crate::walkers::find_node_mut;
 
 // The colour maths is canonical in `jian_core::color` (one copy, shared with
 // jian-widgets' painting). Re-export it through this module so existing
@@ -66,7 +65,7 @@ impl EditorState {
         let sel = self.selection.anchor.clone();
         let wrote = if !sel.is_real() || !self.is_editable(&sel) {
             false
-        } else if let Some(node) = find_node_mut(self.active_children_mut(), &sel) {
+        } else if let Some(node) = self.node_mut(&sel) {
             if is_fill {
                 set_primary_fill_hex(node, hex)
             } else {
@@ -88,7 +87,7 @@ impl EditorState {
         let sel = self.selection.anchor.clone();
         let wrote = if !sel.is_real() || !self.is_editable(&sel) {
             false
-        } else if let Some(node) = find_node_mut(self.active_children_mut(), &sel) {
+        } else if let Some(node) = self.node_mut(&sel) {
             crate::fills::set_primary_fill_opacity(node, opacity)
         } else {
             false
@@ -137,7 +136,7 @@ impl EditorState {
         }
         // Snapshot before mutating so the add is undoable.
         self.commit_history();
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         push(node)

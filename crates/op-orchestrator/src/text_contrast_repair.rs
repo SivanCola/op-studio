@@ -784,7 +784,7 @@ fn document_for_lint(state: &op_editor_core::EditorState) -> jian_ops_schema::Pe
     let mut doc = state.doc.clone();
     doc.children = state.active_children().to_vec();
     doc.pages = None;
-    doc
+    doc.into_inner()
 }
 
 #[cfg(test)]

@@ -41,7 +41,7 @@ fn desktop_bundled_fonts_reopen_saved_featured_template_without_missing_fonts() 
     let mut host = op_host_native::WidgetHostNative::new();
     assert!(host
         .install_open_document(
-            loaded.expect("reopen saved featured work").doc,
+            loaded.expect("reopen saved featured work").doc.into_inner(),
             None,
             Some("Coffee.op".into()),
         )

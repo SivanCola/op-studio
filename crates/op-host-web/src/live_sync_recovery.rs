@@ -64,7 +64,7 @@ mod tests {
     fn document(version: &str) -> PenDocument {
         let mut doc = op_editor_core::EditorState::starter().doc;
         doc.version = version.to_string();
-        doc
+        doc.into_inner()
     }
 
     #[test]

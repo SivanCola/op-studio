@@ -7,7 +7,7 @@ fn state() -> EditorState {
     .expect("fixture")
     .value;
     let mut state = EditorState::new();
-    state.doc = doc;
+    *state.doc = doc;
     state
 }
 

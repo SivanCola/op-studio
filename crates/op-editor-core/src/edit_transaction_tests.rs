@@ -92,7 +92,7 @@ fn rollback_restores_document_selection_refs_and_history_but_not_revision_counte
 fn ending_an_edit_after_document_replacement_is_rejected() {
     let mut state = EditorState::new();
     let capture = state.begin_local_edit();
-    state.replace_document(EditorState::new().doc);
+    state.replace_document(EditorState::new().doc.into_inner());
 
     assert_eq!(
         state.end_local_edit(capture).unwrap_err(),
@@ -127,7 +127,7 @@ fn remote_install_does_not_participate_in_local_capture() {
     remote.name = Some("remote".into());
 
     state
-        .install_verified_document(remote, EditOrigin::RemoteCommit)
+        .install_verified_document(remote.into_inner(), EditOrigin::RemoteCommit)
         .unwrap();
 
     assert_eq!(state.doc.name.as_deref(), Some("remote"));

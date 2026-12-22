@@ -68,7 +68,7 @@ pub struct EditorState {
     /// The canonical `.op` document — node tree + pages + variables +
     /// themes. The single source of truth for everything that
     /// serializes to a file.
-    pub doc: jian_ops_schema::PenDocument,
+    pub doc: crate::tracked_doc::TrackedDoc,
     /// Selected node id(s) + anchor. Page-scoped (the active page
     /// index lives on `ui`).
     pub selection: SelectionState,
@@ -160,7 +160,7 @@ impl EditorState {
         let components = ComponentLibrary::from_document(&doc);
         jian_ops_schema::image_thumbs::activate_for_document(&doc);
         Self {
-            doc,
+            doc: doc.into(),
             selection: SelectionState::empty(),
             tool: Tool::default(),
             viewport: Viewport::IDENTITY,
@@ -220,7 +220,7 @@ impl EditorState {
     /// cleared via [`EditorUiState::clear_document_derived`].
     pub fn replace_document(&mut self, doc: jian_ops_schema::PenDocument) {
         self.components = ComponentLibrary::from_document(&doc);
-        let old_doc = std::mem::replace(&mut self.doc, doc);
+        let old_doc = std::mem::replace(&mut self.doc, doc.into()).into_inner();
         jian_ops_schema::image_thumbs::activate_for_document(&self.doc);
         self.selection = SelectionState::empty();
         self.history = History::new();
@@ -254,7 +254,7 @@ impl EditorState {
     pub fn replace_document_with_undo(&mut self, doc: jian_ops_schema::PenDocument) {
         let snap = self.snapshot_for_history();
         self.components = ComponentLibrary::from_document(&doc);
-        let old_doc = std::mem::replace(&mut self.doc, doc);
+        let old_doc = std::mem::replace(&mut self.doc, doc.into()).into_inner();
         jian_ops_schema::image_thumbs::activate_for_document(&self.doc);
         self.selection = SelectionState::empty();
         self.history_push_past(snap);

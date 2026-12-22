@@ -12,12 +12,31 @@ use std::sync::Arc;
 ///
 /// The same slot is tried first, then the same id elsewhere. Equality is
 /// always deep, so a match is interchangeable with the current node.
-pub fn unchanged_roots(current: &[PenNode], previous: &[Arc<PenNode>]) -> Vec<Option<usize>> {
-    let in_place = map_roots(current, &|index, node| {
+///
+/// `edited`, when known, lists the only slots that can differ (see
+/// [`crate::tracked_doc::TrackedDoc::roots_edited_since`]).
+pub fn unchanged_roots(
+    current: &[PenNode],
+    previous: &[Arc<PenNode>],
+    edited: Option<&[usize]>,
+) -> Vec<Option<usize>> {
+    let same = |index: usize, node: &PenNode| {
         previous
             .get(index)
             .is_some_and(|old| old.id_str() == node.id_str() && old.as_ref() == node)
-    });
+    };
+    let in_place = match edited.filter(|_| current.len() == previous.len()) {
+        Some(edited) => {
+            let mut in_place = vec![true; current.len()];
+            for &index in edited {
+                if let Some(node) = current.get(index) {
+                    in_place[index] = same(index, node);
+                }
+            }
+            in_place
+        }
+        None => map_roots(current, &same),
+    };
     let mut by_id: Option<HashMap<&str, usize>> = None;
     current
         .iter()

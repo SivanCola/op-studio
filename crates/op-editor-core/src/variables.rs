@@ -43,7 +43,6 @@ use crate::fills::{
 };
 use crate::state::EditorState;
 use crate::ui_draft::ColorTarget;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::variable::{
     ThemedValue, VariableDefinition, VariableKind, VariableScalar, VariableValue,
 };

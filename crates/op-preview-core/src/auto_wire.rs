@@ -110,7 +110,7 @@ pub(super) fn auto_wire_for_preview(
     }
     let mut sink = PreviewDocSink { state: &mut state };
     wire_screen_navigation(&mut sink);
-    Some(state.doc)
+    Some(state.doc.into_inner())
 }
 
 #[cfg(test)]

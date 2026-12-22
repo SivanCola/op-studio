@@ -143,7 +143,7 @@ fn stale_hosted_codegen_does_not_write_an_auth_error_into_a_replaced_document() 
         hosted_session_epoch: Some(0),
     });
     host.editor_state_mut()
-        .replace_document(op_editor_core::EditorState::new().doc);
+        .replace_document(op_editor_core::EditorState::new().doc.into_inner());
     let mut results = CodegenResults::default();
     assert!(!crate::codegen_session::pump(
         &mut host,

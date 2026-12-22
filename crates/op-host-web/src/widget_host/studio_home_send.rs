@@ -171,7 +171,7 @@ impl WidgetHost {
     /// brief being sent, so they cross the swap.
     pub(in crate::widget_host) fn start_fresh_document_for_home(&mut self) {
         let starter = op_editor_core::EditorState::starter();
-        self.install_home_document(starter.doc, true);
+        self.install_home_document(starter.doc.into_inner(), true);
     }
 
     /// Install `doc` as a new Home deliverable (the swap behind

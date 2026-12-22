@@ -14,7 +14,6 @@ use crate::command::LayoutPropValue;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::node::base::NumberOrExpression;
 use jian_ops_schema::node::container::{AlignItems, JustifyContent, LayoutMode, Padding};
 use jian_ops_schema::node::text::{TextAlign, TextAlignVertical, TextGrowth};
@@ -227,7 +226,7 @@ impl EditorState {
         }
 
         // Mutable phase.
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
 

@@ -349,7 +349,9 @@ fn build_layer_rows(state: &EditorState, metrics: LayerPanelMetrics) -> CachedLa
     let pages = pages_from_state(state, &rename);
     let cx = WalkCx::from_state(state);
     let mut items = Vec::new();
+    let mut root_rows = Vec::with_capacity(state.active_children().len());
     for child in state.active_children() {
+        root_rows.push(items.len());
         walk(child, &cx, 0, &mut items);
     }
     apply_layer_rename(&mut items, &rename);
@@ -360,6 +362,7 @@ fn build_layer_rows(state: &EditorState, metrics: LayerPanelMetrics) -> CachedLa
         items: Rc::new(items),
         pages_content_width,
         layers_content_width,
+        root_rows,
     }
 }
 

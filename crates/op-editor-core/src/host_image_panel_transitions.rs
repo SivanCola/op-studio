@@ -198,9 +198,7 @@ pub fn write_selected_image_src(state: &mut EditorState, src: &str) -> bool {
         return false;
     }
     state.commit_history();
-    if let Some(PenNode::Image(image)) =
-        crate::walkers::find_node_mut(state.active_children_mut(), &id)
-    {
+    if let Some(PenNode::Image(image)) = state.node_mut(&id) {
         image.src = src.into();
     }
     true

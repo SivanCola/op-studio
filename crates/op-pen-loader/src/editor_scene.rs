@@ -28,7 +28,7 @@ pub(crate) fn normal_presentation(state: &op_editor_core::EditorState) -> bool {
 }
 
 fn full_scene(state: &op_editor_core::EditorState, paged: bool, full_content: bool) -> LayoutScene {
-    let mut prepared = std::borrow::Cow::Borrowed(&state.doc);
+    let mut prepared = std::borrow::Cow::<jian_ops_schema::PenDocument>::Borrowed(&state.doc);
     if op_editor_core::ref_resolve::document_has_refs(&prepared) {
         prepared = std::borrow::Cow::Owned(op_editor_core::ref_resolve::resolve_refs_for_canvas(
             &prepared,

@@ -22,7 +22,7 @@ fn page(id: &str, children: Vec<PenNode>) -> PenPage {
 fn paged(pages: Vec<PenPage>) -> PenDocument {
     let mut doc = EditorState::new().doc;
     doc.pages = Some(pages);
-    doc
+    doc.into_inner()
 }
 
 #[test]
@@ -163,7 +163,7 @@ fn snapshot_install_clears_history_and_bumps_generation() {
     snapshot.name = Some("snapshot".into());
 
     state
-        .install_verified_document(snapshot, EditOrigin::Snapshot)
+        .install_verified_document(snapshot.into_inner(), EditOrigin::Snapshot)
         .unwrap();
 
     assert!(!state.history.can_undo());
@@ -181,7 +181,7 @@ fn local_install_is_one_undoable_document_change() {
     after.name = Some("after".into());
 
     state
-        .install_verified_document(after, EditOrigin::Local)
+        .install_verified_document(after.into_inner(), EditOrigin::Local)
         .unwrap();
 
     assert_eq!(state.doc.name.as_deref(), Some("after"));

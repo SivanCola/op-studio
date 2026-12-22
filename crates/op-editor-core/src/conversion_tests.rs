@@ -192,7 +192,7 @@ fn upsert_component_rebuilds_group_master_from_conversion_ledger() {
     .clone()
     .unwrap();
 
-    let reloaded = crate::EditorState::from_document(state.doc.clone());
+    let reloaded = crate::EditorState::from_document(state.doc.clone().into_inner());
     let component = reloaded
         .components
         .find_by_id(&NodeId::new(master_id.clone()))

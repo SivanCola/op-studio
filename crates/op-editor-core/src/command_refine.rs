@@ -35,7 +35,7 @@ impl EditorState {
         };
         let mut taken = ids_outside_subtree(&self.doc, &staged);
         let fixes = refine_subtree_with_allocator(&mut staged, allocator, &mut taken)?;
-        let Some(live) = walkers::find_node_mut(self.active_children_mut(), root_id) else {
+        let Some(live) = self.node_mut(root_id) else {
             return Ok(None);
         };
         *live = staged;

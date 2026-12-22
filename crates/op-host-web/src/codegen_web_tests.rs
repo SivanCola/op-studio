@@ -285,7 +285,7 @@ fn document_replacement_discards_queued_completion_and_hides_raw_cache() {
 
     // Models an MCP/live-sync replacement: the host epoch is stable while
     // EditorState's generation advances and clears document-scoped codegen.
-    state.replace_document(EditorState::new().doc);
+    state.replace_document(EditorState::new().doc.into_inner());
     let live_identity = document_identity(7, &state);
     assert_ne!(live_identity, old_identity);
     assert!(discard_if_stale_document(

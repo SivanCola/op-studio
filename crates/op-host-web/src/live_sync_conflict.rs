@@ -31,7 +31,7 @@ pub(super) fn preserve_local_document<C: RepaintContext + 'static>(
         return false;
     };
     let state = context.host_mut().editor_state_mut();
-    crate::live_sync_recovery::stash(state.doc.clone(), now_ms);
+    crate::live_sync_recovery::stash(state.doc.clone().into_inner(), now_ms);
     state
         .editor_ui
         .collab

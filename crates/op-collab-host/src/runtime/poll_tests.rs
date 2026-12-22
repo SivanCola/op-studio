@@ -52,7 +52,7 @@ fn terminal_observation_drains_causal_data_before_retiring_generation() {
     let remote_document = document_named("Remote authoritative");
     let remote_hash = canonical_document_hash(&remote_document).unwrap();
     let mut owner_host = HeadlessCollabHost::new();
-    owner_host.editor_state_mut().doc = remote_document;
+    *owner_host.editor_state_mut().doc = remote_document;
     let mut owner =
         OwnerActor::new(SessionId::from(SESSION), Epoch(1), auth(0), &mut owner_host).unwrap();
     let guest_connection = connection(2);
@@ -63,7 +63,7 @@ fn terminal_observation_drains_causal_data_before_retiring_generation() {
         .unwrap();
 
     let mut host = HeadlessCollabHost::new();
-    host.editor_state_mut().doc = document_named("Local before join");
+    *host.editor_state_mut().doc = document_named("Local before join");
     host.editor_state_mut().editor_ui.collab.phase = CollabConnectionPhase::Joining;
     let (network, _commands) = guest_command_channel_with_capacity_for_test(8);
     let mut runtime = CollabRuntime::new();
@@ -145,7 +145,7 @@ fn terminal_observation_drains_causal_data_before_retiring_generation() {
 #[test]
 fn cached_old_generation_terminal_events_are_rechecked_before_handling() {
     let mut host = HeadlessCollabHost::new();
-    host.editor_state_mut().doc = document_named("Owner document");
+    *host.editor_state_mut().doc = document_named("Owner document");
     let owner = OwnerActor::new(SessionId::from(SESSION), Epoch(1), auth(0), &mut host).unwrap();
     set_owner_ui(&mut host, &owner);
     let (network, _commands) = owner_command_channel_with_capacity_for_test(8);
@@ -178,7 +178,7 @@ fn cached_old_generation_terminal_events_are_rechecked_before_handling() {
 #[test]
 fn different_epoch_welcome_fences_cached_snapshot_and_preserves_notice() {
     let mut original_owner_host = HeadlessCollabHost::new();
-    original_owner_host.editor_state_mut().doc = document_named("Confirmed original");
+    *original_owner_host.editor_state_mut().doc = document_named("Confirmed original");
     let mut original_owner = OwnerActor::new(
         SessionId::from(SESSION),
         Epoch(1),
@@ -219,7 +219,7 @@ fn different_epoch_welcome_fences_cached_snapshot_and_preserves_notice() {
     let confirmed_hash = canonical_document_hash(&host.editor_state().doc).unwrap();
 
     let mut replacement_owner_host = HeadlessCollabHost::new();
-    replacement_owner_host.editor_state_mut().doc = document_named("Replacement must not install");
+    *replacement_owner_host.editor_state_mut().doc = document_named("Replacement must not install");
     let mut replacement_owner = OwnerActor::new(
         SessionId::from(SESSION),
         Epoch(2),

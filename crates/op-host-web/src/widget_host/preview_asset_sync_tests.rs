@@ -27,7 +27,7 @@ fn web_scene_rebuild_forwards_accepted_asset_once_to_retained_session() {
     .unwrap();
     session.bind_asset_source(host.document_epoch, host.editor_state.document_generation());
     host.preview = Some(session);
-    host.editor_state.doc = document("op-image:web-complete");
+    *host.editor_state.doc = document("op-image:web-complete");
     host.editor_state.mark_document_changed();
     host.mark_dirty();
     host.refresh_layout_scene();

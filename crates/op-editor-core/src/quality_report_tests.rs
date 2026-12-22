@@ -204,7 +204,7 @@ fn boards_attribute_items_by_containing_top_level_frame() {
         ]
     }))
     .expect("fixture doc");
-    state.doc = doc;
+    *state.doc = doc;
     let mut report = sample_event_report();
     report.attribute_boards(&state, &["b1".to_string(), "b2".to_string()]);
     assert_eq!(report.boards.len(), 2);

@@ -43,7 +43,7 @@ use crate::history::EditorSnapshot;
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
-use crate::walkers::{find_node, find_node_mut};
+use crate::walkers::find_node;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 use serde_json::{Map, Value};
@@ -232,7 +232,7 @@ impl EditorState {
             _ => return None,
         };
         let history_push_count_before = self.history_push_count;
-        let slot = find_node_mut(self.active_children_mut(), &ref_id)?;
+        let slot = self.node_mut(&ref_id)?;
         let original_ref = std::mem::replace(slot, display);
         if !route_direct_props {
             self.instance_write_virtual_anchor = Some(display_id.clone());
@@ -262,7 +262,7 @@ impl EditorState {
     }
 
     fn route_display_diff(&mut self, scope: &InstanceWriteScope) -> bool {
-        let Some(slot) = find_node_mut(self.active_children_mut(), &scope.display_id) else {
+        let Some(slot) = self.node_mut(&scope.display_id) else {
             // The node vanished during the scope (host-level delete);
             // nothing to restore into.
             return false;
@@ -469,6 +469,7 @@ mod history_tests;
 mod tests {
     use super::*;
     use crate::ref_resolve::resolve_refs_for_canvas;
+    use crate::walkers::find_node_mut;
 
     const DOC: &str = r##"{
       "version":"1.0.0",

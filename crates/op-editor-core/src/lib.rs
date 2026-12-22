@@ -191,6 +191,7 @@ pub mod svg_import;
 pub mod svg_path_bounds;
 mod svg_path_data;
 pub mod sync_gate;
+pub mod tracked_doc;
 pub mod user_scene_templates;
 pub mod variant_wire;
 pub mod video_node_props;

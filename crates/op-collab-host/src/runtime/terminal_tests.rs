@@ -52,7 +52,7 @@ fn runtime_with_remote_commit() -> (
     FrameEnvelope,
 ) {
     let mut owner_host = HeadlessCollabHost::new();
-    owner_host.editor_state_mut().doc = document_named("Before");
+    *owner_host.editor_state_mut().doc = document_named("Before");
     let mut owner =
         OwnerActor::new(SessionId::from(SESSION), Epoch(1), auth(0), &mut owner_host).unwrap();
     let guest_connection = connection(2);
@@ -85,7 +85,7 @@ fn runtime_with_remote_commit() -> (
     set_guest_ui(&mut guest_host, &guest, CollabConnectionPhase::Active);
 
     owner.session.begin_local_edit(&owner_host).unwrap();
-    owner_host.editor_state_mut().doc = document_named("Remote authoritative");
+    *owner_host.editor_state_mut().doc = document_named("Remote authoritative");
     let output = owner.session.finish_local_edit(&mut owner_host).unwrap();
     let commit = output
         .effects
@@ -120,7 +120,7 @@ fn typed_bye_after_queued_commit_preserves_authority_and_exact_terminal_notice()
         let (mut runtime, mut host, commands, guest_connection, commit) =
             runtime_with_remote_commit();
         assert!(runtime.begin_local_edit(&mut host));
-        host.editor_state_mut().doc = document_named("Optimistic gesture");
+        *host.editor_state_mut().doc = document_named("Optimistic gesture");
         runtime.handle_event(
             NetworkEvent::Frame {
                 connection: guest_connection,

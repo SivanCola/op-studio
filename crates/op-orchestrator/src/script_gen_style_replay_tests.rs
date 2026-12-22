@@ -96,7 +96,7 @@ fn retained_script_style_stage_receipts() {
     let output = PathBuf::from(std::env::var("OPENPENCIL_STYLE_OUTPUT").unwrap());
     std::fs::create_dir_all(&output).unwrap();
     let mut state = EditorState::new();
-    state.doc = serde_json::from_str(&std::fs::read_to_string(document).unwrap()).unwrap();
+    *state.doc = serde_json::from_str(&std::fs::read_to_string(document).unwrap()).unwrap();
     let (mut nodes, _) = super::parse_script(&std::fs::read_to_string(source).unwrap()).unwrap();
     let snapshot = |name: &str, nodes: &[PenNode]| {
         std::fs::write(

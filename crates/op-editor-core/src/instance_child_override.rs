@@ -136,7 +136,7 @@ pub fn resolve_instance_display_node_for_anchor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::walkers::{find_node, find_node_mut};
+    use crate::walkers::find_node;
     use crate::EditorState;
 
     const DOC: &str = r##"{
@@ -341,7 +341,8 @@ mod tests {
         );
         assert!(ref_node(&state).descendants.is_none());
 
-        let master_icon = find_node_mut(state.active_children_mut(), &NodeId::new("icon"))
+        let master_icon = state
+            .node_mut(&NodeId::new("icon"))
             .expect("master icon remains untouched");
         assert_eq!(
             crate::fills::first_solid_fill_hex(master_icon),

@@ -6,7 +6,6 @@
 //! delta from its translation.
 
 use crate::fills::{node_fills, node_fills_mut};
-use crate::walkers::find_node_mut;
 use crate::EditorState;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::style::{
@@ -226,7 +225,7 @@ impl EditorState {
         if !id.is_real() || !self.is_editable(&id) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &id) else {
+        let Some(node) = self.node_mut(&id) else {
             return false;
         };
         let changed =

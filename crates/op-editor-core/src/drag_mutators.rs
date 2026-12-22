@@ -152,7 +152,7 @@ impl EditorState {
         }
         let is_flow_child = selected_is_flow_child(self.active_children(), &sel);
         let mut wrote = false;
-        if let Some(node) = find_node_mut(self.active_children_mut(), &sel) {
+        if let Some(node) = self.node_mut(&sel) {
             if !is_flow_child {
                 if let Some(x) = new_x.filter(|value| value.is_finite()) {
                     node.base_mut().x = Some(x);

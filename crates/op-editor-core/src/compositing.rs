@@ -7,7 +7,6 @@
 
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::node::{MaskType, PenNode};
 use jian_ops_schema::style::{BlendMode, PenFill};
 
@@ -125,7 +124,7 @@ impl EditorState {
         if !selected.is_real() || !self.is_editable(&selected) {
             return false;
         }
-        find_node_mut(self.active_children_mut(), &selected)
+        self.node_mut(&selected)
             .is_some_and(|node| set_node_blend_mode(node, mode))
     }
 
@@ -136,7 +135,7 @@ impl EditorState {
         if !selected.is_real() || !self.is_editable(&selected) {
             return false;
         }
-        find_node_mut(self.active_children_mut(), &selected)
+        self.node_mut(&selected)
             .is_some_and(|node| set_node_mask_type(node, mask_type))
     }
 
@@ -147,7 +146,7 @@ impl EditorState {
         if !selected.is_real() || !self.is_editable(&selected) {
             return false;
         }
-        find_node_mut(self.active_children_mut(), &selected)
+        self.node_mut(&selected)
             .is_some_and(|node| set_fill_blend_mode_at(node, index, mode))
     }
 }

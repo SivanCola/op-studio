@@ -11,7 +11,6 @@
 use crate::node_id::NodeId;
 use crate::state::EditorState;
 use crate::tool::Tool;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::node::PenNode;
 
 impl EditorState {
@@ -271,7 +270,7 @@ impl EditorState {
             return false;
         }
         self.commit_history();
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         let icon_id = format!("{family}:{icon_name}");

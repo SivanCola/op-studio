@@ -57,7 +57,7 @@ fn retained_merchant_metadata_variants_are_five_real_siblings() {
         // Removing any actual merchant must still fail the five-item promise.
         for card in cards {
             let mut missing = VecDocSink::new();
-            missing.state = EditorState::from_document(sink.state.doc.clone());
+            missing.state = EditorState::from_document(sink.state.doc.clone().into_inner());
             assert!(missing.apply(EditorCommand::DeleteNode {
                 node_id: NodeId::new(&card),
                 page_id: None,
@@ -92,7 +92,7 @@ fn retained_six_dishes_with_one_signature_badge_are_not_five() {
     assert_eq!(cards.len(), 6);
     for card in cards {
         let mut missing = VecDocSink::new();
-        missing.state = EditorState::from_document(sink.state.doc.clone());
+        missing.state = EditorState::from_document(sink.state.doc.clone().into_inner());
         assert!(missing.apply(EditorCommand::DeleteNode {
             node_id: NodeId::new(&card),
             page_id: None

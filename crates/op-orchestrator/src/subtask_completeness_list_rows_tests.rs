@@ -108,7 +108,7 @@ fn removing_any_dish_from_either_retained_script_still_rejects_five_of_six() {
         assert_eq!(rows.len(), 6);
         for row in rows {
             let mut missing = VecDocSink::new();
-            missing.state = EditorState::from_document(sink.state.doc.clone());
+            missing.state = EditorState::from_document(sink.state.doc.clone().into_inner());
             assert!(missing.apply(EditorCommand::DeleteNode {
                 node_id: NodeId::new(&row),
                 page_id: None,

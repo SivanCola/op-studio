@@ -43,7 +43,7 @@ impl CanonicalSaveSnapshot {
             .map(|snapshot| &snapshot.document)
             .or(history_anchor);
         Self {
-            document: SharedDoc::capture(&state.doc, anchor),
+            document: SharedDoc::capture_live(&state.doc, anchor),
             editor_meta: EditorMeta::from_state(state),
             image_thumbnails: jian_ops_schema::image_thumbs::capture_snapshot(),
         }

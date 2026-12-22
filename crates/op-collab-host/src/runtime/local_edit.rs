@@ -143,7 +143,7 @@ impl CollabRuntime {
             Ok(desired) => {
                 // Mutating the document inside the capture mirrors a GUI
                 // gesture: end_local_edit diffs it and bumps the revision.
-                host.editor_state_mut().doc = desired;
+                *host.editor_state_mut().doc = desired;
             }
             Err(_) => {
                 // The target node no longer exists; finish as a no-op.

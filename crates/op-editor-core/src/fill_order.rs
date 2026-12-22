@@ -1,7 +1,6 @@
 //! Fill-layer reordering for canonical [`PenNode`] fill lists.
 
 use crate::fills::{node_fills, node_fills_mut};
-use crate::walkers::find_node_mut;
 use crate::EditorState;
 use jian_ops_schema::node::PenNode;
 
@@ -34,7 +33,7 @@ impl EditorState {
             return false;
         }
         let snapshot = self.snapshot_for_history();
-        let Some(node) = find_node_mut(self.active_children_mut(), &selected) else {
+        let Some(node) = self.node_mut(&selected) else {
             return false;
         };
         if !move_fill(node, from, to) {

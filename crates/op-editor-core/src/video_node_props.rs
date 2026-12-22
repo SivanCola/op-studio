@@ -8,7 +8,6 @@
 use crate::command::{EditorCommand, VideoPlaybackField};
 use crate::node_id::NodeId;
 use crate::state::EditorState;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::node::{PenNode, VideoMeta};
 
 /// Return an image node's video metadata, if present.
@@ -161,7 +160,7 @@ impl EditorState {
         if !node_id.is_real() || !self.is_editable(node_id) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         set_video_node_src(node, src)
@@ -176,7 +175,7 @@ impl EditorState {
         if !node_id.is_real() || !self.is_editable(node_id) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         set_video_node_playback(node, field, value)
@@ -186,7 +185,7 @@ impl EditorState {
         if !node_id.is_real() || !self.is_editable(node_id) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         add_video_to_image_node(node)
@@ -196,7 +195,7 @@ impl EditorState {
         if !node_id.is_real() || !self.is_editable(node_id) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         remove_video_from_image_node(node)

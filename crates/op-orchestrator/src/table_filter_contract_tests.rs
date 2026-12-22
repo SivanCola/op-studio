@@ -159,7 +159,7 @@ fn replay_retained_console_filters() {
         &mut ids,
     );
     assert_eq!(ids.len(), 10);
-    let before_state = EditorState::from_document(before.clone());
+    let before_state = EditorState::from_document(before.clone().into_inner());
     for id in &ids {
         assert_eq!(
             node(&state, id)["children"],

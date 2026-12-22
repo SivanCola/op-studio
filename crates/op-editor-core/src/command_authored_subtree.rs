@@ -71,7 +71,7 @@ impl EditorState {
         }
 
         if parent_id.is_real() {
-            let Some(parent) = walkers::find_node_mut(self.active_children_mut(), parent_id) else {
+            let Some(parent) = self.node_mut(parent_id) else {
                 return false;
             };
             let Some(children) = parent.children_mut() else {

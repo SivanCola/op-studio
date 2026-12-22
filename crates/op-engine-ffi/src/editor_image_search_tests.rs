@@ -14,7 +14,7 @@ fn a_loaded_photo_repairs_its_translucent_badge_in_the_mobile_queue() {
     const BRIGHT_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4+vXrfwAJoQPf1gvoUgAAAABJRU5ErkJggg==";
     let mut host = WidgetHostNative::new();
     let state = host.editor_state_mut();
-    state.doc = serde_json::from_value(serde_json::json!({"version":"1.0.0",
+    *state.doc = serde_json::from_value(serde_json::json!({"version":"1.0.0",
         "variables":{"--foreground":{"type":"color","value":"#111111"},
                      "--background":{"type":"color","value":"#FFFFFF"}},
         "children":[{"type":"frame","id":"root","width":375,"height":300,"layout":"none","children":[

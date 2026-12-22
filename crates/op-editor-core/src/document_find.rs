@@ -311,7 +311,7 @@ mod tests {
         assert_eq!(s.ui.active_page_index, 1);
         assert_eq!(s.selection.anchor.as_str(), "flight");
         s.open_document_find();
-        s.replace_document(s.doc.clone());
+        s.replace_document(s.doc.clone().into_inner());
         assert!(s.find.is_none());
     }
 }

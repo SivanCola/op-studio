@@ -113,7 +113,7 @@ fn removing_any_real_merchant_from_each_retained_script_is_still_four_of_five() 
         assert_eq!(cards.len(), 5);
         for card in cards {
             let mut missing = VecDocSink::new();
-            missing.state = EditorState::from_document(sink.state.doc.clone());
+            missing.state = EditorState::from_document(sink.state.doc.clone().into_inner());
             assert!(missing.apply(EditorCommand::DeleteNode {
                 node_id: NodeId::new(&card),
                 page_id: None,

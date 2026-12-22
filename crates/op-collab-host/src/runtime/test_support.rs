@@ -97,7 +97,7 @@ pub fn owner_session_with_saturated_command_lane(
 
 fn build(baseline: PenDocument, saturate: bool) -> (CollabRuntime, OwnerLaneGuard) {
     let mut host = HeadlessCollabHost::new();
-    host.editor_state_mut().doc = baseline;
+    *host.editor_state_mut().doc = baseline;
     let mut owner = OwnerActor::new(
         SessionId::from(FIXTURE_SESSION),
         Epoch(1),
@@ -160,8 +160,9 @@ mod tests {
     /// meant to test `Full` (projected as `ResourceLimit`).
     #[test]
     fn a_saturated_lane_reports_resource_limit_while_the_guard_is_held() {
-        let (runtime, guard) =
-            owner_session_with_saturated_command_lane(op_editor_core::EditorState::new().doc);
+        let (runtime, guard) = owner_session_with_saturated_command_lane(
+            op_editor_core::EditorState::new().doc.into_inner(),
+        );
 
         let error = runtime
             .send_owner(OwnerNetworkCommand::Close {
@@ -181,8 +182,9 @@ mod tests {
         // Pins the distinction the guard protects, so a future refactor that
         // silently drops the receiver fails here rather than in a downstream
         // test that looks like it is passing.
-        let (runtime, guard) =
-            owner_session_with_saturated_command_lane(op_editor_core::EditorState::new().doc);
+        let (runtime, guard) = owner_session_with_saturated_command_lane(
+            op_editor_core::EditorState::new().doc.into_inner(),
+        );
         drop(guard);
 
         let error = runtime
@@ -195,7 +197,7 @@ mod tests {
 
     #[test]
     fn an_unsaturated_lane_accepts_one_command() {
-        let (runtime, _guard) = owner_session(op_editor_core::EditorState::new().doc);
+        let (runtime, _guard) = owner_session(op_editor_core::EditorState::new().doc.into_inner());
         assert!(runtime
             .send_owner(OwnerNetworkCommand::Close {
                 connection: ConnectionKey::new(98).expect("non-zero connection"),

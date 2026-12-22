@@ -299,7 +299,7 @@ mod tests {
         run_image_generate(&mut s);
         let second = claim(&mut s).unwrap();
         let doc = s.doc.clone();
-        s.replace_document(doc);
+        s.replace_document(doc.into_inner());
         assert!(!complete(&mut s, second.epoch, Ok("wrong document".into())));
         open(&mut s, "a");
         assert_eq!(

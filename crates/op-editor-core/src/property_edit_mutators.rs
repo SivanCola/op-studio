@@ -3,7 +3,6 @@
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
 use crate::ui_draft::PropertyFocus;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::node::container::Padding;
 use jian_ops_schema::node::PenNode;
 
@@ -329,7 +328,7 @@ impl EditorState {
             }
             _ => {}
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         let v = value as f64;
@@ -510,7 +509,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         crate::fills::set_primary_gradient_stop_hex(node, index, hex)
@@ -521,7 +520,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         crate::fills::add_primary_gradient_stop(node)
@@ -532,7 +531,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         crate::fills::remove_primary_gradient_stop(node, index)
@@ -543,7 +542,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         crate::fills::set_primary_fill_type(node, fill_type)
@@ -610,7 +609,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         crate::fills::clear_primary_fills(node)
@@ -628,7 +627,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return None;
         }
-        find_node_mut(self.active_children_mut(), &sel).map(f)
+        self.node_mut(&sel).map(f)
     }
 
     pub fn add_selected_fill(&mut self) -> bool {
@@ -676,7 +675,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         let changed = if crate::image_node_props::set_image_node_mode(node, mode) {
@@ -712,7 +711,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         let changed = if crate::image_node_props::set_image_node_adjustment(node, field, value) {
@@ -731,7 +730,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         let changed = if crate::image_node_props::reset_image_node_adjustments(node) {

@@ -313,7 +313,7 @@ mod dirty_tests {
     fn external_replace_is_dirty_even_though_replace_document_resets_revision() {
         let mut state = op_editor_core::EditorState::new();
         state.mark_saved_revision();
-        state.replace_document(op_editor_core::EditorState::new().doc);
+        state.replace_document(op_editor_core::EditorState::new().doc.into_inner());
         assert!(!state.is_dirty(), "plain replace models a clean disk open");
 
         mark_external_document_replacement_dirty(&mut state);

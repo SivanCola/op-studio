@@ -154,7 +154,7 @@ fn owner_runtime(
     ConnectionKey,
 ) {
     let mut host = HeadlessCollabHost::new();
-    host.editor_state_mut().doc = document_named("Before");
+    *host.editor_state_mut().doc = document_named("Before");
     let mut owner =
         OwnerActor::new(SessionId::from(SESSION), Epoch(1), auth(0), &mut host).unwrap();
     let peer = connection(2);
@@ -193,7 +193,7 @@ fn reliable_owner_delivery_failure_falls_back_to_standalone() {
         })
         .expect("fill owner command lane");
     assert!(runtime.begin_local_edit(&mut host));
-    host.editor_state_mut().doc = document_named("Changed");
+    *host.editor_state_mut().doc = document_named("Changed");
 
     assert_eq!(
         runtime.finish_local_edit(&mut host),
@@ -228,7 +228,7 @@ fn commit_broadcast_reuses_one_encoded_allocation_across_peer_commands() {
     owner.connections.insert(second_peer);
 
     assert!(runtime.begin_local_edit(&mut host));
-    host.editor_state_mut().doc = document_named("Shared encoded commit");
+    *host.editor_state_mut().doc = document_named("Shared encoded commit");
     assert!(!matches!(
         runtime.finish_local_edit(&mut host),
         crate::runtime::local_edit::LocalEditOutcome::Failed { .. }
@@ -593,7 +593,7 @@ fn ticket_rejection_on_close_has_specific_notice() {
 fn retry_against_new_epoch_ends_without_replaying_pending_edit() {
     let (mut runtime, mut host, commands, original_connection, welcome) = guest_runtime(8);
     assert!(runtime.begin_local_edit(&mut host));
-    host.editor_state_mut().doc = document_named("Changed");
+    *host.editor_state_mut().doc = document_named("Changed");
     assert!(!matches!(
         runtime.finish_local_edit(&mut host),
         crate::runtime::local_edit::LocalEditOutcome::Failed { .. }

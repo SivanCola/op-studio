@@ -47,7 +47,7 @@ fn authored_document() -> jian_ops_schema::PenDocument {
     for edit in &edits {
         assert!(state.apply_selected_interaction_edit(edit), "{edit:?}");
     }
-    state.doc.clone()
+    state.doc.clone().into_inner()
 }
 
 fn tap(session: &mut PreviewSession) {

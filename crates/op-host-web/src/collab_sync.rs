@@ -518,7 +518,7 @@ mod tests {
             })
             .collect();
         let mut state = op_editor_core::EditorState::starter();
-        state.doc = serde_json::from_value(serde_json::json!({
+        *state.doc = serde_json::from_value(serde_json::json!({
             "version": "1.0",
             "children": children,
         }))

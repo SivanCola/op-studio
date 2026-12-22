@@ -21,7 +21,6 @@ use crate::fills::{set_primary_fill_hex, set_primary_stroke_hex};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::node::{BoolOrExpression, FontWeight, PenNode, TextContent};
 use jian_ops_schema::style::{BlurBody, PenEffect, PenStroke, ShadowBody, StrokeThickness};
 
@@ -31,7 +30,7 @@ impl EditorState {
         if !node_id.is_real() || !degrees.is_finite() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         node.base_mut().rotation = Some(degrees as f64);
@@ -44,7 +43,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         match node {
@@ -62,7 +61,7 @@ impl EditorState {
         if !node_id.is_real() || !radius.is_finite() || radius < 0.0 {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         write_corner_radius(node, radius as f64)
@@ -77,7 +76,7 @@ impl EditorState {
         if !node_id.is_real() || !radius.is_finite() || radius < 0.0 {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         write_corner_radius_at(node, index, radius as f64)
@@ -89,7 +88,7 @@ impl EditorState {
         if !node_id.is_real() || !self.is_editable(node_id) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         match node {
@@ -107,7 +106,7 @@ impl EditorState {
         if !node_id.is_real() || !font_size.is_finite() || font_size <= 0.0 {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         match node {
@@ -125,7 +124,7 @@ impl EditorState {
         if !node_id.is_real() || font_weight == 0 || font_weight > 1000 {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         match node {
@@ -154,7 +153,7 @@ impl EditorState {
         if !is_var_ref && crate::color_picker::parse_hex_rgb(hex).is_none() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         set_primary_stroke_hex(node, hex)
@@ -167,7 +166,7 @@ impl EditorState {
         if !node_id.is_real() || !width.is_finite() || width < 0.0 {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(slot) = node_stroke_slot(node) else {
@@ -206,7 +205,7 @@ impl EditorState {
         if !node_id.is_real() || !width.is_finite() || width < 0.0 {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(slot) = node_stroke_slot(node) else {
@@ -251,7 +250,7 @@ impl EditorState {
         if !is_var_ref && crate::color_picker::parse_hex_rgb(hex).is_none() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         set_primary_fill_hex(node, hex)
@@ -267,7 +266,7 @@ impl EditorState {
         if trimmed.is_empty() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         node.base_mut().name = Some(trimmed.to_string());
@@ -292,7 +291,7 @@ impl EditorState {
             // layer-panel UI flag, not part of the `.op` document.
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         match flag {
@@ -317,7 +316,7 @@ impl EditorState {
         if !node_id.is_real() || (flip_x.is_none() && flip_y.is_none()) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         if let Some(fx) = flip_x {
@@ -362,7 +361,7 @@ impl EditorState {
                 return false;
             }
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         match node {
@@ -414,7 +413,7 @@ impl EditorState {
             }),
             _ => return false,
         };
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(slot) = node_effects_slot(node) else {
@@ -431,7 +430,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(slot) = node_effects_slot(node) else {
@@ -465,7 +464,7 @@ impl EditorState {
         if !node_id.is_real() || !value.is_finite() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(slot) = node_effects_slot(node) else {
@@ -498,7 +497,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(effects) = node_effects_slot(node).and_then(Option::as_mut) else {
@@ -522,7 +521,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(PenNode::Path(path)) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(PenNode::Path(path)) = self.node_mut(node_id) else {
             return false;
         };
         path.fill_rule = Some(fill_rule);
@@ -544,7 +543,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         // An empty string clears the optional prop so the serialized
@@ -567,7 +566,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(slot) = node_bindings_slot(node) else {
@@ -602,7 +601,7 @@ impl EditorState {
         if !node_id.is_real() || !value.is_finite() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         write_widget_number(node, field, value)
@@ -616,7 +615,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         match node {
@@ -638,7 +637,7 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         let Some(slot) = node_effects_slot(node) else {

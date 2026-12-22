@@ -13,6 +13,7 @@ use jian_ops_schema::variable::VariableDefinition;
 use jian_scene::layout_scene::{LayoutScene, SceneNode};
 use op_editor_core::history_snapshot::SharedDoc;
 use op_editor_core::scene_vars::VariableTable;
+use op_editor_core::tracked_doc::DocEpoch;
 use op_editor_core::{EditorState, PenNodeExt};
 
 /// What [`SceneBuildCache::reconcile_edit`](crate::SceneBuildCache::reconcile_edit)
@@ -28,6 +29,8 @@ pub struct SceneEdit {
 /// The document roots a scene was built from, shared with undo history.
 pub(crate) struct RetainedRoots {
     roots: Vec<Root>,
+    /// The document content `roots` was taken from.
+    epoch: DocEpoch,
     page_id: Option<String>,
     variables: Option<BTreeMap<String, VariableDefinition>>,
     themes: Option<BTreeMap<String, Vec<String>>>,
@@ -58,7 +61,7 @@ impl RetainedRoots {
     /// Keep the live roots, sharing unchanged ones with the newest undo entry.
     pub(crate) fn capture(state: &EditorState) -> Self {
         let anchor = state.history.past.back().map(|snapshot| &snapshot.doc);
-        let doc = SharedDoc::capture(&state.doc, anchor);
+        let doc = SharedDoc::capture_live(&state.doc, anchor);
         Self::from_shared(&doc, state.ui.active_page_index, active_page_id(state))
     }
 
@@ -79,6 +82,7 @@ impl RetainedRoots {
                 .iter()
                 .map(|node| Root::new(Arc::clone(node)))
                 .collect(),
+            epoch: doc.epoch(),
             page_id: page_id.map(str::to_owned),
             variables: doc.variables().cloned(),
             themes: doc.themes().cloned(),
@@ -139,12 +143,13 @@ pub(crate) fn reconcile(
     }
     let shifted = roots_holding(built, moved);
 
+    let edited = state.page_roots_edited_since(base.epoch);
     let nodes: Vec<_> = base
         .roots
         .iter()
         .map(|root| Arc::clone(&root.node))
         .collect();
-    let mut kept = op_editor_core::root_diff::unchanged_roots(roots, &nodes);
+    let mut kept = op_editor_core::root_diff::unchanged_roots(roots, &nodes, edited.as_deref());
     let mut retained = Vec::with_capacity(roots.len());
     let mut rebuilt = Vec::new();
     let mut taken = vec![false; nodes.len()];
@@ -221,6 +226,7 @@ pub(crate) fn reconcile(
         },
         RetainedRoots {
             roots: retained,
+            epoch: state.doc.epoch(),
             ..base
         },
     ))

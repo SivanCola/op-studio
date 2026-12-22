@@ -375,7 +375,7 @@ impl EditorState {
     }
 
     fn text_edit_content_mut(&mut self, id: &NodeId) -> Option<&mut String> {
-        let node = crate::walkers::find_node_mut(self.active_children_mut(), id)?;
+        let node = self.node_mut(id)?;
         text_content_node_mut(node)
     }
 

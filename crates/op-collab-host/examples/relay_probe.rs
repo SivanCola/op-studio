@@ -180,7 +180,7 @@ fn main() {
 
     let mut host = HeadlessCollabHost::new();
     host.editor_state_mut().editor_ui.account = account;
-    host.editor_state_mut().doc = document_at(0);
+    *host.editor_state_mut().doc = document_at(0);
     // The macOS keychain is unavailable to an unsigned terminal binary, so the
     // probe pins the file key store (one key per HOME) instead.
     let mut collab = CollabRuntime::with_key_store(std::sync::Arc::new(
@@ -292,7 +292,7 @@ fn main() {
             }
             Drag::Holding { step, base } => {
                 if step < drag_ticks {
-                    host.editor_state_mut().doc = document_at(base + i64::from(step));
+                    *host.editor_state_mut().doc = document_at(base + i64::from(step));
                     drag = Drag::Holding {
                         step: step + 1,
                         base,

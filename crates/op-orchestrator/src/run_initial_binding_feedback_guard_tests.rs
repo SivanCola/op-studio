@@ -61,12 +61,12 @@ fn changed_snapshot(before: &EditorState, change: SnapshotChange) -> EditorState
     let mut changed = before.clone();
     match change {
         SnapshotChange::Revision => changed.mark_document_changed(),
-        SnapshotChange::Generation => changed.replace_document(before.doc.clone()),
+        SnapshotChange::Generation => changed.replace_document(before.doc.clone().into_inner()),
         SnapshotChange::ActivePage => changed.ui.active_page_index = 1,
         SnapshotChange::Document => {
             let mut document = serde_json::to_value(&changed.doc).unwrap();
             document["pages"][0]["children"][0]["name"] = json!("User renamed this root");
-            changed.doc = serde_json::from_value(document).unwrap();
+            *changed.doc = serde_json::from_value(document).unwrap();
         }
     }
     // Each case isolates one guard, so another identity check cannot mask it.

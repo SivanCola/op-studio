@@ -230,7 +230,7 @@ fn replay_retained_tutorial_documents_through_scoped_production_repair() {
         let original = std::fs::read(&source).unwrap();
         let original_json: Value = serde_json::from_slice(&original).unwrap();
         let mut state = EditorState::new();
-        state.doc = serde_json::from_slice(&original).unwrap();
+        *state.doc = serde_json::from_slice(&original).unwrap();
         let roots: Vec<String> = state
             .active_children()
             .iter()

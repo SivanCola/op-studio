@@ -351,7 +351,7 @@ impl WidgetHostNative {
     /// cleared with the old transcript.
     pub fn start_fresh_document_for_home(&mut self) -> bool {
         let starter = op_editor_core::EditorState::starter();
-        self.swap_in_document_for_home(starter.doc.clone())
+        self.swap_in_document_for_home(starter.doc.clone().into_inner())
     }
 
     /// The one Home document swap: park the open document for the shell,

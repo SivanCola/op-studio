@@ -244,7 +244,7 @@ fn exhausted_namespace_keeps_snapshot_readable_and_creation_atomic() {
 #[test]
 fn viewer_property_step_discards_draft_without_mutating_document() {
     let mut host = WidgetHostNative::new();
-    host.editor_state_mut().doc = document_with_rect("rect");
+    *host.editor_state_mut().doc = document_with_rect("rect");
     host.editor_state_mut()
         .set_single_selection(op_editor_core::NodeId::new("rect"));
     set_active_role(&mut host, CollabUiRole::Viewer);

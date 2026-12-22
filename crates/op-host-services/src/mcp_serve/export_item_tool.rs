@@ -302,7 +302,7 @@ pub fn export_item_snapshot(state: &EditorState) -> ExportItem {
     ExportItem {
         allow_audio_mixing: true,
         scene: op_pen_loader::editor_state_to_layout_scene(state),
-        document: Some(state.doc.clone()),
+        document: Some(state.doc.clone().into_inner()),
         selected_node_id: state
             .selection
             .anchor

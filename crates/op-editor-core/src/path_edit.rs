@@ -20,7 +20,6 @@
 
 use crate::node_id::NodeId;
 use crate::state::EditorState;
-use crate::walkers::find_node_mut;
 use jian_ops_schema::node::{PenNode, PenPathAnchor, PenPathHandle, PenPathPointType};
 
 /// TS `DEFAULT_HANDLE_RATIO` (`path-editing.ts:27`).
@@ -263,7 +262,7 @@ fn edit_anchor(
     if !state.is_editable(node_id) {
         return false;
     }
-    let Some(node) = find_node_mut(state.active_children_mut(), node_id) else {
+    let Some(node) = state.node_mut(node_id) else {
         return false;
     };
     {

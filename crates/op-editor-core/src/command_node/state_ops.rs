@@ -119,7 +119,7 @@ impl EditorState {
                 return false;
             }
         }
-        let Some(node) = walkers::find_node_mut(self.active_children_mut(), node_id) else {
+        let Some(node) = self.node_mut(node_id) else {
             return false;
         };
         // All validation passed — every field applies atomically.

@@ -43,7 +43,7 @@ impl EditorState {
         if !sel.is_real() || !self.is_editable(&sel) {
             return false;
         }
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         let value = format!("${name}");
@@ -84,7 +84,7 @@ impl EditorState {
         let hex = self
             .resolve_color_variable_hex(&name)
             .unwrap_or_else(|| "#000000".to_string());
-        let Some(node) = find_node_mut(self.active_children_mut(), &sel) else {
+        let Some(node) = self.node_mut(&sel) else {
             return false;
         };
         let wrote = match target {

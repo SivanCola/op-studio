@@ -569,7 +569,7 @@ impl EditorState {
         let Ok(encoded) = spec.encode() else {
             return false;
         };
-        let Some(node) = walkers::find_node_mut(self.active_children_mut(), id) else {
+        let Some(node) = self.node_mut(id) else {
             return false;
         };
         if node.base().explain.as_deref() == Some(&encoded) {
