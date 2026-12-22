@@ -7,7 +7,7 @@ combining editable solids with a custom roof.
 
 ## Edit the model
 
-The stage toolbar shows Move, Rotate, Scale, Orbit and Exit from left to right.
+The stage toolbar includes Move, Rotate, Scale, Orbit, Pat and Exit. See [skeletal animation](#native-skeletal-animation) for playback, binding, and animated GLB export.
 Hover for labels. While editing a stage, the inspector presents only model
 properties. The regular 2D controls return on exit. Open the compact AI
 composer at the lower left to work with an agent.
@@ -33,7 +33,7 @@ composer at the lower left to work with an agent.
 - **Export GLB** in the inspector writes the visible parts of the selected
   stage. The file carries one named mesh node per part, its group, local
   translation, quaternion, scale, normals, PBR material and optional vertex
-  illumination. 100 stage units equal one meter. Camera movement, spin, the
+  illumination for static models. Rigged exports include joint hierarchies, skin weights and all clips. 100 stage units equal one meter. Camera movement, spin, the
   grid, 2D siblings and tool handles stay in the editor. Static PNG and PDF
   export use the saved camera. Keep the source document for editing.
 - To open a stage directly on desktop, pass `--3d-stage file.op`. A separate
@@ -184,3 +184,83 @@ custom triangles per stage. Coordinates span −1000 to 1000.
 Sizes span 1 to 1000. Use the inspector or AI tools to edit solid parts and
 the AI surface input to author arbitrary faces. The current stage is a part
 editor. It does not offer vertex sculpting or GLB import.
+
+## Native skeletal animation
+
+A native stage can carry an optional `rig`. Each bound part has its own
+`skin`. Ordinary scenes omit both. Bind geometry is immutable during playback.
+Use a build that understands these fields to edit the file. Older builds can
+reject the extended scene.
+
+### Stage controls
+
+Open a rigged document with `openpencil-desktop --3d-rig animal.op` to start
+in Orbit mode in a separate window. Click the clip name to cycle clips, the
+timeline to seek and pause, or the start button to rewind. Bones toggles the
+joint overlay. Click a joint or step with the previous button and bone name.
+The axis button cycles X, Y and Z. A rotation step writes a key at the cursor
+and supports Undo. Edit binding opens a preview panel for the current part. Use the top
+arrows to choose a part and the next row to choose a joint. Rigid replaces
+the part binding. Blend + adds a layer at 50% strength. Switch layers,
+swap their joint, adjust strength in the bar or in five-point steps, or
+remove a layer. Link matching fur includes unlocked companions with the
+same initial skin. Apply commits one undoable change. Cancel discards
+the preview. Set default stores the selected clip and either playback from
+the start or the paused pose. Play, pause, clip audition and scrubbing
+are transient. Set `rig.active`, `rig.playing` and `rig.time` in the file to
+control the initial playback state.
+
+Create rig starts a three-second clip with one joint per part. Part zero is
+the root and all other parts are its children. This shortcut applies to scenes
+of at most 128 unlocked parts. For articulated chains and blended skin use
+the native data below.
+
+### Minimal example
+
+Save the JSON as swing.json and create the scene with `op 3d create @swing.json`.
+The tip swings around the hinge pivot.
+
+```json
+{
+  "parts": [
+    {"id":"Stand","kind":"cylinder","at":[0,-38,0],"size":[12,80,12],"color":"#577684","skin":{"bone":0}},
+    {"id":"Arm","kind":"box","at":[29,3,0],"size":[62,10,10],"color":"#E69A61","skin":{"bone":1}}
+  ],
+  "rig": {
+    "bones":[{"name":"Base","pivot":[0,-78,0]},{"name":"Hinge","parent":0,"pivot":[0,3,0]}],
+    "playing":true,
+    "clips":[{"name":"Swing","duration":2,"tracks":[{"bone":1,"keys":[
+      {"time":0,"rotation":[0,0,-25]},
+      {"time":1,"rotation":[0,0,55]},
+      {"time":2,"rotation":[0,0,-25]}
+    ]}]}]
+  }
+}
+```
+
+### Data and round trip
+
+- Bone indices start at zero. Store parents before children. Pivots are
+  absolute rest coordinates in stage units. All rest axes initially align.
+- A key holds a time in seconds, optional XYZ translation relative to rest,
+  XYZ Euler rotation in degrees and scale. Missing TRS fields default to
+  zero, zero and one. Each track has increasing times within its clip.
+  Rotation uses shortest-arc quaternion interpolation. Translation and scale
+  are linear. End poses hold. Use matching start and end keys for a loop.
+- A skin with only `bone` follows it rigidly. A connected `chain` instead
+  interpolates between the endpoints of the closest rest-pose bone segment.
+  A list of `blend` entries overlays smooth directional influences in order.
+  Each entry gives `bone`, `from`, `to` an optional strength from 0 to 1 (default 1), and an optional ellipsoid `mask` of
+  [centerX, centerY, centerZ, radiusX, radiusY, radiusZ]. The four retained
+  weights are normalized for each vertex. Coordinates use bind-pose stage space.
+- The existing scene, part and mesh limits still apply. Rig bounds are 128
+  bones, depth 32, 32 clips and 65,536 keys across the rig. Up to 16 blend
+  entries and 64 chain joints are allowed per part.
+- The full MCP tools create_3d_scene, get_3d_scene and update_3d_scene read
+  the same data as the CLI. Pass a complete rig to replace the skeleton.
+  `op 3d update NODE '{"part":{"id":"Arm","skin":{"bone":0}}}'` rebinds
+  a part. Keep existing indices valid when replacing a skeleton.
+- GLB export bakes bound vertices into meters and writes a shared skin,
+  inverse bind matrices, joint and weight attributes, and all animation clips.
+  View controls, editor overlays and timer state stay out of the asset.
+  Some external viewers require choosing an animation manually.

@@ -57,18 +57,18 @@ pub(crate) fn map(args: &[String], flags: &Flags) -> Result<Command, CliError> {
         ("update", 2) => {
             let id = node(a.next())?;
             let mut data = parse_json_object(&resolve_arg(a.next())?)?;
-            fields(&data, &["nodeId", "view", "part", "removePart"])?;
+            fields(&data, &["nodeId", "view", "part", "removePart", "rig"])?;
             if data
                 .get("nodeId")
                 .is_some_and(|v| v.as_str() != Some(id.as_str()))
             {
                 return Err(CliError::usage("nodeId conflicts with command target"));
             }
-            if !["view", "part", "removePart"]
+            if !["view", "part", "removePart", "rig"]
                 .iter()
                 .any(|k| data.get(k).is_some())
             {
-                return Err(CliError::usage("expected part, removePart or view"));
+                return Err(CliError::usage("expected part, removePart, rig or view"));
             }
             data["nodeId"] = Value::String(id);
             ("update_3d_scene", data)

@@ -11,6 +11,10 @@ use jian_ops_schema::node::PenNode;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+#[path = "model_rig.rs"]
+mod rig;
+pub use rig::{Bone, Clip, Influence, Key, Palette, Rig, Skin, Track, VertexWeights};
+
 pub const PREFIX: &str = "op:3d ";
 pub const MAX_PARTS: usize = 256;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -25,7 +29,7 @@ pub enum StageTool {
 
 #[path = "stage_interaction.rs"]
 mod interaction;
-pub use interaction::{StagePat, StageState};
+pub use interaction::{BindingDraft, RigPreview, StagePat, StageState};
 
 fn coat_roughness() -> f32 {
     0.15
@@ -109,6 +113,8 @@ pub struct Part {
     pub id: String,
     pub kind: Solid,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skin: Option<Skin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<crate::model_surface::Surface>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub group: String,
@@ -160,6 +166,7 @@ impl Part {
         Self {
             id,
             kind,
+            skin: None,
             surface: None,
             group: String::new(),
             hidden: false,
@@ -211,6 +218,8 @@ pub struct Model3d {
     pub light: f32,
     pub zoom: f32,
     pub spin: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rig: Option<Rig>,
     pub shadows: bool,
     #[serde(skip_serializing_if = "off")]
     pub softbox: bool,
@@ -234,6 +243,7 @@ impl Default for Model3d {
             light: -46.,
             zoom: 1.,
             spin: false,
+            rig: None,
             shadows: false,
             softbox: false,
             fov: 36.,
@@ -287,9 +297,15 @@ impl Model3d {
         if !(6.0..=100.).contains(&self.fov) || !(0.0..=1.).contains(&self.fill_light) {
             return Err("expected FOV 6..100 degrees and fill light 0..1".into());
         }
+        if let Some(rig) = &self.rig {
+            rig.validate()?;
+        }
         let mut names = HashSet::new();
         let mut triangles = 0;
         for p in &self.parts {
+            if let Some(skin) = &p.skin {
+                skin.validate(self.rig.as_ref().ok_or("binding requires a skeleton")?)?;
+            }
             if let Some(surface) = &p.surface {
                 triangles += surface.mesh.indices().len() / 3;
             }

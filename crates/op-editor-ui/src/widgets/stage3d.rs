@@ -11,6 +11,8 @@ use std::{f32::consts::TAU, sync::Arc};
 
 #[path = "stage_pat.rs"]
 mod pat;
+#[path = "stage_rig.rs"]
+mod rig;
 const TOOLS: [StageTool; 5] = [
     StageTool::Move,
     StageTool::Rotate,
@@ -222,6 +224,7 @@ impl Handle {
     }
 }
 pub struct Stage {
+    transport: Option<op_editor_core::model3d::RigPreview>,
     spec: Model3d,
     mode: StageTool,
     pats: Vec<op_editor_core::model3d::StagePat>,
@@ -232,7 +235,9 @@ impl Stage {
     pub fn new(state: &EditorState) -> Option<Self> {
         let mut spec = state.stage_spec()?;
         spec.zoom = (spec.zoom * 0.86 * state.editor_ui.stage.wheel_zoom.exp()).clamp(0.05, 4.);
+        let transport = rig::transport(state, &spec);
         Some(Self {
+            transport,
             spec,
             mode: state.editor_ui.stage.tool,
             pats: pat::active(state),
@@ -256,6 +261,10 @@ impl Stage {
             || part.locked
             || part.hidden
             || self.spec.spin
+            || self
+                .transport
+                .as_ref()
+                .is_some_and(|s| s.playing || s.overlay)
         {
             return vec![];
         }
@@ -344,14 +353,14 @@ impl Stage {
         }
     }
     pub fn paint(&self, cx: &mut PaintCx<'_>, r: Rect, t: &Theme) {
-        let time = if self.spec.spin {
+        let time = if self.spec.spin || self.transport.as_ref().is_some_and(|s| s.playing) {
             crate::shader_clock::animated_time_seconds()
         } else {
             0.
         };
         let full = r;
         let r = scene_bounds(full);
-        let mut scene = model3d::scene(&self.spec, r.size.x / r.size.y, time);
+        let mut scene = rig::scene(self, r, time);
         if !self.pats.is_empty() {
             pat::animate(
                 &mut scene,
@@ -398,6 +407,7 @@ impl Stage {
                 dot(cx, center, 3., t.primary);
             }
         }
+        rig::paint(self, cx, full, r, &c, t, time);
         palette(cx, full, t, self.mode, self.hover);
         let (origin, ends) = compass(&c, full);
         for (i, &p) in ends.iter().enumerate() {
@@ -427,7 +437,10 @@ pub fn press(state: &mut EditorState, r: Rect, p: P) -> bool {
     let full = r;
     let r = scene_bounds(full);
     let time = crate::shader_clock::last_time_seconds();
-    let scene = model3d::scene(&stage.spec, r.size.x / r.size.y, time);
+    if rig::press(&stage, state, full, r, p, time) {
+        return true;
+    }
+    let scene = rig::scene(&stage, r, time);
     let c = scene.camera;
     let root = state.selection.anchor.clone();
     if !state.model_editable(&root) {

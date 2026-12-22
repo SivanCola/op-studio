@@ -9,7 +9,7 @@
 1. Click the cube on the toolbar. Select the new 3D layer and choose **Enter Stage**.
 2. Add a box, sphere, cylinder, cone, torus or capsule. Select a part in Layers. Use the move, rotate and scale tools with the X, Y and Z handles. Drag the background to orbit.
 3. Adjust the material and light. Hide a part to inspect the structure behind it, or lock a finished part to prevent accidental changes.
-4. Save the editable source as an `.op` document. **Export GLB** exports visible geometry and materials as a static glTF 2.0 model. The stage camera, selection and axis handles stay in the editor.
+4. Save the editable source as an `.op` document. **Export GLB** exports visible geometry and materials as glTF 2.0, including skins and clips on [rigged stages](./NATIVE_3D.md#native-skeletal-animation). The stage camera, selection and axis handles stay in the editor.
 
 ### A prompt for GPT or another coding agent
 
@@ -22,7 +22,11 @@ Give the agent a copy of your document and the example below. Attach front, side
 1. 点击工具栏的立方体，选中新建的 3D 图层，选择「进入舞台」。
 2. 添加方块、球体、圆柱、圆锥、圆环或胶囊。在图层里选中部件，切换移动、旋转或缩放工具，拖动 X、Y、Z 轴柄。拖动空白区域可以环绕查看。
 3. 调整材质和光照。可以暂时隐藏遮挡视线的部件，也可以锁定已完成的部分。
-4. 用 `.op` 保存可编辑的源文件。「导出 GLB」会把可见几何体和材质导出成静态 glTF 2.0 模型。舞台相机、选框和轴柄留在编辑器里。
+4. 用 `.op` 保存可编辑的源文件。「导出 GLB」会把可见几何体和材质导出成 glTF 2.0 模型。已绑定的模型同时导出骨骼、权重和动作片段。舞台相机、选框和轴柄留在编辑器里。
+
+### 骨骼动画
+
+已有骨架的模型可在右下角播放、暂停，点击动作名称切换片段。点击时间轴定位，再点击「骨架」选择关节。切换轴向并点 ±5° 可在当前位置写入旋转关键帧。打开「编辑绑定」可以更换骨骼、添加或移除混合层，调整影响强度并预览。点击「应用绑定」后可撤销，点击「取消」保留原绑定。「设为默认动作」可记住下次打开时播放的动作或暂停姿势。未绑定的简单模型可以用「创建骨架」开始。分级骨链、混合权重和完整示例见[骨骼格式说明](./NATIVE_3D.md#native-skeletal-animation)。
 
 ### 用图片建模
 

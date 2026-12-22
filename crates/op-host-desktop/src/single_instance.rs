@@ -101,7 +101,9 @@ fn instance_port_from(configured: Option<&str>) -> u16 {
 pub fn acquire(initial_file: Option<&Path>) -> Acquire {
     // An explicitly requested interactive preview needs its own stage tool
     // and document. Never replace an existing preview with unsaved edits.
-    if initial_file.is_some() && std::env::args_os().any(|arg| arg == "--3d-pat") {
+    if initial_file.is_some()
+        && std::env::args_os().any(|arg| arg == "--3d-pat" || arg == "--3d-rig")
+    {
         return Acquire::Primary(PrimaryHandle { listener: None });
     }
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, instance_port()));

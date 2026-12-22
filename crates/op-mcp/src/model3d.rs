@@ -83,6 +83,18 @@ fn authored(raw: &str) -> Result<Model3d, String> {
 
 fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
     let mut changed = false;
+    if let Some(raw) = args.get("rig") {
+        if spec.parts.iter().any(|p| p.locked && p.skin.is_some()) {
+            return Err("unlock skinned parts before replacing the skeleton".into());
+        }
+        spec.rig = serde_json::from_str(raw).map_err(|e| e.to_string())?;
+        if spec.rig.is_none() {
+            for part in &mut spec.parts {
+                part.skin = None;
+            }
+        }
+        changed = true;
+    }
     if let Some(raw) = args.get("view") {
         let input: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
         let mut scene = json!(spec);
@@ -167,7 +179,7 @@ fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
         changed = true;
     }
     if !changed {
-        return Err("provide view, part or removePart".into());
+        return Err("provide rig, view, part or removePart".into());
     }
     spec.validate()
 }
@@ -255,5 +267,37 @@ impl SceneTool {
             reply.to_string(),
             self.state.patch_model_3d_command(id, &spec)?,
         ))
+    }
+}
+
+#[cfg(test)]
+mod rig_tests {
+    use super::*;
+    #[test]
+    fn model3d_mcp_attach_and_reject_invalid_rig() {
+        let mut m = Model3d::default();
+        let skeleton = json!({"bones":[{"name":"root","pivot":[0,0,0]}],
+        "clips":[{"name":"still","duration":1.0,"tracks":[{"bone":0,"keys":[{"time":0}]}]}]});
+        let args = Args::from([
+            ("rig".to_string(), skeleton.to_string()),
+            (
+                "part".to_string(),
+                json!({"id":"Box 1","skin":{"bone":0}}).to_string(),
+            ),
+        ]);
+        patch(&mut m, &args).unwrap();
+        assert_eq!(m.parts[0].skin.as_ref().unwrap().bone, 0);
+        let encoded = m.encode().unwrap();
+        m.parts[0].locked = true;
+        assert!(patch(&mut m, &args).is_err());
+        let mut next = Model3d::parse(&encoded[6..]).unwrap();
+        assert!(patch(
+            &mut next,
+            &Args::from([(
+                "part".into(),
+                json!({"id":"Box 1","skin":{"bone":3}}).to_string()
+            )])
+        )
+        .is_err());
     }
 }

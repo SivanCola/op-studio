@@ -507,7 +507,7 @@ fn structured_arg_allowed(tool: &str, key: &str) -> bool {
     }
     matches!(
         (tool, key),
-        ("create_3d_scene", "scene") | ("update_3d_scene", "part" | "view") | ("set_variables", "variables")
+        ("create_3d_scene", "scene") | ("update_3d_scene", "part" | "view" | "rig") | ("set_variables", "variables")
             | ("upsert_variables", "variables")
             | ("upsert_component", "node_json")
             | ("upsert_screen", "node_json")

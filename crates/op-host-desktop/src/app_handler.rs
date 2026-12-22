@@ -346,7 +346,9 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
                 &mut self.current_path,
                 self.window.as_ref(),
             ) {
-                if std::env::args_os().any(|arg| arg == "--3d-stage" || arg == "--3d-pat") {
+                if std::env::args_os()
+                    .any(|arg| arg == "--3d-stage" || arg == "--3d-pat" || arg == "--3d-rig")
+                {
                     use op_editor_core::pen_node_ext::PenNodeExt;
                     let state = self.host.editor_state_mut();
                     let root = state
@@ -358,6 +360,9 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
                         state.set_single_selection(id);
                         state.tool = op_editor_core::Tool::Select;
                         state.editor_ui.stage = Default::default();
+                        if std::env::args_os().any(|arg| arg == "--3d-rig") {
+                            state.editor_ui.stage.tool = op_editor_core::model3d::StageTool::View;
+                        }
                         if std::env::args_os().any(|arg| arg == "--3d-pat") {
                             state.editor_ui.stage.tool = op_editor_core::model3d::StageTool::Pat;
                         }
