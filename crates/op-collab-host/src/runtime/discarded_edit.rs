@@ -97,7 +97,7 @@ fn discarded_edit_projection(
         labels,
         changes
             .iter()
-            .map(|change| change.field.wire_name().to_string()),
+            .map(|change| change.field.display_name().to_string()),
     )
 }
 

@@ -59,6 +59,16 @@ pub(crate) fn collect_property_changes(
                 });
             }
             validate_field_value(id, field, after_value)?;
+            // Editing a scene is supported; turning a layer into one, or
+            // replacing one with other text, is not.
+            if field == SupportedNodeField::Model3d
+                && !(before_value.is_some_and(is_model_3d) && after_value.is_some_and(is_model_3d))
+            {
+                return Err(DiffError::UnsupportedNodeField {
+                    node_id: id.clone(),
+                    field: key.to_owned(),
+                });
+            }
             changes.push(NodeFieldChange {
                 page: after_entry.page.clone(),
                 node_id: id.clone(),
@@ -82,7 +92,6 @@ pub(crate) fn validate_new_node(node: &PenNode) -> Result<(), DiffError> {
     let map = node_map(node)?;
     for forbidden in [
         "role",
-        "explain",
         "constraints",
         "enabled",
         "visible",
@@ -114,6 +123,13 @@ pub(crate) fn validate_new_node(node: &PenNode) -> Result<(), DiffError> {
                 field: forbidden.to_owned(),
             });
         }
+    }
+    let model = map.get(SupportedNodeField::Model3d.wire_name());
+    if model.is_some_and(|value| !matches!(node, PenNode::Rectangle(_)) || !is_model_3d(value)) {
+        return Err(DiffError::UnsupportedNodeField {
+            node_id: id.to_owned(),
+            field: SupportedNodeField::Model3d.wire_name().to_owned(),
+        });
     }
     for field in [
         SupportedNodeField::Opacity,
@@ -179,6 +195,9 @@ fn field_allowed(node: &PenNode, field: SupportedNodeField) -> bool {
         Field::Name | Field::X | Field::Y | Field::Rotation | Field::Opacity
     ) {
         return true;
+    }
+    if field == Field::Model3d {
+        return matches!(node, PenNode::Rectangle(_));
     }
     match node {
         PenNode::Frame(_) | PenNode::Group(_) | PenNode::Rectangle(_) => matches!(
@@ -254,6 +273,17 @@ fn validate_field_value(
             field: field.wire_name().to_owned(),
         })
     }
+}
+
+/// A stored 3D scene: the marker followed by one JSON object. The editor
+/// validates the scene itself whenever it reads one.
+fn is_model_3d(value: &Value) -> bool {
+    value
+        .as_str()
+        .and_then(|text| text.strip_prefix(op_util::MODEL_3D_PREFIX))
+        .is_some_and(|scene| {
+            scene.starts_with('{') && serde_json::from_str::<serde::de::IgnoredAny>(scene).is_ok()
+        })
 }
 
 fn fills_are_solid(value: &Value) -> bool {

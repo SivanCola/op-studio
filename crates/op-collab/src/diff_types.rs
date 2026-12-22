@@ -47,11 +47,13 @@ pub enum SupportedNodeField {
     Content,
     X2,
     Y2,
+    /// The 3D scene a rectangle carries in `explain`. Other `explain` text is
+    /// not synchronised.
+    Model3d,
 }
 
 impl SupportedNodeField {
-    /// Canonical schema field name, also used as the display token in
-    /// conflict notices.
+    /// Canonical schema field name.
     pub const fn wire_name(self) -> &'static str {
         match self {
             Self::Name => "name",
@@ -77,6 +79,15 @@ impl SupportedNodeField {
             Self::Content => "content",
             Self::X2 => "x2",
             Self::Y2 => "y2",
+            Self::Model3d => "explain",
+        }
+    }
+
+    /// Name shown to people in conflict notices.
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Model3d => "3D",
+            other => other.wire_name(),
         }
     }
 
@@ -105,6 +116,7 @@ impl SupportedNodeField {
             "content" => Self::Content,
             "x2" => Self::X2,
             "y2" => Self::Y2,
+            "explain" => Self::Model3d,
             _ => return None,
         })
     }

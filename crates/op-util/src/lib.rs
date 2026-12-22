@@ -19,3 +19,9 @@ pub use image_dimensions::{
     encoded_image_dimensions, encoded_svg_intrinsic_metadata, encoded_svg_view_box_ratio,
     SvgIntrinsicMetadata, MAX_INTRINSIC_IMAGE_EDGE,
 };
+
+/// Marks a rectangle's `explain` text as a stored 3D scene.
+///
+/// The editor writes it and the collaboration protocol recognises it, and the
+/// two crates do not depend on each other.
+pub const MODEL_3D_PREFIX: &str = "op:3d ";

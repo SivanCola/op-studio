@@ -15,7 +15,7 @@ use std::collections::HashSet;
 mod rig;
 pub use rig::{Bone, Clip, Influence, Key, Palette, Rig, Skin, Track, VertexWeights};
 
-pub const PREFIX: &str = "op:3d ";
+pub use op_util::MODEL_3D_PREFIX as PREFIX;
 pub const MAX_PARTS: usize = 256;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum StageTool {
