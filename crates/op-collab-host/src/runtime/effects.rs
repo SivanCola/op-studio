@@ -4,15 +4,16 @@ use std::time::{Duration, Instant};
 use crate::runtime::local_edit::LocalEditOutcome;
 
 use op_collab::{
-    Bye, ByeReason, CollabMessage, ConnectionKey, GuestEffect, OwnerEffect, ParticipantPresence,
-    Point, Presence, UndoOutcome, UndoResult, Viewport,
+    Bye, ByeReason, CollabMessage, ConnectionKey, DiffError, GuestEffect, GuestError, OwnerEffect,
+    ParticipantPresence, Point, Presence, UndoOutcome, UndoResult, Viewport,
 };
 use op_editor_core::{
     CollabConnectionPhase, CollabNoticeKind, CollabPendingEditUi, CollabRejectUiCode,
     DiscoveredCollabEndpoint, RemotePresenceUi,
 };
 use op_editor_host_core::collab::{
-    GuestEditorOutput, GuestLocalEditResolution, LocalEditResolution, OwnerEditorOutput,
+    GuestEditorOutput, GuestLocalEditRejection, GuestLocalEditResolution, LocalEditRejection,
+    LocalEditResolution, OwnerEditorOutput,
 };
 
 use super::actor::{set_guest_ui, set_owner_ui, EditorActor, GuestActor, OwnerActor};
@@ -26,6 +27,14 @@ use super::CollabRuntime;
 use crate::host::CollabHost;
 
 const GUEST_TO_OWNER_PRESENCE_COALESCE_KEY: u64 = 1;
+
+/// What to tell the user about an edit that was rolled back before sending.
+fn local_reject_code(error: &DiffError) -> CollabRejectUiCode {
+    match error {
+        DiffError::TransactionTooLarge { .. } => CollabRejectUiCode::ResourceLimit,
+        _ => CollabRejectUiCode::Unsupported,
+    }
+}
 
 impl CollabRuntime {
     pub(super) fn update_discovery(
@@ -239,11 +248,12 @@ impl CollabRuntime {
             self.last_local_edit = Some(match local {
                 LocalEditResolution::NoChange => LocalEditOutcome::NoChange,
                 LocalEditResolution::Committed(_) => LocalEditOutcome::Committed,
-                LocalEditResolution::Rejected(_) => {
-                    self.set_notice(
-                        host,
-                        CollabNoticeKind::Reject(CollabRejectUiCode::Unsupported),
-                    );
+                LocalEditResolution::Rejected(rejection) => {
+                    let code = match rejection {
+                        LocalEditRejection::Unsupported(error) => local_reject_code(&error),
+                        _ => CollabRejectUiCode::Unsupported,
+                    };
+                    self.set_notice(host, CollabNoticeKind::Reject(code));
                     LocalEditOutcome::Rejected
                 }
             });
@@ -362,11 +372,14 @@ impl CollabRuntime {
                     // and the local document holds it, so the push landed.
                     LocalEditOutcome::Committed
                 }
-                GuestLocalEditResolution::Rejected(_) => {
-                    self.set_notice(
-                        host,
-                        CollabNoticeKind::Reject(CollabRejectUiCode::Unsupported),
-                    );
+                GuestLocalEditResolution::Rejected(rejection) => {
+                    let code = match rejection {
+                        GuestLocalEditRejection::Unsupported(GuestError::UnsupportedEdit(
+                            error,
+                        )) => local_reject_code(&error),
+                        _ => CollabRejectUiCode::Unsupported,
+                    };
+                    self.set_notice(host, CollabNoticeKind::Reject(code));
                     LocalEditOutcome::Rejected
                 }
             });

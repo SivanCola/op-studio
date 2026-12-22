@@ -79,7 +79,7 @@ pub use protocol::{
     Participant, ParticipantId, ParticipantLeft, ParticipantPresence, PeerId, Point, Presence,
     Reject, RejectCode, RenewTicket, Role, SessionId, Snapshot, Submit, UndoOutcome, UndoRequest,
     UndoRequestId, UndoResult, VerifiedAuthMetadata, Viewport, Welcome, WireLimits,
-    COLLAB_PROTOCOL_VERSION, MAX_COLLAB_PROFILE_AVATAR_URL_BYTES,
+    COLLAB_PROTOCOL_VERSION, MAX_AUTHORED_TXN_BYTES, MAX_COLLAB_PROFILE_AVATAR_URL_BYTES,
     MAX_COLLAB_PROFILE_DISPLAY_NAME_BYTES, MAX_COLLAB_PROFILE_DISPLAY_NAME_CHARS,
     MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES, MAX_IDENTIFIER_BYTES, MAX_OPAQUE_TICKET_BYTES,
     MAX_OPS_PER_TXN, MAX_PRESENCE_BYTES, MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH,

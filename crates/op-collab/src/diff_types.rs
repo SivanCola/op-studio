@@ -185,6 +185,8 @@ pub enum DiffError {
     IndexOverflow,
     #[error("generated transaction has {actual} operations; limit is {limit}")]
     TooManyOperations { actual: usize, limit: usize },
+    #[error("generated transaction is {actual} bytes; limit is {limit}")]
+    TransactionTooLarge { actual: usize, limit: usize },
     #[error("generated transaction failed exact replay: {0}")]
     Replay(#[source] CollabApplyError),
     #[error("generated transaction replay hash differs from authored after document")]

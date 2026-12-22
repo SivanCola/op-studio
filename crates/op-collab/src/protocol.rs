@@ -9,6 +9,9 @@ use crate::{CanonicalHash, OpaqueTicketError};
 pub const COLLAB_PROTOCOL_VERSION: u16 = 1;
 pub const MAX_ENVELOPE_BYTES: u32 = 64 * 1024 * 1024;
 pub const MAX_TXN_BYTES: u32 = 4 * 1024 * 1024;
+/// Largest edit this peer authors. The headroom below [`MAX_TXN_BYTES`] covers
+/// what transports and the owner's commit add around the same operations.
+pub const MAX_AUTHORED_TXN_BYTES: u32 = MAX_TXN_BYTES - 64 * 1024;
 pub const MAX_OPS_PER_TXN: u32 = 1_024;
 pub const MAX_PROCESSED_SUBTREE_NODES_PER_OP: u32 = 4_096;
 pub const MAX_DOCUMENT_NODES: u32 = 100_000;

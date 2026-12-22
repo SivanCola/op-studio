@@ -473,17 +473,22 @@ fn validate_txn(txn: &CollabTxn, limits: WireLimits) -> Result<(), ProtocolError
     if typed_images::txn_has_external_image_ref(txn) {
         return Err(ProtocolError::ExternalImageReference);
     }
-    let mut isolated = to_isolated_value(txn).map_err(ProtocolError::Encode)?;
-    inline_txn(&mut isolated.value, &isolated.images);
-    let encoded = serde_json::to_vec(&isolated.value).map_err(ProtocolError::Encode)?;
+    let actual = encoded_txn_len(txn).map_err(ProtocolError::Encode)?;
     let max_txn_bytes = usize_limit(limits.max_txn_bytes);
-    if encoded.len() > max_txn_bytes {
+    if actual > max_txn_bytes {
         return Err(ProtocolError::TransactionTooLarge {
-            actual: encoded.len(),
+            actual,
             limit: max_txn_bytes,
         });
     }
     Ok(())
+}
+
+/// Size of a transaction as it is written to the wire, images inlined.
+pub(crate) fn encoded_txn_len(txn: &CollabTxn) -> Result<usize, serde_json::Error> {
+    let mut isolated = to_isolated_value(txn)?;
+    inline_txn(&mut isolated.value, &isolated.images);
+    Ok(serde_json::to_vec(&isolated.value)?.len())
 }
 
 pub(crate) fn enforce_envelope_limit(

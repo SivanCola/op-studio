@@ -6,12 +6,13 @@ use serde_json::{Map, Value};
 use crate::{
     apply::validate_document_with_limits,
     apply_txn, apply_txn_tracked, canonical_document_hash, canonical_node_hash,
+    codec::encoded_txn_len,
     diff_fields::{collect_property_changes, replacement_with_changes},
     diff_index::TreeIndex,
     diff_structure::plan_structure,
     serde_context::{inline_document, to_isolated_value},
     ApplyContext, CollabOp, CollabTxn, DiffContext, DiffError, EditChanges, NodeFieldChange,
-    StructuralChanges, StructuralMove, SupportedDiff,
+    StructuralChanges, StructuralMove, SupportedDiff, MAX_AUTHORED_TXN_BYTES,
 };
 
 /// Convert a supported authored document edit into deterministic exact
@@ -115,6 +116,13 @@ pub fn diff_supported(
     apply_context.limits = context.limits;
     let replay = apply_txn_tracked(before, &txn, &apply_context).map_err(DiffError::Replay)?;
     verify_hash(&replay.document, after)?;
+    // Refuse an oversized edit here, while the caller can still roll it back.
+    // Past this point the encoder rejects the frame and the session ends.
+    let actual = encoded_txn_len(&txn)?;
+    let limit = MAX_AUTHORED_TXN_BYTES as usize;
+    if actual > limit {
+        return Err(DiffError::TransactionTooLarge { actual, limit });
+    }
 
     Ok(SupportedDiff { txn, changes })
 }
