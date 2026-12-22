@@ -436,8 +436,11 @@ mod external_loader_tests {
         let calls = Arc::new(AtomicUsize::new(0));
         let counter = Arc::clone(&calls);
         register_scene_template_loader(Arc::new(move |id| {
-            counter.fetch_add(1, Ordering::SeqCst);
-            (id == "price-tier-card").then(|| br#"{"version":"1.0.0","children":[]}"#.to_vec())
+            // The loader is global: tests running alongside ask it for theirs.
+            (id == "price-tier-card").then(|| {
+                counter.fetch_add(1, Ordering::SeqCst);
+                br#"{"version":"1.0.0","children":[]}"#.to_vec()
+            })
         }));
 
         let first = load_external_template_document("price-tier-card").expect("loaded");
