@@ -15,6 +15,14 @@ use super::codegen_motion_css::{
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::PenDocument;
 
+/// Separate from the observer so mount-only clips can be sampled without
+/// installing IntersectionObserver or the interactive prototype runtime.
+pub(super) const FRAME_CLOCK: &str = concat!(
+    "<script data-op-frame-clock>\n",
+    include_str!("html_prototype/frame_clock.js"),
+    "</script>\n"
+);
+
 /// The HTML page's observer `<script>`, or an empty string when nothing
 /// animates in view.
 pub(super) fn render(roots: &[&PenNode], include_hidden: bool) -> String {
@@ -75,6 +83,7 @@ pub(super) fn svelte_setup(doc: &PenDocument) -> String {
 const OBSERVE_IN_VIEW_MOTION: &str = r#"function observeInViewMotion() {
   const started = new WeakMap();
   const observer = new IntersectionObserver((entries) => {
+    if (document.documentElement.hasAttribute("data-op-capture")) return;
     for (const entry of entries) {
       const element = entry.target;
       const visible = entry.isIntersecting && entry.intersectionRatio >= 0.1;
@@ -157,6 +166,7 @@ const MANUAL_MOTION: &str = r#"<script>
         state.animations.set(name, animation);
       }
       animation.cancel();
+      window.opFrameClock.restart(animation);
       animation.effect.updateTiming({ direction: mode === "reverse" ? "reverse" : "normal" });
       animation.play();
     }

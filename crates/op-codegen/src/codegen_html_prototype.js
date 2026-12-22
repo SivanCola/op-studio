@@ -22,6 +22,10 @@
 
   let renderedTransition = [];
   let transitionGeneration = 0;
+  const clock = window.opFrameClock ?? {
+    now: () => performance.now(),
+    capturing: () => false,
+  };
   let framePending = false;
   let parkedInput = null;
   const waiting = [];
@@ -220,7 +224,7 @@
       if (next.done) {
         complete();
       } else if (typeof next.value === "number") {
-        waiting.push({at: performance.now() + next.value, resume});
+        waiting.push({at: clock.now() + next.value, resume});
         requestFrame();
       } else {
         let remaining = next.value.length;
@@ -267,14 +271,16 @@
   }
 
   function requestFrame() {
-    if (!framePending) {
+    if (!framePending && !clock.capturing()) {
       framePending = true;
       requestAnimationFrame(tick);
     }
   }
   function tick() {
     framePending = false;
-    const now = performance.now();
+    if (!clock.capturing()) update(clock.now());
+  }
+  function update(now) {
     const due = waiting.filter(wait => wait.at <= now);
     for (const wait of due) waiting.splice(waiting.indexOf(wait), 1);
     for (const wait of due) wait.resume();
@@ -282,6 +288,22 @@
     applyBindings();
     if (waiting.length) requestFrame();
   }
+
+  // Drain delayed actions at their authored times, including chained waits
+  // skipped over by a single forward seek. Interactive input is not replayed.
+  clock.shift = delta => { for (const wait of waiting) wait.at += delta; };
+  clock.resume = requestFrame;
+  clock.advance = (ms, sample) => {
+    for (let i = 0; waiting.length; i++) {
+      const at = waiting.reduce((min, wait) => Math.min(min, wait.at), Infinity);
+      if (at > ms) break;
+      if (i >= 10000) throw new RangeError("Too many prototype actions in one frame");
+      sample(at);
+      update(at);
+      sample(at);
+    }
+    update(ms);
+  };
 
   function dispatch(target, hook, payload) {
     for (let element = target; element instanceof Element; element = element.parentElement) {

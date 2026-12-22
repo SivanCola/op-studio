@@ -40,19 +40,27 @@ impl Codegen for Html {
         if doc.variables.as_ref().is_some_and(|vars| !vars.is_empty()) {
             css.push_str(&CssVariables.generate(doc));
         }
-        css.push_str(&codegen_motion_css::render_for_roots(
+        let motion_css = codegen_motion_css::render_for_roots(
             doc,
             codegen_motion_css::MotionCssScope::Document,
             motion_roots.iter().copied(),
             prototype.interactive(),
-        ));
+        );
+        css.push_str(&motion_css);
         if !css.is_empty() {
             out.push_str(&format!("<style>\n{css}</style>\n"));
         }
         out.push_str("</head>\n<body>\n");
+        let mut navigates = false;
         prototype.render_roots(&mut out, &markup, |out, node, depth, at_origin| {
+            // Only routed screens render at the origin. Their transitions use
+            // Web Animations even when no node declares CSS motion.
+            navigates |= at_origin;
             emit_node(out, node, depth, Some(&prototype), at_origin);
         });
+        if navigates || !motion_css.is_empty() {
+            out.push_str(codegen_motion_script::FRAME_CLOCK);
+        }
         out.push_str(&codegen_motion_script::render(
             &motion_roots,
             prototype.interactive(),
@@ -118,6 +126,25 @@ fn emit_node(
     let rotation = node_rotation_deg(node);
     if rotation.abs() > f64::EPSILON {
         style.push_str(&format!(";transform:rotate({}deg)", fmt_num(rotation)));
+    }
+    // Keep authored text hierarchy when replaying the exported prototype.
+    if let PenNode::Text(text) = node {
+        use jian_ops_schema::node::text::FontWeight;
+        if let Some(size) = text.font_size_px() {
+            style.push_str(&format!(";font-size:{}px", fmt_num(size)));
+        }
+        let weight = match &text.font_weight {
+            Some(FontWeight::Number(w)) => Some(*w),
+            Some(FontWeight::Keyword(k)) if k == "bold" => Some(700),
+            Some(FontWeight::Keyword(k)) => k.parse::<u32>().ok(),
+            None => None,
+        };
+        if let Some(weight) = weight.filter(|w| (1..=1000).contains(w)) {
+            style.push_str(&format!(";font-weight:{weight}"));
+        }
+        if let Some(height) = text.layout_line_height_multiplier() {
+            style.push_str(&format!(";line-height:{}", fmt_num(height)));
+        }
     }
     style.push_str(&codegen_motion_css::inline_style(node));
     let mut motion_attr = codegen_motion_css::data_attribute(node);
