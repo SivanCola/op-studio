@@ -244,3 +244,50 @@ fn create_and_switch_branch_in_one_step() {
         Some("wip".into())
     );
 }
+
+#[test]
+fn branches_skip_a_name_that_is_not_utf8() {
+    let Some(tr) = TempRepo::new("odd-branch") else {
+        return;
+    };
+    tr.write("a.op", "1");
+    tr.repo.stage_all().expect("stage");
+    tr.repo.commit("first design").expect("commit");
+    let head = git2::Repository::open(&tr.dir)
+        .and_then(|repo| repo.refname_to_id("HEAD"))
+        .expect("head commit");
+
+    // Written as a packed ref: file systems may refuse such a file name.
+    let mut packed = format!("{head} refs/heads/odd-").into_bytes();
+    packed.extend_from_slice(b"\xff\n");
+    std::fs::write(tr.dir.join(".git/packed-refs"), packed).unwrap();
+    let raw = git2::Repository::open(&tr.dir).expect("open");
+    assert_eq!(raw.branches(None).expect("refs").count(), 2);
+
+    let branches = tr.repo.branches().expect("one odd name is not an error");
+    assert_eq!(branches.len(), 1);
+    assert!(branches[0].is_current);
+}
+
+#[test]
+fn reading_status_and_diff_leaves_the_index_file_alone() {
+    let Some(tr) = TempRepo::new("read-only") else {
+        return;
+    };
+    tr.write("a.op", "1");
+    tr.repo.stage_all().expect("stage");
+    tr.repo.commit("first design").expect("commit");
+    // Same content, new timestamp: the index entry is now stale.
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+    std::fs::File::options()
+        .write(true)
+        .open(tr.dir.join("a.op"))
+        .and_then(|file| file.set_modified(later))
+        .unwrap();
+
+    let index = tr.dir.join(".git/index");
+    let before = std::fs::read(&index).unwrap();
+    assert!(tr.repo.status().expect("status").is_clean());
+    assert!(tr.repo.diff(None).expect("diff").is_empty());
+    assert_eq!(std::fs::read(&index).unwrap(), before);
+}

@@ -213,7 +213,7 @@ impl GitRepo {
     pub fn init(dir: &Path) -> Result<GitRepo, GitError> {
         std::fs::create_dir_all(dir).map_err(|e| GitError::Io(e.to_string()))?;
         let mut opts = git2::RepositoryInitOptions::new();
-        opts.initial_head("main");
+        opts.initial_head("main")?;
         git2::Repository::init_opts(dir, &opts)?;
         GitRepo::discover(dir)?.ok_or_else(|| GitError::NotARepo(dir.to_path_buf()))
     }

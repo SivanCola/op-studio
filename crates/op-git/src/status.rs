@@ -67,7 +67,9 @@ impl GitRepo {
         let repo = self.open()?;
 
         let mut opts = git2::StatusOptions::new();
-        opts.include_untracked(true)
+        // Reading the status must not rewrite the user's index file.
+        opts.update_index(false)
+            .include_untracked(true)
             .recurse_untracked_dirs(true)
             .renames_head_to_index(true)
             .renames_index_to_workdir(true);
@@ -177,7 +179,7 @@ impl GitRepo {
     pub fn is_path_staged(&self, path: &str) -> Result<bool, GitError> {
         let repo = self.open()?;
         let mut opts = git2::DiffOptions::new();
-        opts.pathspec(self.rel_str(Path::new(path)));
+        opts.pathspec(self.rel_str(Path::new(path)))?;
         let head_tree = repo.head().ok().and_then(|h| h.peel_to_tree().ok());
         let diff = repo.diff_tree_to_index(head_tree.as_ref(), None, Some(&mut opts))?;
         Ok(diff.deltas().len() > 0)

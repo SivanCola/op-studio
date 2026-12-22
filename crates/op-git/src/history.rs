@@ -71,8 +71,10 @@ impl GitRepo {
     pub fn diff(&self, path: Option<&Path>) -> Result<String, GitError> {
         let repo = self.open()?;
         let mut opts = DiffOptions::new();
+        // Viewing a diff must not rewrite the user's index file.
+        opts.update_index(false);
         if let Some(spec) = path.and_then(Path::to_str) {
-            opts.pathspec(spec);
+            opts.pathspec(spec)?;
         }
         // `git diff` (no `--cached`) is the index-vs-working-tree delta —
         // exactly the unstaged changes the panel renders.
@@ -85,7 +87,7 @@ impl GitRepo {
         let repo = self.open()?;
         let mut opts = DiffOptions::new();
         if let Some(spec) = path.and_then(Path::to_str) {
-            opts.pathspec(spec);
+            opts.pathspec(spec)?;
         }
         // `git diff --cached` is the `HEAD`-tree-vs-index delta. Before
         // the first commit there is no `HEAD` tree — pass `None`, which

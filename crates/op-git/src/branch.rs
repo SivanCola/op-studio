@@ -46,9 +46,10 @@ impl GitRepo {
         let mut result = Vec::new();
         for entry in repo.branches(Some(BranchType::Local))? {
             let (branch, _kind) = entry?;
-            // `name()` is `Ok(None)` for a non-UTF-8 ref name; skip it
-            // rather than fabricate a lossy name.
-            if let Some(name) = branch.name()? {
+            // Skip a non-UTF-8 ref name rather than fabricate a lossy one.
+            // Decoded here because `name()` reports it as an error, which
+            // would fail the whole listing over one odd branch.
+            if let Ok(name) = std::str::from_utf8(branch.name_bytes()?) {
                 result.push(Branch {
                     is_current: current.as_deref() == Some(name),
                     name: name.to_string(),

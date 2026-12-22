@@ -121,7 +121,7 @@ impl GitRepo {
         // `origin`; replicate that so a multi-remote repo behaves the
         // same as the subprocess backend.
         let remote_names = repo.remotes()?;
-        for name in remote_names.iter().filter_map(Result::ok).flatten() {
+        for name in remote_names.iter().filter_map(Result::ok) {
             let mut remote = repo.find_remote(name)?;
             // A fresh callback set per remote — the carrier is shared by
             // reference into each, so credentials are presented to every
@@ -271,7 +271,7 @@ impl GitRepo {
         let repo = self.open()?;
         let names = repo.remotes()?;
         let mut remotes = Vec::new();
-        for name in names.iter().filter_map(Result::ok).flatten() {
+        for name in names.iter().filter_map(Result::ok) {
             let Ok(remote) = repo.find_remote(name) else {
                 continue;
             };
