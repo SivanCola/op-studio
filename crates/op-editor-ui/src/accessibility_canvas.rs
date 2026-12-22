@@ -10,8 +10,9 @@
 //! Explore-by-Touch).
 
 use accesskit::{Action, Node, NodeId as AkNodeId, Rect as AkRect, Role};
-use op_editor_core::walkers::find_node;
+use jian_ops_schema::node::PenNode;
 use op_editor_core::{EditorState, NodeId as CoreNodeId, PenNodeExt};
+use std::collections::HashMap;
 
 use crate::layout_scene::{LayoutScene, NodeKind, SceneNode};
 use crate::Rect;
@@ -88,11 +89,15 @@ pub fn project_canvas_scene_nodes(
     let Some(page) = scene.active_page() else {
         return projection;
     };
+    let mut names = HashMap::new();
+    index_names(state.active_children(), &mut names);
     for root in &page.children {
         if projection.nodes.len() >= MAX_CANVAS_A11Y_NODES {
             break;
         }
-        if let Some(child_id) = walk_scene_node(state, root, canvas_rect, &mut projection.nodes) {
+        if let Some(child_id) =
+            walk_scene_node(state, &names, root, canvas_rect, &mut projection.nodes)
+        {
             projection.root_children.push(child_id);
         }
     }
@@ -150,15 +155,27 @@ fn intersects_canvas(bounds: AkRect, canvas_rect: Rect) -> bool {
     bounds.x1 >= cx0 && bounds.x0 <= cx1 && bounds.y1 >= cy0 && bounds.y0 <= cy1
 }
 
-fn describe_scene_node(state: &EditorState, node: &SceneNode, selected: bool) -> String {
+type Names<'doc> = HashMap<&'doc str, Option<&'doc str>>;
+
+fn index_names<'doc>(nodes: &'doc [PenNode], names: &mut Names<'doc>) {
+    for node in nodes {
+        names
+            .entry(node.id_str())
+            .or_insert_with(|| node.base().name.as_deref());
+        if let Some(children) = node.children() {
+            index_names(children, names);
+        }
+    }
+}
+
+fn describe_scene_node(names: &Names<'_>, node: &SceneNode, selected: bool) -> String {
     let kind_label = if node.image_src.is_some() {
         "Image"
     } else {
         node.kind.label()
     };
     let doc_name = CoreNodeId::new_opt(node.id.as_str())
-        .and_then(|id| find_node(state.active_children(), &id))
-        .and_then(|pen| pen.base().name.as_deref())
+        .and_then(|id| names.get(id.as_str()).copied().flatten())
         .map(str::trim)
         .filter(|s| !s.is_empty());
 
@@ -188,6 +205,7 @@ fn describe_scene_node(state: &EditorState, node: &SceneNode, selected: bool) ->
 
 fn walk_scene_node(
     state: &EditorState,
+    names: &Names<'_>,
     node: &SceneNode,
     canvas_rect: Rect,
     out: &mut Vec<(AkNodeId, Node)>,
@@ -203,8 +221,27 @@ fn walk_scene_node(
     // Reserve slot so parent precedes children in deterministic paint order.
     let slot_index = out.len();
     let ak_id = canvas_scene_node_id(&node.id);
-    let mut ak_node = Node::new(role_for_scene_node(node));
-    ak_node.set_label(describe_scene_node(state, node, selected));
+    out.push((ak_id, Node::new(role_for_scene_node(node))));
+
+    let mut child_ids = Vec::new();
+    for child in &node.children {
+        if out.len() >= MAX_CANVAS_A11Y_NODES {
+            break;
+        }
+        if let Some(cid) = walk_scene_node(state, names, child, canvas_rect, out) {
+            child_ids.push(cid);
+        }
+    }
+
+    // Drop completely offscreen leaf nodes (keeping selected nodes or containers
+    // whose descendants intersect the viewport).
+    if child_ids.is_empty() && !selected && !intersects_canvas(screen_bounds, canvas_rect) {
+        out.truncate(slot_index);
+        return None;
+    }
+
+    let ak_node = &mut out[slot_index].1;
+    ak_node.set_label(describe_scene_node(names, node, selected));
     ak_node.set_bounds(screen_bounds);
     if matches!(node.kind, NodeKind::Text) {
         if let Some(text) = node.text.as_deref().filter(|s| !s.is_empty()) {
@@ -220,27 +257,8 @@ fn walk_scene_node(
         ak_node.add_action(Action::Focus);
         ak_node.add_action(Action::Click);
     }
-    out.push((ak_id, ak_node));
-
-    let mut child_ids = Vec::new();
-    for child in &node.children {
-        if out.len() >= MAX_CANVAS_A11Y_NODES {
-            break;
-        }
-        if let Some(cid) = walk_scene_node(state, child, canvas_rect, out) {
-            child_ids.push(cid);
-        }
-    }
-
-    // Drop completely offscreen leaf nodes (keeping selected nodes or containers
-    // whose descendants intersect the viewport).
-    if child_ids.is_empty() && !selected && !intersects_canvas(screen_bounds, canvas_rect) {
-        out.truncate(slot_index);
-        return None;
-    }
-
     if !child_ids.is_empty() {
-        out[slot_index].1.set_children(child_ids);
+        ak_node.set_children(child_ids);
     }
     Some(ak_id)
 }
@@ -295,6 +313,31 @@ mod tests {
             }],
             active_page_index: 0,
         }
+    }
+
+    #[test]
+    fn offscreen_nodes_do_not_use_the_budget_or_hide_visible_descendants() {
+        let mut scene = sample_scene();
+        let roots = &mut scene.pages[0].children;
+        roots[0].bounds.origin.x = -20000.;
+        let parent = roots[0].id.clone();
+        for index in 0..300 {
+            roots.insert(
+                0,
+                leaf_with_bounds(
+                    &format!("outside{index}"),
+                    NodeKind::Rect,
+                    Rect::xywh(-500., 0., 2., 2.),
+                ),
+            );
+        }
+        let result = project_canvas_scene_nodes(
+            &EditorState::new(),
+            &scene,
+            Rect::xywh(0., 0., 1000., 1000.),
+        );
+        assert_eq!(result.root_children, [canvas_scene_node_id(&parent)]);
+        assert!(result.nodes.len() > 1);
     }
 
     #[test]
