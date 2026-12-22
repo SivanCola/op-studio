@@ -191,9 +191,24 @@ pub fn encode_frame_transfer(
     if class == TransferClass::Ticket {
         return Err(op_collab::ProtocolError::SensitiveCredentialRequiresDedicatedCodec.into());
     }
-    let encoded = frame.to_json_vec_with_limits(limits)?;
+    if !takes_large_edits(frame) {
+        let encoded = frame.to_json_vec_with_limits(limits)?;
+        enforce_class_limit(class, encoded.len())?;
+        return Ok((class, encoded));
+    }
+    let encoded = frame.to_json_vec_with_limits(frame.session_id().edit_limits(limits))?;
+    let class = if encoded.len() > limits.max_txn_bytes as usize {
+        TransferClass::LargeTxn
+    } else {
+        class
+    };
     enforce_class_limit(class, encoded.len())?;
     Ok((class, encoded))
+}
+
+/// Whether this is an edit for an owner that accepts large ones.
+fn takes_large_edits(frame: &FrameEnvelope) -> bool {
+    matches!(frame.body(), CollabMessage::Submit(_)) && frame.session_id().accepts_large_edits()
 }
 
 pub fn decode_frame_transfer(
@@ -206,12 +221,23 @@ pub fn decode_frame_transfer(
     let frame = if declared_class == TransferClass::Ticket {
         decode_renew_ticket_frame_from_json_slice(encoded, limits)?
     } else {
+        let limits = if declared_class == TransferClass::LargeTxn {
+            WireLimits {
+                max_txn_bytes: op_collab::MAX_LARGE_TXN_BYTES,
+                ..limits
+            }
+        } else {
+            limits
+        };
         FrameEnvelope::from_json_slice_with_limits_for_direction(
             encoded,
             limits,
             inbound_direction,
         )?
     };
+    if declared_class == TransferClass::LargeTxn && takes_large_edits(&frame) {
+        return Ok(frame);
+    }
     let actual = frame_transfer_class(&frame);
     if actual != declared_class {
         return Err(FrameTransportError::ClassMismatch {

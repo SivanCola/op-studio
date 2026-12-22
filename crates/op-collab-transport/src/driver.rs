@@ -49,7 +49,11 @@ pub enum InboundTransferPolicy {
 
 impl InboundTransferPolicy {
     const fn allows(self, class: TransferClass) -> bool {
-        !matches!((self, class), (Self::PeerToOwner, TransferClass::Snapshot))
+        !matches!(
+            (self, class),
+            (Self::PeerToOwner, TransferClass::Snapshot)
+                | (Self::OwnerToGuest, TransferClass::LargeTxn)
+        )
     }
 
     const fn frame_direction(self) -> InboundFrameDirection {
@@ -622,6 +626,8 @@ impl ConnectionDriver {
         if !self.inbound_policy.allows(header.class) {
             return Err(RuntimeError::ForbiddenInboundClass(header.class));
         }
+        self.connection
+            .ensure_inbound_transfer_allowed(header.class)?;
         self.connection.last_activity = now;
         self.last_received_at = now;
         let Some(completed) = self.connection.reassembler.push(now, &plaintext)? else {

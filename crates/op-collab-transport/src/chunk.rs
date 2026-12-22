@@ -5,8 +5,8 @@ use zeroize::Zeroizing;
 
 use crate::{
     ChunkError, SharedReassemblyBudget, SharedReassemblyReservation, TimeoutConfig,
-    MAX_CONTROL_TRANSFER_BYTES, MAX_NOISE_PLAINTEXT_BYTES, MAX_SNAPSHOT_TRANSFER_BYTES,
-    MAX_TXN_TRANSFER_BYTES,
+    MAX_CONTROL_TRANSFER_BYTES, MAX_LARGE_TXN_TRANSFER_BYTES, MAX_NOISE_PLAINTEXT_BYTES,
+    MAX_SNAPSHOT_TRANSFER_BYTES, MAX_TXN_TRANSFER_BYTES,
 };
 
 pub const CHUNK_HEADER_BYTES: usize = 24;
@@ -20,6 +20,9 @@ pub enum TransferClass {
     Ticket = 2,
     Txn = 3,
     Snapshot = 4,
+    /// A Submit above the ordinary transaction limit. Only sent to owners
+    /// whose session id says they accept it.
+    LargeTxn = 5,
 }
 
 impl TransferClass {
@@ -28,12 +31,13 @@ impl TransferClass {
             Self::Control | Self::Ticket => MAX_CONTROL_TRANSFER_BYTES,
             Self::Txn => MAX_TXN_TRANSFER_BYTES,
             Self::Snapshot => MAX_SNAPSHOT_TRANSFER_BYTES,
+            Self::LargeTxn => MAX_LARGE_TXN_TRANSFER_BYTES,
         }
     }
 
     pub const fn timeout(self, timeouts: TimeoutConfig) -> std::time::Duration {
         match self {
-            Self::Snapshot => timeouts.snapshot_transfer,
+            Self::Snapshot | Self::LargeTxn => timeouts.snapshot_transfer,
             Self::Control | Self::Ticket | Self::Txn => timeouts.ordinary_transfer,
         }
     }
@@ -48,6 +52,7 @@ impl TryFrom<u8> for TransferClass {
             2 => Ok(Self::Ticket),
             3 => Ok(Self::Txn),
             4 => Ok(Self::Snapshot),
+            5 => Ok(Self::LargeTxn),
             unknown => Err(ChunkError::UnknownClass(unknown)),
         }
     }

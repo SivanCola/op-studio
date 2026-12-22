@@ -3,14 +3,14 @@ use std::time::{Duration, Instant};
 
 use jian_ops_schema::PenDocument;
 use op_collab::{
-    canonical_document_hash, Bye, ByeReason, CollabMessage, CommitSeq, Epoch, FrameEnvelope,
-    Presence, Role, SessionId, Snapshot,
+    canonical_document_hash, Bye, ByeReason, ClientOpId, CollabMessage, CollabOp, CollabTxn,
+    CommitSeq, Epoch, FrameEnvelope, PageRef, PeerId, Presence, Role, SessionId, Snapshot, Submit,
 };
 use op_collab_transport::{
     accept_secure_tcp, connect_secure_tcp, AdmissionHello, ConnectionDriver, DeviceStaticKey,
     DriverEvent, EncodedFrameTransfer, InboundTransferPolicy, JoinIntent, PeerIdentityPolicy,
     RuntimeError, SecureConnection, ServerPrelude, SharedQueueBudget, TicketVerifier,
-    TransportConfig, VerifiedTicketClaims,
+    TransferClass, TransportConfig, VerifiedTicketClaims,
 };
 
 const ISSUER: &str = "https://issuer.example";
@@ -386,6 +386,72 @@ fn multi_chunk_transfer_waits_for_rate_tokens_and_resumes() {
     }
     assert!(received);
     assert!(!owner.has_pending_output());
+}
+
+fn large_submit_frame(session: &str) -> FrameEnvelope {
+    let node = serde_json::from_value(serde_json::json!({
+        "type": "text", "id": "c_guest_0", "content": "A".repeat(6 * 1024 * 1024)
+    }))
+    .unwrap();
+    FrameEnvelope::new(
+        SessionId::from(session),
+        Epoch(1),
+        CollabMessage::Submit(Submit {
+            client_op_id: ClientOpId {
+                peer_id: PeerId::from("guest"),
+                local_counter: 1,
+            },
+            base_seq: CommitSeq(0),
+            txn: CollabTxn::new(vec![CollabOp::InsertExact {
+                page: PageRef::DocumentRoot,
+                parent_id: None,
+                index: 0,
+                node,
+            }]),
+        }),
+    )
+}
+
+#[test]
+fn a_large_edit_reaches_an_owner_whose_session_accepts_it() {
+    let (mut owner, mut guest) = driver_pair(TransportConfig::default());
+    let frame = large_submit_frame("session-xl-1");
+    let start = Instant::now();
+    guest.queue_frame(&frame, start).unwrap();
+    while start.elapsed() < Duration::from_secs(30) {
+        guest.poll(Instant::now()).unwrap();
+        if let Some(DriverEvent::Frame {
+            frame: received, ..
+        }) = owner.poll(Instant::now()).unwrap().event
+        {
+            assert!(received == frame);
+            return;
+        }
+    }
+    panic!("large edit did not arrive");
+}
+
+#[test]
+fn a_large_edit_is_not_sent_to_other_owners_or_to_guests() {
+    let now = Instant::now();
+    let (_owner, mut guest) = driver_pair(TransportConfig::default());
+    assert!(guest
+        .queue_frame(&large_submit_frame("session-1"), now)
+        .is_err());
+
+    let (mut owner, mut guest) = driver_pair(TransportConfig::default());
+    owner
+        .queue_frame(&large_submit_frame("session-xl-1"), now)
+        .unwrap();
+    for _ in 0..1_000 {
+        owner.poll(now).unwrap();
+        match guest.poll(now) {
+            Err(RuntimeError::ForbiddenInboundClass(TransferClass::LargeTxn)) => return,
+            Ok(_) => std::thread::yield_now(),
+            Err(error) => panic!("unexpected guest failure: {error}"),
+        }
+    }
+    panic!("guest did not reject the edit");
 }
 
 #[test]

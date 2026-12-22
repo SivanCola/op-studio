@@ -1,8 +1,9 @@
 use std::time::Duration;
 
 use op_collab::{
-    WireLimits, MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES, MAX_IDENTIFIER_BYTES, MAX_OPS_PER_TXN,
-    MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH, MAX_VALIDATION_NODE_VISITS_PER_TXN,
+    WireLimits, MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES, MAX_IDENTIFIER_BYTES, MAX_LARGE_TXN_BYTES,
+    MAX_OPS_PER_TXN, MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH,
+    MAX_VALIDATION_NODE_VISITS_PER_TXN,
 };
 
 use crate::ConfigError;
@@ -15,6 +16,8 @@ pub const MAX_CONTROL_TRANSFER_BYTES: usize = 64 * 1024;
 pub const MAX_TICKET_TRANSFER_BYTES: usize = 64 * 1024;
 pub const MAX_TICKET_BYTES: usize = 48 * 1024;
 pub const MAX_TXN_TRANSFER_BYTES: usize = 4 * 1024 * 1024;
+/// A Submit in a session whose owner accepts large edits.
+pub const MAX_LARGE_TXN_TRANSFER_BYTES: usize = MAX_LARGE_TXN_BYTES as usize + 32 * 1024;
 pub const MAX_SNAPSHOT_TRANSFER_BYTES: usize = 64 * 1024 * 1024;
 
 /// Leaves room for escaped session/participant/peer identifiers and the
@@ -63,6 +66,7 @@ pub const DEFAULT_GLOBAL_INBOUND_REASSEMBLY_BYTES: usize = 128 * 1024 * 1024;
 // relations between constants, so they belong at compile time — a runtime test
 // would only assert what the compiler already knows.
 const _: () = assert!(DEFAULT_GLOBAL_INBOUND_REASSEMBLY_BYTES >= MAX_SNAPSHOT_TRANSFER_BYTES);
+const _: () = assert!(MAX_LARGE_TXN_TRANSFER_BYTES <= MAX_SNAPSHOT_TRANSFER_BYTES);
 const _: () = assert!(DEFAULT_GLOBAL_INBOUND_REASSEMBLY_BYTES <= DEFAULT_GLOBAL_QUEUED_BYTES);
 pub const MAX_CONFIGURED_CONNECTIONS: usize = 256;
 pub const MAX_CONFIGURED_QUEUE_ITEMS: usize = 1_024;

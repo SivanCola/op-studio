@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use actor::{
-    random_identifier, set_guest_ui, set_owner_ui, EditorActor, GuestActor, OwnerActor,
+    random_session_id, set_guest_ui, set_owner_ui, EditorActor, GuestActor, OwnerActor,
     PendingGuestAdmission,
 };
 use admission::PendingOwnerAdmissions;
@@ -420,7 +420,7 @@ impl CollabRuntime {
             None
         };
         self.leave(host);
-        let session_id = SessionId::from(random_identifier("session")?);
+        let session_id = random_session_id()?;
         let epoch = random_epoch()?;
         host.editor_state_mut()
             .editor_ui

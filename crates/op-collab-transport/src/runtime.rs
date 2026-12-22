@@ -521,13 +521,19 @@ impl<S: Read + Write> SecureConnection<S> {
         }
     }
 
-    fn ensure_inbound_transfer_allowed(&self, class: TransferClass) -> Result<(), RuntimeError> {
+    pub(crate) fn ensure_inbound_transfer_allowed(
+        &self,
+        class: TransferClass,
+    ) -> Result<(), RuntimeError> {
         let Some(role) = self.admission.role() else {
             return Ok(());
         };
-        if InboundFrameDirection::from_remote_role(role) == InboundFrameDirection::GuestToOwner
-            && class == TransferClass::Snapshot
-        {
+        let forbidden = match role {
+            Role::Owner => class == TransferClass::LargeTxn,
+            Role::Editor => class == TransferClass::Snapshot,
+            Role::Viewer => matches!(class, TransferClass::Snapshot | TransferClass::LargeTxn),
+        };
+        if forbidden {
             return Err(RuntimeError::ForbiddenInboundClass(class));
         }
         Ok(())
