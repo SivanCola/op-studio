@@ -157,6 +157,7 @@ pub mod motion_timeline_transitions;
 pub mod mutators;
 pub mod node_batch;
 pub mod node_defaults;
+pub mod node_extras;
 pub mod node_id;
 mod page_facts;
 pub mod page_groups;
