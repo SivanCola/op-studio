@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/op-studio-web-sdk-vue",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Vue 3 adapter for the OP Studio read-only web viewer SDK",
   "license": "MIT",
   "type": "module",
