@@ -17,7 +17,7 @@ use crate::widgets::icons::{draw_icon, Icon};
 use crate::{Color, Point2D, Rect, RenderBackend};
 use jian_kit::{paint_element_into, Separator};
 use jian_ops_schema::node::PenNode;
-use op_editor_core::walkers::find_node;
+use op_editor_core::node_batch::find_nodes;
 use op_editor_core::{AlignAction, BooleanOp, EditorState};
 
 pub const ALIGN_TOOLBAR_HEIGHT: f32 = 36.0;
@@ -365,12 +365,9 @@ pub(super) fn can_boolean_op(state: &EditorState) -> bool {
     if state.selection.len() < 2 {
         return false;
     }
-    let children = state.active_children();
-    state.selection.set.iter().all(|id| {
-        find_node(children, id)
-            .map(boolean_supported_node)
-            .unwrap_or(false)
-    })
+    find_nodes(state.active_children(), &state.selection.set)
+        .into_iter()
+        .all(|found| found.is_some_and(|found| boolean_supported_node(found.node)))
 }
 
 fn boolean_supported_node(node: &PenNode) -> bool {

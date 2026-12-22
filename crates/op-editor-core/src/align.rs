@@ -51,13 +51,7 @@ impl EditorState {
     /// Returns true when at least one node moved; pushes history
     /// only on real motion.
     pub fn align_selected(&mut self, action: AlignAction) -> bool {
-        let editable: Vec<NodeId> = self
-            .selection
-            .set
-            .iter()
-            .filter(|id| self.is_editable(id))
-            .cloned()
-            .collect();
+        let editable = self.editable_ids(&self.selection.set);
         if editable.is_empty() {
             return false;
         }

@@ -302,14 +302,9 @@ fn apply_live_drag_preview_plan(
 /// the doc never moved, then snap back on the release-time
 /// reconversion.
 pub fn drag_scene_translate_ids(state: &EditorState) -> Vec<String> {
-    let children = state.active_children();
     state
-        .selection
-        .set
+        .freely_movable_ids(&state.selection.set)
         .iter()
-        .filter(|id| {
-            state.is_editable(id) && !op_editor_core::walkers::is_flow_child_of_flex(children, id)
-        })
         .map(|id| id.as_str().to_string())
         .collect()
 }

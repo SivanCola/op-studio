@@ -436,13 +436,7 @@ impl EditorState {
         // built below borrows these local `NodeId`s instead, so it can
         // coexist with the `&mut self` borrow `active_children_mut()`
         // needs.
-        let editable: Vec<NodeId> = self
-            .selection
-            .set
-            .iter()
-            .filter(|id| self.is_editable(id))
-            .cloned()
-            .collect();
+        let editable = self.editable_ids(&self.selection.set);
         if editable.is_empty() {
             return false;
         }
@@ -469,23 +463,17 @@ impl EditorState {
         if self.selection.set.is_empty() {
             return false;
         }
-        let (deletable, kept): (Vec<NodeId>, Vec<NodeId>) = self
-            .selection
-            .set
-            .iter()
-            .cloned()
-            .partition(|id| self.is_subtree_unlocked(id));
-        if deletable.is_empty() {
-            return false;
-        }
-        let children = self.active_children_mut();
-        let mut removed_any = false;
-        for id in &deletable {
-            if walkers::remove_from_children(children, id) {
-                removed_any = true;
+        let (mut deletable, mut kept) = (Vec::new(), Vec::new());
+        let found = crate::node_batch::find_nodes(self.active_children(), &self.selection.set);
+        for (id, found) in self.selection.set.iter().zip(found) {
+            if found.is_some_and(|found| subtree_unlocked(found.node)) {
+                deletable.push(id.clone());
+            } else {
+                kept.push(id.clone());
             }
         }
-        if removed_any {
+        let targets: HashSet<&str> = deletable.iter().map(NodeId::as_str).collect();
+        if crate::node_batch::remove_nodes(self.active_children_mut(), &targets) {
             self.remove_detached_annotations();
             self.selection.set = kept;
             self.selection.anchor = self.selection.set.last().cloned().unwrap_or(NodeId::NONE);
@@ -716,7 +704,7 @@ fn free_node_mut<'a>(
 }
 
 /// True when a node is editable — not hidden, not locked.
-fn node_editable(node: &PenNode) -> bool {
+pub(crate) fn node_editable(node: &PenNode) -> bool {
     let base = node.base();
     base.visible.unwrap_or(true) && !base.locked.unwrap_or(false)
 }

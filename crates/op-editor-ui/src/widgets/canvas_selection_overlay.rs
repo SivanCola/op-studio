@@ -87,12 +87,21 @@ pub(super) fn paint_multi_selection_overlays(
         return;
     }
     let selected: HashSet<&str> = selected_ids.iter().map(String::as_str).collect();
+    // Selecting whole boards is common, and then nothing below them matters.
+    let selected_roots = roots
+        .iter()
+        .filter(|root| selected.contains(root.id.as_str()))
+        .count();
+    let descend = selected_roots < selected.len();
     let mut union_rect = None;
     for root in roots {
+        if !descend && !selected.contains(root.id.as_str()) {
+            continue;
+        }
         let mut transforms = Vec::new();
         union_rect = union_optional_rects(
             union_rect,
-            paint_selected_subtree(cx, root, &selected, input, &mut transforms),
+            paint_selected_subtree(cx, root, &selected, input, &mut transforms, descend),
         );
     }
     if let (Some(world_rect), Some(label)) = (union_rect, input.selection_label) {
@@ -106,6 +115,7 @@ fn paint_selected_subtree(
     selected: &HashSet<&str>,
     input: &SelectionPaintInput<'_>,
     transforms: &mut Vec<OverlayTransform>,
+    descend: bool,
 ) -> Option<Rect> {
     let pushed = push_node_transform(node, input, transforms);
     let mut union_rect = None;
@@ -113,10 +123,10 @@ fn paint_selected_subtree(
         union_rect = selection_world_rect(node, input);
         paint_selected_node(cx, node, input, false, transforms);
     }
-    for child in &node.children {
+    for child in node.children.iter().filter(|_| descend) {
         union_rect = union_optional_rects(
             union_rect,
-            paint_selected_subtree(cx, child, selected, input, transforms),
+            paint_selected_subtree(cx, child, selected, input, transforms, true),
         );
     }
     if pushed {

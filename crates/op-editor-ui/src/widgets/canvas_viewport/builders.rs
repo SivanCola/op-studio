@@ -290,6 +290,8 @@ fn collect_frame_labels(state: &EditorState) -> Vec<FrameLabel> {
         b: 0.969,
         a: 1.0,
     }; // #9281f7
+    let selected: std::collections::HashSet<&str> =
+        state.selection.set.iter().map(|id| id.as_str()).collect();
     state
         .active_children()
         .iter()
@@ -302,7 +304,7 @@ fn collect_frame_labels(state: &EditorState) -> Vec<FrameLabel> {
             let id = op_editor_core::NodeId::new(node.base().id.clone());
             let generating = matches!(node, PenNode::Frame(_))
                 && op_editor_core::agent_indicators::is_frame_generating(node.base().id.as_str());
-            let color = if generating || state.selection.contains(&id) {
+            let color = if generating || selected.contains(id.as_str()) {
                 theme.primary
             } else {
                 match node {

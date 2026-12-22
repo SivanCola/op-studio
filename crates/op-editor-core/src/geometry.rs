@@ -8,7 +8,6 @@
 
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
-use crate::walkers::find_node;
 use jian_ops_schema::node::PenNode;
 
 /// An axis-aligned document-space rectangle. f64 to line up with the
@@ -92,9 +91,10 @@ pub fn union_of(rects: impl Iterator<Item = DocRect>) -> DocRect {
 /// forest. `None` when no id resolves to a node with real area.
 pub fn union_aggregate_bounds(children: &[PenNode], ids: &[NodeId]) -> Option<DocRect> {
     let rect = union_of(
-        ids.iter()
-            .filter_map(|id| find_node(children, id))
-            .map(aggregate_bounds),
+        crate::node_batch::find_nodes(children, ids)
+            .into_iter()
+            .flatten()
+            .map(|found| aggregate_bounds(found.node)),
     );
     if rect.is_empty() {
         None
