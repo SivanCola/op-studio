@@ -46,14 +46,11 @@ jobs:
             runner: macos-latest
             target: aarch64-apple-darwin
             cross: false
-            # macos-13 (Intel runners) deprecated; build x86_64-apple-darwin via
-            # cross-compile from Apple Silicon. cargo build/check run; no test
-            # since binary arch ≠ host arch.
-          - label: macos-x86_64
-            runner: macos-latest
-            target: x86_64-apple-darwin
-            cross: false
-            check_only: true
+            # GitHub retired its Intel Macs, so x86_64-apple-darwin is
+            # cross-checked from Apple Silicon. It shares this job because
+            # Apple Silicon runners are scarce and a job of its own can time
+            # out waiting for one. No tests: binary arch ≠ host arch.
+            also_check: x86_64-apple-darwin
           - label: linux-x86_64
             runner: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -82,7 +79,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.94'
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.target }}${{ matrix.also_check && format(',{0}', matrix.also_check) || '' }}
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
@@ -136,7 +133,7 @@ jobs:
       - name: Build examples (host, spec §1.2 acceptance #7)
         if: matrix.cross == false && matrix.check_only != true
         run: cargo build --examples --workspace --target ${{ matrix.target }} --release
-      - name: Check (cross-arch host, e.g. macos-x86_64 from Apple Silicon)
+      - name: Check (cross-arch host, e.g. windows-aarch64 from x86_64)
         if: matrix.check_only == true
         run: cargo check --workspace --target ${{ matrix.target }}
       - name: Test (host, Linux)
@@ -173,6 +170,10 @@ jobs:
       - name: Test (host, macOS — parallel)
         if: matrix.cross == false && matrix.check_only != true && runner.os == 'macOS'
         run: cargo test --workspace --target ${{ matrix.target }}
+      # Runs even when the tests above fail, so one arch never hides the other.
+      - name: Check (second arch on the same runner)
+        if: ${{ !cancelled() && matrix.also_check }}
+        run: cargo check --workspace --target ${{ matrix.also_check }}
       # Windows: run tests via cargo-nextest with per-process isolation and
       # serial execution so platform font/graphics resources never collide on
       # headless Windows runners. Doctests run separately (nextest doesn't
