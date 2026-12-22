@@ -22,9 +22,15 @@ use op_editor_core::scene_vars::VariableTable;
 #[derive(Default)]
 pub struct SceneBuildCache {
     last: Option<BuiltInputs>,
-    // The host has patched the live geometry in place. Reconcile the
-    // moved board from the canonical document on the next dirty refresh.
-    translation: Option<(op_editor_core::NodeId, u64)>,
+    // The host has patched the live geometry of these nodes in place.
+    // Reconcile the boards holding them from the canonical document on the
+    // next dirty refresh.
+    translation: Option<(Vec<String>, u64)>,
+    /// Document roots behind the current scene, once an edit needed them.
+    retained: Option<crate::scene_reconcile::RetainedRoots>,
+    /// The last edit had nothing to compare against; keep the next build's
+    /// roots so a run of edits without undo entries does not stay slow.
+    retain_next: bool,
 }
 
 /// Every value `editor_state_to_active_page_layout_scene` reads off the
@@ -83,7 +89,53 @@ impl SceneBuildCache {
         }
         let scene = crate::editor_state_to_active_page_layout_scene(state);
         self.last = Some(inputs);
+        self.retained = std::mem::take(&mut self.retain_next)
+            .then(|| crate::scene_reconcile::RetainedRoots::capture(state));
         Some(scene)
+    }
+
+    /// Bring `scene` up to date with a document edit by laying out only the
+    /// page roots it touched. Every root has its own layout engine, so the
+    /// result equals a full build. Returns `None`, leaving `scene` alone, when
+    /// that cannot be guaranteed; the caller then runs
+    /// [`maybe_rebuild`](Self::maybe_rebuild).
+    pub fn reconcile_edit(
+        &mut self,
+        state: &op_editor_core::EditorState,
+        scene: &mut LayoutScene,
+    ) -> Option<crate::SceneEdit> {
+        let last = self.last.as_ref()?;
+        let mut inputs = BuiltInputs::new(state);
+        let revision = std::mem::replace(&mut inputs.document_revision, last.document_revision);
+        if &inputs != last
+            || (revision == last.document_revision && self.translation.is_none())
+            || state.editor_ui.workspace.visible
+        {
+            return None;
+        }
+        let base = match self.retained.take() {
+            Some(retained) => Some(retained),
+            None => {
+                crate::scene_reconcile::RetainedRoots::from_history(state, last.document_revision)
+            }
+        };
+        let Some(base) = base else {
+            self.retain_next = true;
+            return None;
+        };
+        let moved = self.translation.as_ref().map(|(ids, _)| ids.as_slice());
+        let (edit, retained) = crate::scene_reconcile::reconcile(
+            state,
+            scene,
+            base,
+            moved.unwrap_or_default(),
+            &inputs.var_table,
+        )?;
+        inputs.document_revision = revision;
+        self.last = Some(inputs);
+        self.translation = None;
+        self.retained = Some(retained);
+        Some(edit)
     }
 
     /// A 3D pose is stored solely in the model widget's string. Updating
@@ -133,18 +185,23 @@ impl SceneBuildCache {
             return false;
         };
         raw.clone_into(value);
+        self.retained = None;
         inputs.document_revision = state.document_revision();
         self.last = Some(inputs);
         true
     }
 
-    /// Record only an uninterrupted sequence of single-node translations.
-    /// All other edits, including undo and reparenting, require a full build.
-    pub fn note_translation(&mut self, state: &op_editor_core::EditorState, previous: u64) {
+    /// Record an uninterrupted sequence of translations of the same nodes,
+    /// already applied to the scene in place. Anything else forgets the build.
+    pub fn note_translation(
+        &mut self,
+        state: &op_editor_core::EditorState,
+        previous: u64,
+        ids: &[String],
+    ) {
         let Some(last) = &self.last else { return };
-        let id = &state.selection.anchor;
         let matches = match &self.translation {
-            Some((moved, revision)) => moved == id && *revision == previous,
+            Some((moved, revision)) => moved == ids && *revision == previous,
             None => last.document_revision == previous,
         };
         if !matches
@@ -154,7 +211,10 @@ impl SceneBuildCache {
             self.invalidate();
             return;
         }
-        self.translation = Some((id.clone(), state.document_revision()));
+        match &mut self.translation {
+            Some((_, revision)) => *revision = state.document_revision(),
+            None => self.translation = Some((ids.to_vec(), state.document_revision())),
+        }
     }
 
     /// Each page root has its own layout engine. Rebuild just that root
@@ -167,7 +227,8 @@ impl SceneBuildCache {
         scene: &mut LayoutScene,
     ) -> Option<usize> {
         use op_editor_core::PenNodeExt;
-        let (id, revision) = self.translation.as_ref()?;
+        let (ids, revision) = self.translation.as_ref()?;
+        let [id] = ids.as_slice() else { return None };
         if *revision != state.document_revision() || state.editor_ui.workspace.visible {
             return None;
         }
@@ -188,7 +249,7 @@ impl SceneBuildCache {
         let index = page
             .children
             .iter()
-            .position(|root| root.find(id.as_str()).is_some())?;
+            .position(|root| root.find(id).is_some())?;
         let root = &roots[index];
         if root.id_str() != page.children[index].id {
             return None;
@@ -213,6 +274,9 @@ impl SceneBuildCache {
         );
         inputs.document_revision = *revision;
         self.translation = None;
+        if let Some(retained) = &mut self.retained {
+            retained.replace(index, root);
+        }
         self.last = Some(inputs);
         Some(index)
     }
@@ -225,6 +289,8 @@ impl SceneBuildCache {
     pub fn invalidate(&mut self) {
         self.last = None;
         self.translation = None;
+        self.retained = None;
+        self.retain_next = false;
     }
 }
 
@@ -340,7 +406,8 @@ mod tests {
         let translate = |cache: &mut SceneBuildCache, state: &mut EditorState| {
             let previous = state.document_revision();
             assert!(state.translate_selected(1.5, -2.25));
-            cache.note_translation(state, previous);
+            let ids = [state.selection.anchor.as_str().to_string()];
+            cache.note_translation(state, previous, &ids);
         };
         translate(&mut cache, &mut state);
         translate(&mut cache, &mut state);

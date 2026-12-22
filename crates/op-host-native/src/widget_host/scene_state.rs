@@ -57,6 +57,22 @@ impl WidgetHostNative {
                     .reconcile_model_pose(&self.editor_state, &mut self.layout_scene)
             {
                 self.drop_pan_cache();
+            } else if let Some(edit) = self
+                .preview
+                .is_none()
+                .then(|| {
+                    self.scene_cache
+                        .reconcile_edit(&self.editor_state, &mut self.layout_scene)
+                })
+                .flatten()
+            {
+                self.canvas_drop_index = None;
+                match edit.rebuilt.as_slice() {
+                    [root] if edit.same_roots && self.node_drag.is_none() => {
+                        self.finish_drag_layer(*root)
+                    }
+                    _ => self.drop_pan_cache(),
+                }
             } else if let Some(scene) = self.scene_cache.maybe_rebuild(&self.editor_state) {
                 self.canvas_drop_index = None;
                 self.layout_scene = scene;

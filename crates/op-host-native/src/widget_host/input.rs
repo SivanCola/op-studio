@@ -226,13 +226,18 @@ impl WidgetHostNative {
                 let moved =
                     self.layout_scene
                         .translate_nodes(&ids, scene_dx as f32, scene_dy as f32);
+                if moved {
+                    self.scene_cache.note_translation(
+                        &self.editor_state,
+                        revision_before_activation,
+                        &ids,
+                    );
+                }
                 if single && moved {
                     if let Some(index) = &mut self.canvas_drop_index {
                         index.note_translation(previous_revision, &self.editor_state);
                     }
-                    self.scene_cache
-                        .note_translation(&self.editor_state, revision_before_activation);
-                } else {
+                } else if !moved {
                     self.scene_cache.invalidate();
                 }
             } else if translated {

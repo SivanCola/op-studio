@@ -107,6 +107,28 @@ impl SharedDoc {
         doc
     }
 
+    /// Shared top-level nodes [`crate::EditorState::active_children`] would
+    /// have read when this was captured with `active_page_index`.
+    pub fn active_children(&self, active_page_index: usize) -> &[Arc<PenNode>] {
+        match self.page_children.len() {
+            0 => &self.root_children,
+            pages => &self.page_children[active_page_index.min(pages - 1)],
+        }
+    }
+
+    /// Id of the page [`Self::active_children`] resolves `active_page_index`
+    /// to, when the document has pages.
+    pub fn page_id(&self, active_page_index: usize) -> Option<&str> {
+        let pages = self.skeleton.pages.as_ref()?;
+        let last = pages.len().checked_sub(1)?;
+        Some(&pages[active_page_index.min(last)].id)
+    }
+
+    /// The document's theme axes, as carried by the skeleton.
+    pub fn themes(&self) -> Option<&BTreeMap<String, Vec<String>>> {
+        self.skeleton.themes.as_ref()
+    }
+
     /// The document's variable table, as carried by the skeleton.
     pub fn variables(&self) -> Option<&BTreeMap<String, VariableDefinition>> {
         self.skeleton.variables.as_ref()

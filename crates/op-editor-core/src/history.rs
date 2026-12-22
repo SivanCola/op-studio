@@ -177,6 +177,15 @@ impl EditorState {
         self.mark_document_changed();
     }
 
+    /// The undo or redo entry captured at document revision `revision`.
+    pub fn history_snapshot_at(&self, revision: u64) -> Option<&EditorSnapshot> {
+        let History { past, future } = &self.history;
+        past.iter()
+            .rev()
+            .chain(future.iter().rev())
+            .find(|snapshot| snapshot.revision == revision)
+    }
+
     /// Push the current state before a transactional edit.
     pub fn commit_history(&mut self) {
         let snapshot = self.snapshot_for_history();

@@ -4,13 +4,14 @@ use op_editor_core::PenNodeExt;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-fn owned(nodes: &[PenNode]) -> bool {
+/// Whether any node belongs to a generated table.
+pub(crate) fn any_owned(nodes: &[PenNode]) -> bool {
     nodes.iter().any(|node| {
         node.base()
             .explain
             .as_deref()
             .is_some_and(|s| s.starts_with(op_editor_core::table_filter_contract::TABLE_MARKER))
-            || node.children().is_some_and(|kids| owned(kids))
+            || node.children().is_some_and(|kids| any_owned(kids))
     })
 }
 fn evaluate(
@@ -68,7 +69,7 @@ pub(crate) fn roots(
     doc: &jian_ops_schema::PenDocument,
     paged: bool,
 ) -> Option<Vec<PenNode>> {
-    if !owned(roots) {
+    if !any_owned(roots) {
         return None;
     }
     let state = jian_core::state::StateGraph::new(std::rc::Rc::new(

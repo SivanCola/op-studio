@@ -53,6 +53,7 @@ impl WidgetHost {
     ) -> Option<bool> {
         use op_editor_ui::widgets::host_residual_bridge::{HostResidualExt, NodeDragSlotStep};
         let mut active = self.node_drag?;
+        let previous_revision = self.editor_state.document_revision();
         let zoom = match self.step_node_drag_into_shared(&mut active, x, y, NODE_DRAG_THRESHOLD_PX)
         {
             NodeDragSlotStep::Ready { zoom } => zoom,
@@ -82,13 +83,16 @@ impl WidgetHost {
             // (`editor_state_dirty`).
             if !self.editor_state_dirty {
                 let ids = drag_flow::drag_scene_translate_ids(&self.editor_state);
-                let _ = self.layout_scene.translate_nodes(&ids, dx, dy);
-                // The scene is now patched away from the last cached build while
-                // `scene_cache.last` still holds the pre-drag inputs. Invalidate
-                // so a later refresh always rebuilds — otherwise a doc returning
-                // to the cached value (undo, or dirty flipping mid-drag) would
-                // skip the rebuild and leave this stale patch on screen.
-                self.scene_cache.invalidate();
+                // The scene is now patched away from the last cached build.
+                // Tell the cache which nodes moved so the next refresh always
+                // lays their boards out again, even when the document returned
+                // to the cached value (undo, or dirty flipping mid-drag).
+                if self.layout_scene.translate_nodes(&ids, dx, dy) {
+                    self.scene_cache
+                        .note_translation(&self.editor_state, previous_revision, &ids);
+                } else {
+                    self.scene_cache.invalidate();
+                }
             } else {
                 self.mark_dirty();
             }
