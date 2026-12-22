@@ -242,6 +242,7 @@ pub(crate) fn node_payload_to_scene(
         kind: str_to_kind(&node.kind),
         bounds,
         aggregate_bounds_cache,
+        hit_reach: Default::default(),
         // Carried so the image and canonical fill-stack painters can apply
         // direct paint opacity; legacy fill/stroke/gradient/shadow fields
         // already have `paint_opacity` folded into their alpha below.

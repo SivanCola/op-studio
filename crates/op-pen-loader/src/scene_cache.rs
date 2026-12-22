@@ -87,7 +87,8 @@ impl SceneBuildCache {
         if self.translation.take().is_none() && self.last.as_ref() == Some(&inputs) {
             return None;
         }
-        let scene = crate::editor_state_to_active_page_layout_scene(state);
+        let mut scene = crate::editor_state_to_active_page_layout_scene(state);
+        scene.track_hit_reach();
         self.last = Some(inputs);
         self.retained = std::mem::take(&mut self.retain_next)
             .then(|| crate::scene_reconcile::RetainedRoots::capture(state));
@@ -131,6 +132,7 @@ impl SceneBuildCache {
             moved.unwrap_or_default(),
             &inputs.var_table,
         )?;
+        scene.track_hit_reach();
         inputs.document_revision = revision;
         self.last = Some(inputs);
         self.translation = None;
@@ -272,6 +274,7 @@ impl SceneBuildCache {
             &inputs.var_table,
             1.0,
         );
+        scene.track_hit_reach();
         inputs.document_revision = *revision;
         self.translation = None;
         if let Some(retained) = &mut self.retained {

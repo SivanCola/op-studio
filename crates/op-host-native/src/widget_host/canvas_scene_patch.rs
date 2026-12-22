@@ -102,11 +102,13 @@ fn patch_node_bounds(nodes: &mut [SceneNode], id: &str, bounds: Rect) -> bool {
     for node in nodes {
         if node.id == id {
             node.bounds = bounds;
+            node.forget_hit_reach();
             node.aggregate_bounds_cache =
                 SceneNode::compute_aggregate_bounds(bounds, &node.children);
             return true;
         }
         if patch_node_bounds(&mut node.children, id, bounds) {
+            node.forget_hit_reach();
             node.aggregate_bounds_cache =
                 SceneNode::compute_aggregate_bounds(node.bounds, &node.children);
             return true;
@@ -130,9 +132,11 @@ fn patch_node_rotation(nodes: &mut [SceneNode], id: &str, rotation: f32) -> bool
     for node in nodes {
         if node.id == id {
             node.rotation = rotation;
+            node.forget_hit_reach();
             return true;
         }
         if patch_node_rotation(&mut node.children, id, rotation) {
+            node.forget_hit_reach();
             return true;
         }
     }
