@@ -573,7 +573,7 @@ struct TabPositionSnapshot {
 struct NodePositionSnapshot {
     path: Vec<usize>,
     name: Option<String>,
-    events: Option<jian_ops_schema::events::EventHandlers>,
+    events: Option<Box<jian_ops_schema::events::EventHandlers>>,
 }
 
 fn snapshot_tab_position(node: &PenNode) -> TabPositionSnapshot {
@@ -593,7 +593,7 @@ fn collect_position_metadata(
     out.push(NodePositionSnapshot {
         path: path.clone(),
         name: node.base().name.clone(),
-        events: node.events().cloned(),
+        events: node.events().cloned().map(Box::new),
     });
     for (index, child) in node.children().into_iter().flatten().enumerate() {
         path.push(index);
@@ -664,7 +664,7 @@ fn clear_position_metadata(node: &mut PenNode) {
     }
 }
 
-fn set_events(node: &mut PenNode, events: Option<jian_ops_schema::events::EventHandlers>) {
+fn set_events(node: &mut PenNode, events: Option<Box<jian_ops_schema::events::EventHandlers>>) {
     match node {
         PenNode::Frame(n) => n.events = events,
         PenNode::Group(n) => n.events = events,

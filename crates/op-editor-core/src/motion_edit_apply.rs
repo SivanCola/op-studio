@@ -321,9 +321,10 @@ impl EditorState {
             };
             let base = node.base_mut();
             let animations = (!motion.animations.is_empty()).then_some(motion.animations);
-            if base.animations != animations || base.transition != motion.transition {
+            let transition = motion.transition.map(Box::new);
+            if base.animations != animations || base.transition != transition {
                 base.animations = animations;
-                base.transition = motion.transition;
+                base.transition = transition;
                 changed = true;
             }
         }
