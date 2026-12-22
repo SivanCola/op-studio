@@ -31,25 +31,21 @@ impl Finish {
         Self::Pearl,
         Self::Lace,
     ];
-    pub fn label(self, zh: bool) -> &'static str {
-        let pair = [
-            ("Plain", "纯色"),
-            ("Stone", "石材"),
-            ("Gold", "鎏金"),
-            ("Iron", "玄铁"),
-            ("Timber", "木纹"),
-            ("Glaze", "釉面"),
-            ("Snow", "积雪"),
-            ("Silk", "丝绸"),
-            ("Fur", "绒毛"),
-            ("Satin", "绸缎"),
-            ("Pearl", "珍珠"),
-            ("Lace", "蕾丝"),
-        ][self as usize];
-        if zh {
-            pair.1
-        } else {
-            pair.0
+    /// Locale key of the finish's name.
+    pub fn label_key(self) -> &'static str {
+        match self {
+            Self::Plain => "model3d.finish.plain",
+            Self::Stone => "model3d.finish.stone",
+            Self::Gold => "model3d.finish.gold",
+            Self::Iron => "model3d.finish.iron",
+            Self::Timber => "model3d.finish.timber",
+            Self::Glaze => "model3d.finish.glaze",
+            Self::Snow => "model3d.finish.snow",
+            Self::Silk => "model3d.finish.silk",
+            Self::Fur => "model3d.finish.fur",
+            Self::Satin => "model3d.finish.satin",
+            Self::Pearl => "model3d.finish.pearl",
+            Self::Lace => "model3d.finish.lace",
         }
     }
     pub fn preset(self) -> [f32; 4] {

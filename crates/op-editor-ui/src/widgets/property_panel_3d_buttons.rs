@@ -6,7 +6,7 @@ pub(super) fn button(
     m: &Model3d,
     r: Rect,
     c: C,
-    zh: bool,
+    locale: Locale,
     disabled: bool,
 ) {
     let part = &m.parts[m.active];
@@ -15,7 +15,7 @@ pub(super) fn button(
     } else {
         t.foreground
     };
-    let word = |en, cn| dual(zh, en, cn);
+    let word = |key| translate(locale, key);
     match c {
         C::Previous | C::Next | C::Visibility | C::Lock => {
             let (glyph, marked) = match c {
@@ -33,9 +33,9 @@ pub(super) fn button(
         }
         C::Add | C::Duplicate | C::Remove => {
             let (i, s) = match c {
-                C::Add => (Icon::Plus, word("Add", "添加")),
-                C::Duplicate => (Icon::Copy, word("Copy", "复制")),
-                _ => (Icon::Trash, word("Delete", "删除")),
+                C::Add => (Icon::Plus, word("model3d.add")),
+                C::Duplicate => (Icon::Copy, word("model3d.copy")),
+                _ => (Icon::Trash, word("model3d.delete")),
             };
             cx.backend.stroke_round_rect(r, 7., t.border, 1.);
             glyph_label(cx, r, i, s, fg);
@@ -44,18 +44,18 @@ pub(super) fn button(
             cx,
             r,
             Icon::RotateCw,
-            word("Reset", "复位"),
+            word("model3d.reset"),
             t.muted_foreground,
         ),
         C::Spin | C::Shadows | C::Softbox => {
             let (s, on) = if c == C::Softbox {
-                (word("Softbox lighting", "柔光棚灯"), m.softbox)
+                (word("model3d.softbox"), m.softbox)
             } else if c == C::Spin {
-                (word("Spin", "自转"), m.spin)
+                (word("model3d.spin"), m.spin)
             } else {
-                (word("Shadows", "阴影"), m.shadows)
+                (word("model3d.shadows"), m.shadows)
             };
-            text(cx, slot(r, 2., r.size.x - 37.), s, fg, 12., 0., false);
+            label_text(cx, slot(r, 2., r.size.x - 37.), s, fg, 12., 0., false);
             let track = Rect::xywh(r.origin.x + r.size.x - 33., center(r).y - 8., 30., 16.);
             cx.backend
                 .fill_round_rect(track, 8., if on { t.primary } else { t.input });
@@ -94,10 +94,10 @@ pub(super) fn button(
                     t.muted
                 },
             );
-            text(
+            label_text(
                 cx,
                 r,
-                f.label(zh),
+                word(f.label_key()),
                 if selected { t.primary } else { fg },
                 11.,
                 0.5,
@@ -107,9 +107,9 @@ pub(super) fn button(
         C::Sculpt(relief) => {
             cx.backend.fill_round_rect(r, 6., t.muted);
             let (glyph, label) = if relief {
-                (Icon::Layers, word("Relief", "浮雕"))
+                (Icon::Layers, word("model3d.relief"))
             } else {
-                (Icon::PenTool, word("Sweep", "曲线扫掠"))
+                (Icon::PenTool, word("model3d.sweep"))
             };
             glyph_label(cx, r, glyph, label, fg);
         }
@@ -125,13 +125,13 @@ pub(super) fn button(
                     t.muted
                 },
             );
-            let (en, cn, path) = KINDS[kind as usize];
-            let label = word(en, cn);
+            let (key, path) = KINDS[kind as usize];
+            let label = word(key);
             let label_w = text_metrics::measure_chrome(cx.backend, label, 11.);
             let dx = ((r.size.x - label_w - 20.) * 0.5).max(4.);
             cx.backend
                 .stroke_svg_path(path, r.origin + Point2D::new(dx, 7.), 15., ink, 1.35);
-            text(
+            label_text(
                 cx,
                 slot(r, dx + 20., r.size.x - dx - 22.),
                 label,

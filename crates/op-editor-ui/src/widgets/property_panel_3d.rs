@@ -7,6 +7,7 @@ use op_editor_core::{
     model3d::{Control3d as C, Model3d, Solid, SWATCHES},
     Locale,
 };
+use op_i18n::{translate, translate_with};
 
 use super::{
     icons::{draw_icon, Icon},
@@ -20,35 +21,29 @@ use op_editor_core::{
 pub const SUMMARY_HEIGHT: f32 = 54.;
 const GAP: f32 = 6.;
 const SHAPES_H: f32 = 106.;
-const KINDS: [(&str, &str, &str); 6] = [
+const KINDS: [(&str, &str); 6] = [
     (
-        "Box",
-        "方块",
+        "model3d.box",
         "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10",
     ),
     (
-        "Ball",
-        "球体",
+        "model3d.ball",
         "M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20M6 10q1-4 5-4",
     ),
     (
-        "Cylinder",
-        "圆柱",
+        "model3d.cylinder",
         "M4 6a8 4 0 1 1 16 0 8 4 0 1 1-16 0M4 6v12a8 4 0 0 0 16 0V6",
     ),
     (
-        "Cone",
-        "圆锥",
+        "model3d.cone",
         "M3 18L12 2l9 16M3 18a9 4 0 1 1 18 0 9 4 0 1 1-18 0",
     ),
     (
-        "Ring",
-        "圆环",
+        "model3d.ring",
         "M12 4a10 8 0 1 1 0 16 10 8 0 1 1 0-16M12 9a4 3 0 1 1 0 6 4 3 0 1 1 0-6",
     ),
     (
-        "Pill",
-        "胶囊",
+        "model3d.pill",
         "M4 12l8-8a5.66 5.66 0 0 1 8 8l-8 8a5.66 5.66 0 0 1-8-8zM8 8l8 8",
     ),
 ];
@@ -356,26 +351,36 @@ fn text(cx: &mut PaintCx<'_>, r: Rect, s: &str, fg: Color, size: f32, align: f32
         r.origin + Point2D::new((r.size.x - w) * align, r.size.y / 2. + size * 0.34),
     );
 }
-fn dual(zh: bool, en: &'static str, cn: &'static str) -> &'static str {
-    if zh {
-        cn
-    } else {
-        en
-    }
+/// [`text`] for a translated label: one that is too long shrinks before it is
+/// cut.
+fn label_text(
+    cx: &mut PaintCx<'_>,
+    r: Rect,
+    s: &str,
+    fg: Color,
+    size: f32,
+    align: f32,
+    bold: bool,
+) {
+    let weight = if bold { 600 } else { 400 };
+    let natural = text_metrics::measure_chrome_weighted(cx.backend, s, size, weight);
+    let fitted = size * (r.size.x - 1.) / natural.max(1.);
+    text(cx, r, s, fg, fitted.clamp(size.min(9.), size), align, bold);
 }
 fn glyph_label(cx: &mut PaintCx<'_>, r: Rect, glyph: Icon, label: &str, fg: Color) {
-    let w = text_metrics::measure_chrome(cx.backend, label, 12.);
-    if w + 24. > r.size.x {
+    let natural = text_metrics::measure_chrome(cx.backend, label, 12.);
+    let size = (12. * (r.size.x - 24.) / natural.max(1.)).min(12.);
+    if size < 9. {
         icon(cx, r, glyph, 15., fg);
         return;
     }
+    let w = text_metrics::measure_chrome(cx.backend, label, size);
     let left = (r.size.x - w - 20.) * 0.5;
     icon(cx, slot(r, left, 15.), glyph, 15., fg);
-    text(cx, slot(r, left + 20., w + 2.), label, fg, 12., 0., false);
+    text(cx, slot(r, left + 20., w + 2.), label, fg, size, 0., false);
 }
 
 pub(super) fn header(cx: &mut PaintCx<'_>, panel: &PropertyPanel, rect: Rect) -> f32 {
-    let zh = matches!(panel.locale, Locale::ZhCn | Locale::ZhTw);
     let t = &panel.theme;
     let h = super::property_panel_inputs::TAB_HEIGHT;
     let r = Rect::xywh(
@@ -397,7 +402,7 @@ pub(super) fn header(cx: &mut PaintCx<'_>, panel: &PropertyPanel, rect: Rect) ->
     text(
         cx,
         slot(r, r.size.x - 66., 66.),
-        dual(zh, "3D Stage", "3D 舞台"),
+        translate(panel.locale, "stage.title"),
         t.muted_foreground,
         11.,
         1.,
@@ -423,7 +428,7 @@ fn input(
     m: &Model3d,
     r: Rect,
     field: Field,
-    zh: bool,
+    locale: Locale,
     fg: Color,
 ) {
     let focus = PropertyFocus::Stage(field);
@@ -455,43 +460,47 @@ fn input(
         _ => {
             let (name, n, unit) = match field {
                 Field::Depth => (
-                    dual(zh, "Depth", "雕深"),
+                    "model3d.depth",
                     p.surface.as_ref().and_then(|s| s.sculpt).unwrap().1,
                     "×",
                 ),
                 Field::Thickness => (
-                    dual(zh, "Width", "线宽"),
+                    "model3d.lineWidth",
                     p.surface.as_ref().and_then(|s| s.sculpt).unwrap().2,
                     "×",
                 ),
-                Field::Opacity => (dual(zh, "Opacity", "不透明度"), p.opacity * 100., "%"),
-                Field::Openwork => (dual(zh, "Holes", "镂空率"), p.openwork * 100., "%"),
-                Field::Metallic => (dual(zh, "Metal", "金属"), p.metallic, ""),
-                Field::Specular => (dual(zh, "Specular", "高光"), p.specular, ""),
-                Field::Clearcoat => (dual(zh, "Coat", "清漆"), p.clearcoat, ""),
-                Field::CoatRoughness => (dual(zh, "Coat blur", "漆粗糙"), p.coat_roughness, ""),
-                Field::Sheen => (dual(zh, "Sheen", "绒光"), p.sheen, ""),
-                Field::SheenRoughness => (dual(zh, "Nap blur", "绒粗糙"), p.sheen_roughness, ""),
-                Field::Anisotropy => (dual(zh, "Aniso", "拉丝"), p.anisotropy, ""),
-                Field::Roughness => (dual(zh, "Rough", "粗糙"), p.roughness, ""),
-                Field::TileSize => (dual(zh, "Tile", "纹距"), p.tile_size, ""),
-                Field::Bump if p.finish == Finish::Fur => (dual(zh, "Fur", "毛长"), p.bump, "×"),
-                Field::Bump => (dual(zh, "Bump", "凹凸"), p.bump, ""),
-                Field::Smooth => (dual(zh, "Angle", "平滑"), p.smooth, "°"),
-                Field::Emission => (dual(zh, "Glow", "发光"), p.emission, ""),
-                Field::Fov => (dual(zh, "FOV", "视角"), m.fov, "°"),
-                Field::FillLight => (dual(zh, "Fill", "补光"), m.fill_light, ""),
-                Field::Orbit => (dual(zh, "Yaw", "环绕"), m.yaw, "°"),
-                Field::Tilt => (dual(zh, "Tilt", "俯仰"), m.pitch, "°"),
-                Field::Zoom => (dual(zh, "Zoom", "缩放"), m.zoom * 100., "%"),
-                _ => (dual(zh, "Light", "光照"), m.light, "°"),
+                Field::Opacity => ("model3d.opacity", p.opacity * 100., "%"),
+                Field::Openwork => ("model3d.holes", p.openwork * 100., "%"),
+                Field::Metallic => ("model3d.metal", p.metallic, ""),
+                Field::Specular => ("model3d.specular", p.specular, ""),
+                Field::Clearcoat => ("model3d.coat", p.clearcoat, ""),
+                Field::CoatRoughness => ("model3d.coatBlur", p.coat_roughness, ""),
+                Field::Sheen => ("model3d.sheen", p.sheen, ""),
+                Field::SheenRoughness => ("model3d.napBlur", p.sheen_roughness, ""),
+                Field::Anisotropy => ("model3d.anisotropy", p.anisotropy, ""),
+                Field::Roughness => ("model3d.roughness", p.roughness, ""),
+                Field::TileSize => ("model3d.tile", p.tile_size, ""),
+                Field::Bump if p.finish == Finish::Fur => ("model3d.furLength", p.bump, "×"),
+                Field::Bump => ("model3d.bump", p.bump, ""),
+                Field::Smooth => ("model3d.smoothAngle", p.smooth, "°"),
+                Field::Emission => ("model3d.glow", p.emission, ""),
+                Field::Fov => ("model3d.fov", m.fov, "°"),
+                Field::FillLight => ("model3d.fillLight", m.fill_light, ""),
+                Field::Orbit => ("model3d.yaw", m.yaw, "°"),
+                Field::Tilt => ("model3d.tilt", m.pitch, "°"),
+                Field::Zoom => ("model3d.zoom", m.zoom * 100., "%"),
+                _ => ("model3d.light", m.light, "°"),
             };
             // Reserve the measured label width, including the margin used
             // by text(). The opacity label is longer than a two-glyph axis.
+            // Long names leave room for the number.
+            let name = translate(locale, name);
+            let cjk = matches!(locale, Locale::ZhCn | Locale::ZhTw);
             let lead = (text_metrics::measure_chrome_weighted(cx.backend, name, 11., 400).ceil()
                 + 11.)
-                .max(if zh { 35. } else { 42. });
-            text(
+                .max(if cjk { 35. } else { 42. })
+                .min((r.size.x - 47.).max(42.));
+            label_text(
                 cx,
                 slot(r, 9., lead - 7.),
                 name,
@@ -547,20 +556,19 @@ pub(super) fn paint(
     rect: Rect,
     stage: Option<StageLayout>,
 ) {
-    let zh = matches!(panel.locale, Locale::ZhCn | Locale::ZhTw);
     let t = &panel.theme;
     let p = &m.parts[m.active];
-    let word = |en, cn| dual(zh, en, cn);
+    let word = |key| translate(panel.locale, key);
     let titles = [
-        word("Part", "部件"),
-        word("Axes", "变换"),
-        word("Appearance", "外观"),
-        word("View", "视图"),
+        word("model3d.part"),
+        word("model3d.axes"),
+        word("model3d.appearance"),
+        word("model3d.view"),
     ];
     let labels = [
-        word("Pos", "位置"),
-        word("Size", "尺寸"),
-        word("Rot", "旋转"),
+        word("model3d.position"),
+        word("model3d.size"),
+        word("model3d.rotation"),
     ];
     walk(
         rect.origin.x,
@@ -576,9 +584,9 @@ pub(super) fn paint(
             };
             let w = r.size.x;
             match cell {
-                Cell::Title(i) => text(cx, r, titles[i], fg, 13., 0., true),
+                Cell::Title(i) => label_text(cx, r, titles[i], fg, 13., 0., true),
                 Cell::Divider => cx.backend.fill_rect(r, t.border),
-                Cell::Row(i) => text(cx, r, labels[i], t.muted_foreground, 12., 0., false),
+                Cell::Row(i) => label_text(cx, r, labels[i], t.muted_foreground, 12., 0., false),
                 Cell::Axis(i) => {
                     let [r8, g, b] = if t.card.r > 0.5 {
                         [[192, 49, 69], [16, 134, 78], [33, 98, 211]][i]
@@ -606,7 +614,7 @@ pub(super) fn paint(
                 ),
                 Cell::Group => {
                     let group = if p.group.is_empty() {
-                        word("Ungrouped", "未分组")
+                        word("model3d.ungrouped")
                     } else {
                         &p.group
                     };
@@ -627,8 +635,8 @@ pub(super) fn paint(
                         false,
                     );
                 }
-                Cell::Value(f) => input(cx, t, edit, m, r, f, zh, fg),
-                Cell::Tool(c) => button(cx, t, m, r, c, zh, disabled),
+                Cell::Value(f) => input(cx, t, edit, m, r, f, panel.locale, fg),
+                Cell::Tool(c) => button(cx, t, m, r, c, panel.locale, disabled),
                 Cell::Open | Cell::Export => {
                     let export = matches!(cell, Cell::Export);
                     let (surface, ink, i, s) = if export {
@@ -636,10 +644,10 @@ pub(super) fn paint(
                             t.primary,
                             t.primary_foreground,
                             Icon::Download,
-                            word("Export GLB", "导出 GLB"),
+                            word("model3d.exportGlb"),
                         )
                     } else {
-                        (t.muted, fg, Icon::Package, word("3D stage", "进入舞台"))
+                        (t.muted, fg, Icon::Package, word("model3d.openStage"))
                     };
                     cx.backend.fill_round_rect(r, 8., surface);
                     glyph_label(cx, r, i, s, ink);
@@ -651,7 +659,11 @@ pub(super) fn paint(
                     text(
                         cx,
                         slot(r, 30., w - 58.),
-                        &format!("{} · {}", word("Material", "材质"), p.finish.label(zh)),
+                        &format!(
+                            "{} · {}",
+                            word("model3d.material"),
+                            word(p.finish.label_key())
+                        ),
                         fg,
                         11.,
                         0.,
@@ -676,18 +688,16 @@ pub(super) fn paint(
                         icon(cx, slot(r, 7., 16.), Icon::Package, 15., t.muted_foreground);
                         let count = mesh.mesh.indices().len() / 3;
                         let s = if open {
-                            word("Replace mesh with shape", "用基础形体替换网格").to_owned()
-                        } else if zh {
-                            let kind = match stage.and_then(|s| s.sculpt) {
-                                Some(true) => "参数浮雕",
-                                Some(false) => "曲线扫掠",
-                                _ => "自定义网格",
-                            };
-                            format!("{kind} · {count} 面")
+                            word("model3d.replaceMesh").to_owned()
                         } else {
-                            format!("Mesh · {count} triangles")
+                            let key = match stage.and_then(|s| s.sculpt) {
+                                Some(true) => "model3d.reliefFaces",
+                                Some(false) => "model3d.sweepFaces",
+                                None => "model3d.meshFaces",
+                            };
+                            translate_with(panel.locale, key, &[("count", &count.to_string())])
                         };
-                        text(cx, slot(r, 30., w - 58.), &s, fg, 11., 0., false);
+                        label_text(cx, slot(r, 30., w - 58.), &s, fg, 11., 0., false);
                         icon(
                             cx,
                             slot(r, w - 22., 16.),
@@ -703,7 +713,7 @@ pub(super) fn paint(
                         text(
                             cx,
                             r,
-                            word("Shape", "基础形体"),
+                            word("model3d.shape"),
                             t.muted_foreground,
                             12.,
                             0.,
