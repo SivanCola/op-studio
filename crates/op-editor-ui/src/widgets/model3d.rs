@@ -249,20 +249,35 @@ pub(super) fn paint(
 }
 
 /// Desktop and browser use the same canvas-local center, even after pan/zoom.
-pub fn insert(state: &mut op_editor_core::EditorState, w: f32, h: f32) -> bool {
+///
+/// In a shared session the id comes from the session's `allocator`. A refusal
+/// is returned as the notice to show.
+pub fn insert(
+    state: &mut op_editor_core::EditorState,
+    allocator: Option<&mut op_editor_core::DocumentIdAllocator>,
+    w: f32,
+    h: f32,
+) -> Result<(), op_editor_core::CollabNoticeKind> {
+    state
+        .model_3d_gate()
+        .map_err(|reason| reason.notice_kind())?;
     let center = super::host_canvas_geometry::canvas_centre_doc_point(state, w, h);
-    if state
-        .create_model_3d(Model3d::default(), (center.x as f64, center.y as f64))
-        .is_none()
-    {
-        return false;
+    let center = (center.x as f64, center.y as f64);
+    let created = match allocator {
+        Some(ids) => state.create_model_3d_with_allocator(Model3d::default(), center, ids),
+        None => state.create_model_3d(Model3d::default(), center),
+    };
+    if created.is_none() {
+        return Err(op_editor_core::CollabNoticeKind::Reject(
+            op_editor_core::CollabRejectUiCode::ResourceLimit,
+        ));
     }
     state
         .editor_ui
         .set_property_tab(op_editor_core::PropertyTab::Design);
     state.editor_ui.property_panel_scroll.offset = 0.;
     state.tool = op_editor_core::Tool::Select;
-    true
+    Ok(())
 }
 
 /// Invert the same ancestor transforms as the editor's 2D hit test before

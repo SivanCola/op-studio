@@ -50,10 +50,11 @@ impl WidgetHostNative {
         }
         self.refresh_layout_scene();
         let (sx, sy, sw, sh) = self.canvas_region(viewport_width, viewport_height);
-        if op_editor_ui::widgets::stage3d::press(
+        if op_editor_ui::widgets::stage3d::press_at(
             &mut self.editor_state,
             Rect::xywh(sx, sy, sw, sh),
             Point2D::new(x, y),
+            self.now_ms,
         ) {
             self.mark_dirty();
             return Some(true);

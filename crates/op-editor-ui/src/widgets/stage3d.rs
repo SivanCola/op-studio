@@ -419,7 +419,12 @@ impl Stage {
     }
 }
 
+#[cfg(test)]
 pub fn press(state: &mut EditorState, r: Rect, p: P) -> bool {
+    press_at(state, r, p, 0)
+}
+
+pub fn press_at(state: &mut EditorState, r: Rect, p: P, now_ms: u64) -> bool {
     let Some(stage) = Stage::new(state) else {
         return false;
     };
@@ -444,6 +449,11 @@ pub fn press(state: &mut EditorState, r: Rect, p: P) -> bool {
     let scene = rig::scene(&stage, r, time);
     let c = scene.camera;
     let root = state.selection.anchor.clone();
+    if let Err(reason) = state.model_3d_gate() {
+        let kind = reason.notice_kind();
+        state.editor_ui.collab.set_notice(kind, now_ms);
+        return true;
+    }
     if !state.model_editable(&root) {
         return true;
     }

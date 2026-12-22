@@ -183,3 +183,14 @@ fn exhausted_namespace_reports_a_notice_without_mutating_the_document() {
         Some(CollabNoticeKind::Reject(CollabRejectUiCode::ResourceLimit))
     ));
 }
+
+#[test]
+fn creating_a_3d_layer_mints_from_the_session_namespace() {
+    use op_editor_ui::widgets::ToolbarAction::Create3d;
+    let mut host = collaborating_host("peer-a");
+    host.dispatch_toolbar_action(Create3d);
+    assert_eq!(page_ids(&host), ["c_peer-a_0"]);
+    let id = host.editor_state.selection.anchor.clone();
+    assert_eq!(id.as_str(), "c_peer-a_0");
+    assert!(host.editor_state.model_editable(&id));
+}

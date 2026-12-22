@@ -1,6 +1,10 @@
 //! Stage pointer gestures. Keep the decoded meshes stable through input
 //! ticks and persist only the final pose of a stage drag.
 
+use crate::collab_gate::{
+    CollabDocumentMutation, CollabEditSource, CollabGateAction, CollabGateReason, CollabNodeField,
+};
+
 use super::{walkers, EditorState, Model3d, NodeId, PenNodeExt, StageTool, PREFIX};
 
 /// Ephemeral pointer capture. Selecting a part and moving it share a
@@ -79,19 +83,26 @@ impl EditorState {
     }
 
     pub fn model_editable(&self, id: &NodeId) -> bool {
-        use crate::collab_gate::{
-            CollabDocumentMutation, CollabEditSource, CollabGateAction, CollabGatePolicy,
-            CollabUnsupportedFeature,
-        };
-        self.is_editable(id)
-            && CollabGatePolicy::from(&self.editor_ui.collab)
-                .check(
-                    CollabGateAction::Document(CollabDocumentMutation::Unsupported(
-                        CollabUnsupportedFeature::UnsupportedNodeProperty,
-                    )),
-                    CollabEditSource::User,
-                )
-                .is_ok()
+        self.is_editable(id) && self.model_3d_gate().is_ok()
+    }
+
+    /// Whether the panel should present the scene as view-only. Waiting for
+    /// the previous shared edit is brief, so it does not count.
+    pub fn model_view_only(&self, id: &NodeId) -> bool {
+        !self.is_editable(id)
+            || self
+                .model_3d_gate()
+                .is_err_and(|reason| reason != CollabGateReason::PendingEdit)
+    }
+
+    /// Why the shared session refuses 3D edits right now, if it does.
+    pub fn model_3d_gate(&self) -> Result<(), CollabGateReason> {
+        self.editor_ui.collab.gate(
+            CollabGateAction::Document(CollabDocumentMutation::NodeProperty(
+                CollabNodeField::Model3d,
+            )),
+            CollabEditSource::User,
+        )
     }
 
     /// Decoded pose used by the stage, inspector and layer selection.

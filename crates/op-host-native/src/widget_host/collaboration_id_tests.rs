@@ -355,3 +355,34 @@ fn every_pen_mutation_sink_rechecks_all_roles_after_a_standalone_start() {
         );
     }
 }
+
+#[test]
+fn creating_a_3d_layer_uses_session_ids_and_explains_a_refusal() {
+    use op_editor_ui::widgets::ToolbarAction::Create3d;
+    let mut host = WidgetHostNative::new();
+    host.enable_collaboration_ids(PeerNamespace::try_from("peer-a").unwrap())
+        .unwrap();
+    set_active_role(&mut host, CollabUiRole::Viewer);
+    let before = host.editor_state().doc.clone();
+    host.dispatch_toolbar_action(Create3d);
+    assert_eq!(&host.editor_state().doc, &before);
+    let notice = host.editor_state().editor_ui.collab.notice.unwrap();
+    assert_eq!(
+        notice.kind,
+        CollabNoticeKind::Reject(op_editor_core::CollabRejectUiCode::ReadOnly)
+    );
+
+    set_active_role(&mut host, CollabUiRole::Editor);
+    assert!(host.dispatch_toolbar_action(Create3d));
+    let id = host.editor_state().selection.anchor.clone();
+    assert_eq!(id.as_str(), "c_peer-a_0");
+    assert!(host.editor_state().model_editable(&id));
+    assert!(!host.editor_state().model_view_only(&id));
+
+    // Waiting for the previous edit blocks a new one without turning the
+    // whole panel view-only.
+    host.editor_state_mut().editor_ui.collab.pending_edit =
+        op_editor_core::CollabPendingEditUi::Submitting;
+    assert!(!host.editor_state().model_editable(&id));
+    assert!(!host.editor_state().model_view_only(&id));
+}

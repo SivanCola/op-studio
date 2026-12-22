@@ -68,7 +68,7 @@ impl StageLayout {
         }
         let part = &m.parts[m.active];
         let mesh = part.surface.is_some();
-        let readonly = !state.model_editable(&state.selection.anchor);
+        let readonly = state.model_view_only(&state.selection.anchor);
         Some(Self {
             locked: part.locked || readonly,
             single: m.parts.len() == 1,

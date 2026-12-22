@@ -57,8 +57,8 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         | A::SelectImageSearchResult(_)
         | A::ApplyGeneratedImage
         | A::RelinkImage => G::Document(D::Unsupported(U::ExternalAssets)),
-        A::Model3d(_)
-        | A::AddVideo
+        A::Model3d(_) => G::Document(D::NodeProperty(F::Model3d)),
+        A::AddVideo
         | A::RemoveVideo
         | A::ToggleVideoAutoplay
         | A::ToggleVideoLoop

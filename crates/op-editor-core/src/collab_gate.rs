@@ -46,6 +46,8 @@ pub enum CollabNodeField {
     Content,
     X2,
     Y2,
+    /// The 3D scene carried by a rectangle.
+    Model3d,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,7 +234,7 @@ impl PropertyFocus {
             | P::StrokeBottomWidth
             | P::StrokeLeftWidth => D::NodeProperty(F::Stroke),
 
-            P::Stage(_) => D::Unsupported(U::UnsupportedNodeProperty),
+            P::Stage(_) => D::NodeProperty(F::Model3d),
             P::PageBackgroundHex => D::Unsupported(U::PageBackground),
             P::EffectRadius(_) => D::Unsupported(U::Effects),
             P::ImageTileScale => D::Unsupported(U::ExternalAssets),

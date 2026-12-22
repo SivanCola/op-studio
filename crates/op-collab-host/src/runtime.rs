@@ -769,8 +769,7 @@ impl CollabRuntime {
         // bytes, and that cache is process-global. In a test binary it is
         // shared with the decode tests, whose queued avatar id goes byte-less
         // the instant this runs — so the rotation takes the same guard they
-        // do. Guarding here rather than at each collab test is the point:
-        // this is production code, so the test call sites cannot cover it.
+        // do. This is production code, so the collab tests cannot take it.
         #[cfg(test)]
         let _avatar_guard = crate::lock_avatar_test_registry();
         self.generation = self.generation.checked_add(1).unwrap_or(1);
@@ -785,6 +784,8 @@ impl CollabRuntime {
 
 #[cfg(test)]
 mod conflict_tests;
+#[cfg(test)]
+mod model3d_tests;
 #[cfg(test)]
 mod poll_tests;
 #[cfg(test)]
