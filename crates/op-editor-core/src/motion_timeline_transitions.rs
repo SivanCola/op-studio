@@ -3,11 +3,13 @@
 //! hosts call these; they only add hit-testing and paint.
 
 use crate::editor_ui_state::{MotionTimelineState, MotionTimelineTab};
+use crate::motion_edit::MotionCommand;
 use crate::motion_timeline_projection::{manual_ids, project, TimelineProjection};
 use crate::pen_node_ext::PenNodeExt;
 use crate::walkers::find_node;
 use crate::{EditorState, NodeId};
 use jian_core::motion::ClipTrigger;
+use jian_ops_schema::motion::MotionPreference;
 use jian_ops_schema::node::PenNode;
 
 /// Frame interval the playing timeline asks the host for.
@@ -127,6 +129,18 @@ impl EditorState {
         }
         timeline.playing = true;
         timeline.play_clock = Some((now_ms, timeline.playhead_ms));
+    }
+
+    /// Ask the design to play less motion, or its full motion, as one undo
+    /// step.
+    pub fn set_reduced_motion(&mut self, reduced: bool) -> bool {
+        let preference = if reduced {
+            MotionPreference::Reduced
+        } else {
+            MotionPreference::Full
+        };
+        self.apply_motion_edits(vec![MotionCommand::SetPreference(preference)])
+            .unwrap_or(false)
     }
 
     pub fn toggle_motion_loop(&mut self) {

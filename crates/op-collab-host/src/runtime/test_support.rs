@@ -95,14 +95,26 @@ pub fn owner_session_with_saturated_command_lane(
     build(baseline, true)
 }
 
+/// [`owner_session`] over the caller's own host, which then also names new
+/// nodes the way a session does.
+pub fn owner_session_on(host: &mut HeadlessCollabHost) -> (CollabRuntime, OwnerLaneGuard) {
+    build_on(host, false)
+}
+
 fn build(baseline: PenDocument, saturate: bool) -> (CollabRuntime, OwnerLaneGuard) {
+    // Dropped afterwards on purpose: the actor owns its own session state,
+    // and this host only seeds the baseline and takes the projection.
     let mut host = HeadlessCollabHost::new();
     *host.editor_state_mut().doc = baseline;
+    build_on(&mut host, saturate)
+}
+
+fn build_on(host: &mut HeadlessCollabHost, saturate: bool) -> (CollabRuntime, OwnerLaneGuard) {
     let mut owner = OwnerActor::new(
         SessionId::from(FIXTURE_SESSION),
         Epoch(1),
         fixture_auth(0),
-        &mut host,
+        host,
     )
     .expect("owner actor");
     let peer = ConnectionKey::new(2).expect("non-zero connection");
@@ -111,10 +123,10 @@ fn build(baseline: PenDocument, saturate: bool) -> (CollabRuntime, OwnerLaneGuar
         .expect("peer grant");
     owner
         .session
-        .activate_peer(peer, grant, &host)
+        .activate_peer(peer, grant, host)
         .expect("activate peer");
     owner.connections.insert(peer);
-    set_owner_ui(&mut host, &owner);
+    set_owner_ui(host, &owner);
 
     let (network, commands) =
         owner_command_channel_with_capacity_for_test(FIXTURE_COMMAND_CAPACITY);
@@ -128,8 +140,6 @@ fn build(baseline: PenDocument, saturate: bool) -> (CollabRuntime, OwnerLaneGuar
             })
             .expect("the first send fills the lane");
     }
-    // `host` is dropped here on purpose: the actor owns its own session state,
-    // and this host existed only to seed the baseline and take the projection.
     (
         runtime,
         OwnerLaneGuard {

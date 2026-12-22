@@ -2,6 +2,7 @@
 mod actor;
 mod admission;
 mod auth;
+pub(crate) mod background_edit;
 mod discarded_edit;
 mod effects;
 mod effects_wire;
@@ -16,10 +17,8 @@ mod region_pref;
 pub(crate) mod relay;
 mod relay_bootstrap;
 mod support;
-// Fixtures for downstream test suites; see `test_support` for why this is not
-// a production surface. Lives inside `runtime` because standing up an
-// activated owner session needs this module's private actor + channel
-// internals.
+// Fixtures for downstream test suites; see `test_support`. Inside `runtime`
+// because an activated owner session needs its private actor and channels.
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 pub(crate) mod types;

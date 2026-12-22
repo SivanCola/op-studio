@@ -21,6 +21,9 @@ mod runtime;
 
 pub use blocking::{install_blocking_executor, BlockingExecutor};
 pub use host::{CollabHost, CollabWakeNotifier, HeadlessCollabHost};
+pub use runtime::background_edit::{
+    reply_when_settled, when_settled, BackgroundEdit, BackgroundEditor, SharedEditor,
+};
 pub use runtime::local_edit::LocalEditOutcome;
 
 pub use runtime::types::{CollabRuntimeFailure, CollabStatusEvent};
