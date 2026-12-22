@@ -143,7 +143,8 @@ impl Session {
             if !host.replace_editor_state(state.clone()) {
                 // No collab session gates user edits; fall back to the
                 // document-level replace just in case.
-                host.editor_state_mut().replace_document(state.doc.clone());
+                host.editor_state_mut()
+                    .replace_document(state.doc.clone().into_inner());
             }
             // Restore persisted user settings (built-in provider API keys /
             // display names / base URLs, theme, locale, …) exactly like

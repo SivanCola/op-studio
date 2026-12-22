@@ -311,7 +311,7 @@ fn suspend_forces_terminal_cursor_none_past_the_presence_throttle() {
         .editor_state()
         .doc
         .clone();
-    let (runtime, lane) = op_collab_host::test_support::owner_session(baseline);
+    let (runtime, lane) = op_collab_host::test_support::owner_session(baseline.into_inner());
     session.install_editor_collab_runtime_for_test(runtime);
     let point = canvas_point(&session);
     assert!(session.set_editor_presence_pointer(point.0, point.1));

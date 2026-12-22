@@ -547,7 +547,7 @@ mod tests {
     fn nested_discrete_edit_does_not_finish_pointer_owned_transaction() {
         let mut session = editor_session(390.0, 844.0);
         let baseline = session.editor().unwrap().editor_state().doc.clone();
-        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline);
+        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline.into_inner());
         session.editor_collab.as_mut().unwrap().runtime = runtime;
 
         session.begin_collab_pointer_edit();
@@ -626,7 +626,7 @@ mod tests {
     fn suspend_finishes_pointer_owned_transaction() {
         let mut session = editor_session(390.0, 844.0);
         let baseline = session.editor().unwrap().editor_state().doc.clone();
-        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline);
+        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline.into_inner());
         session.editor_collab.as_mut().unwrap().runtime = runtime;
         session.begin_collab_pointer_edit();
 
@@ -646,7 +646,7 @@ mod tests {
     fn mobile_long_press_closes_capture_and_commits_rename_once() {
         let mut session = editor_session(390.0, 844.0);
         let baseline = session.editor().unwrap().editor_state().doc.clone();
-        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline);
+        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline.into_inner());
         session.editor_collab.as_mut().unwrap().runtime = runtime;
         let state = session.editor_mut().unwrap().editor_state_mut();
         assert!(state.start_rename_layer(NodeId::new("f18")));
@@ -701,7 +701,7 @@ mod tests {
     fn ordinary_drag_remains_open_until_release() {
         let mut session = editor_session(390.0, 844.0);
         let baseline = session.editor().unwrap().editor_state().doc.clone();
-        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline);
+        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline.into_inner());
         session.editor_collab.as_mut().unwrap().runtime = runtime;
         let mut engine = OpEngine::new(session);
         let engine_ptr = &mut engine as *mut OpEngine;
@@ -745,7 +745,7 @@ mod tests {
         assert!(state.start_text_edit(NodeId::new("t2")));
         assert!(state.text_edit_select_all_now(1));
         let baseline = state.doc.clone();
-        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline);
+        let (runtime, lane) = op_collab_host::test_support::owner_session(baseline.into_inner());
         session.editor_collab.as_mut().unwrap().runtime = runtime;
         let mut engine = OpEngine::new(session);
         let engine_ptr = &mut engine as *mut OpEngine;

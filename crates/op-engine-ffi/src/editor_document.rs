@@ -228,7 +228,7 @@ fn install_new_document(session: &mut Session) -> FfiResult<()> {
         // the press and this drain. A rejected replacement must not retry on
         // every later frame.
         host.editor_state_mut().editor_ui.pending_file_action = None;
-        host.install_open_document(starter_document, None, None)
+        host.install_open_document(starter_document.into_inner(), None, None)
             .map_err(|_| {
                 FfiError::new(
                     OpStatus::Busy,
