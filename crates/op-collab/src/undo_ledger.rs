@@ -6,6 +6,7 @@ use crate::{
     apply_txn, canonical_node_hash,
     diff_fields::{apply_changes_to_node, current_field_value},
     diff_index::TreeIndex,
+    scene_merge::{merge_change, SceneMerge},
     ApplyContext, ApplyLimits, ClientOpId, CollabOp, CollabTxn, CommitSeq, EditChanges, FieldValue,
     NodeFieldChange, PageRef, PeerId, SessionError, SupportedNodeField,
 };
@@ -201,6 +202,7 @@ impl UndoLedger {
         target: &ClientOpId,
         record: &UndoRecord,
         limits: ApplyLimits,
+        merge: Option<SceneMerge>,
     ) -> Result<UndoSelection, SessionError> {
         let target_key = OperationKey::from_client_op_id(target);
         let index = TreeIndex::build(document).map_err(SessionError::UndoDiff)?;
@@ -210,9 +212,7 @@ impl UndoLedger {
 
         for change in &record.changes {
             let field_key = FieldKey::from_change(change);
-            if self.last_writer.get(&field_key) != Some(&target_key) {
-                continue;
-            }
+            let latest = self.last_writer.get(&field_key) == Some(&target_key);
             let Some(entry) = index.entry(&change.node_id) else {
                 continue;
             };
@@ -221,9 +221,21 @@ impl UndoLedger {
             }
             let current =
                 current_field_value(entry.node, change.field).map_err(SessionError::UndoDiff)?;
-            if current != change.desired {
-                continue;
-            }
+            let undo = NodeFieldChange {
+                before: change.desired.clone(),
+                desired: change.before.clone(),
+                ..change.clone()
+            };
+            // A 3D scene others have edited since can still give up this
+            // peer's part of it.
+            let reverted = if latest && current == change.desired {
+                undo.desired
+            } else {
+                match merge_change(&undo, &current, merge, false) {
+                    Some(merged) if merged != current => merged,
+                    _ => continue,
+                }
+            };
             reverse_by_node
                 .entry(change.node_id.clone())
                 .or_default()
@@ -231,8 +243,8 @@ impl UndoLedger {
                     page: change.page.clone(),
                     node_id: change.node_id.clone(),
                     field: change.field,
-                    before: change.desired.clone(),
-                    desired: change.before.clone(),
+                    before: current,
+                    desired: reverted,
                 });
             reverted_fields.push(field_key);
         }

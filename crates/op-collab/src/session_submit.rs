@@ -31,7 +31,7 @@ impl OwnerSessionCore {
                     CollabMessage::Submit(submit.clone()),
                 );
                 frame
-                    .to_json_vec_with_limits(self.config.wire_limits)
+                    .to_json_vec_with_limits(self.edit_limits())
                     .map_err(SessionError::invalid_frame)?;
                 let txn_hash = canonical_txn_hash(&submit.txn)?;
                 if txn_hash != stored.txn_hash {
@@ -79,12 +79,14 @@ impl OwnerSessionCore {
             CollabMessage::Submit(submit.clone()),
         );
         let frame_size = frame
-            .to_json_vec_with_limits(self.config.wire_limits)
+            .to_json_vec_with_limits(self.edit_limits())
             .map_err(SessionError::invalid_frame)?
             .len();
         let txn_hash = canonical_txn_hash(&submit.txn)?;
-        if frame_size > self.config.session_limits.result_window_bytes_per_peer
-            || frame_size > self.config.session_limits.commit_log_bytes
+        let large = self.is_large(&submit.txn)?;
+        if !large
+            && (frame_size > self.config.session_limits.result_window_bytes_per_peer
+                || frame_size > self.config.session_limits.commit_log_bytes)
         {
             return self.cache_new_reject(
                 connection,
@@ -162,6 +164,7 @@ impl OwnerSessionCore {
                 role: peer_role,
                 next_id_counter: peer_next_id_counter,
                 limits: context.limits,
+                max_txn_bytes: self.session_id.max_authored_txn_bytes(),
             },
         ) {
             Ok(supported) => supported,
@@ -198,9 +201,14 @@ impl OwnerSessionCore {
         let CollabMessage::Commit(commit) = commit_message else {
             unreachable!("checked Commit must retain its message kind");
         };
-        if encoded_commit_size > self.config.session_limits.result_window_bytes_per_peer
-            || encoded_commit_size > self.config.session_limits.commit_log_bytes
-        {
+        let large = self.is_large(&commit.txn)?;
+        let fits = if large {
+            self.snapshot_fits(next_seq, &candidate, candidate_hash)
+        } else {
+            encoded_commit_size <= self.config.session_limits.result_window_bytes_per_peer
+                && encoded_commit_size <= self.config.session_limits.commit_log_bytes
+        };
+        if !fits {
             return self.cache_new_reject(
                 connection,
                 peer_id,
@@ -216,6 +224,7 @@ impl OwnerSessionCore {
                 candidate_document: Some(candidate),
                 commit,
                 encoded_commit_size,
+                large,
                 next_id_counter,
                 changes: authoritative.changes,
                 undo: None,

@@ -12,7 +12,10 @@ use std::collections::BTreeMap;
 use jian_ops_schema::PenDocument;
 
 use crate::{
-    apply_txn, canonical_node_hash, diff_fields::apply_changes_to_node, diff_index::TreeIndex,
+    apply_txn, canonical_node_hash,
+    diff_fields::{apply_changes_to_node, current_field_value},
+    diff_index::TreeIndex,
+    scene_merge::{merge_change, SceneMerge},
     ApplyContext, CanonicalHashError, CollabApplyError, CollabOp, CollabTxn, DiffError,
     NodeFieldChange,
 };
@@ -40,6 +43,7 @@ pub enum ReapplyError {
 pub fn reapply_property_changes(
     document: &PenDocument,
     changes: &[NodeFieldChange],
+    merge: Option<SceneMerge>,
 ) -> Result<PenDocument, ReapplyError> {
     let mut grouped: BTreeMap<&str, Vec<NodeFieldChange>> = BTreeMap::new();
     for change in changes {
@@ -56,6 +60,14 @@ pub fn reapply_property_changes(
             .ok_or_else(|| ReapplyError::NodeMissing {
                 node_id: node_id.to_owned(),
             })?;
+        let mut changes = changes;
+        for change in &mut changes {
+            // Keep what others have done to the rest of a shared 3D scene.
+            let current = current_field_value(entry.node, change.field)?;
+            if let Some(merged) = merge_change(change, &current, merge, true) {
+                change.desired = merged;
+            }
+        }
         let replacement = apply_changes_to_node(entry.node, &changes)?;
         let operation = CollabOp::ReplaceExact {
             page: entry.page.clone(),

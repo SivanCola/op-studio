@@ -326,7 +326,8 @@ fn cancelled_pending_changes_replay_over_the_new_authoritative_document() {
         .expect("property conflict carries the dropped changes");
 
     // Explicit user replay reasserts the dropped x=10 over the remote x=20.
-    let replayed = reapply_property_changes(core.displayed_document().unwrap(), &changes).unwrap();
+    let replayed =
+        reapply_property_changes(core.displayed_document().unwrap(), &changes, None).unwrap();
     assert_eq!(
         canonical_document_hash(&replayed).unwrap(),
         canonical_document_hash(&set_position(&initial, 10.0, 0.0)).unwrap()
@@ -334,7 +335,7 @@ fn cancelled_pending_changes_replay_over_the_new_authoritative_document() {
 
     // A deleted target refuses the replay instead of resurrecting the node.
     let empty: PenDocument = serde_json::from_str(r#"{"version":"1.0","children":[]}"#).unwrap();
-    assert!(reapply_property_changes(&empty, &changes).is_err());
+    assert!(reapply_property_changes(&empty, &changes, None).is_err());
 }
 
 #[test]

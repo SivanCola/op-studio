@@ -4,10 +4,10 @@ use crate::{
     codec::{validate_profile, validate_wire_limits},
     CanonicalHash, ClientOpId, CollabApplyError, CollabMessage, Commit, CommitSeq, ConnectionKey,
     ConnectionPrincipal, OwnerEffect, OwnerSessionConfig, Participant, PeerNamespace, PeerProgress,
-    Reject, RejectCode, SessionError, UndoResult, VerifiedAuthMetadata, MAX_COMMIT_LOG_BYTES,
-    MAX_COMMIT_LOG_ENTRIES, MAX_RESULT_WINDOW_BYTES_PER_PEER, MAX_RESULT_WINDOW_ENTRIES,
-    MAX_SESSION_PARTICIPANTS, MAX_TOTAL_RESULT_WINDOW_BYTES, MAX_UNDO_LEDGER_BYTES,
-    MAX_UNDO_LEDGER_ENTRIES,
+    Reject, RejectCode, SessionError, SubmitAccepted, UndoResult, VerifiedAuthMetadata,
+    MAX_COMMIT_LOG_BYTES, MAX_COMMIT_LOG_ENTRIES, MAX_RESULT_WINDOW_BYTES_PER_PEER,
+    MAX_RESULT_WINDOW_ENTRIES, MAX_SESSION_PARTICIPANTS, MAX_TOTAL_RESULT_WINDOW_BYTES,
+    MAX_UNDO_LEDGER_BYTES, MAX_UNDO_LEDGER_ENTRIES,
 };
 
 const SUBMIT_ENVELOPE_ALLOWANCE: usize = 64 * 1024;
@@ -21,7 +21,12 @@ pub(crate) struct CommitRecord {
 #[derive(Clone)]
 pub(crate) enum CachedSubmitResult {
     Commit(Arc<CommitRecord>),
-    Reject { reject: Reject, weight: usize },
+    /// A commit too large to keep or to send again.
+    Accepted(SubmitAccepted),
+    Reject {
+        reject: Reject,
+        weight: usize,
+    },
 }
 
 impl CachedSubmitResult {
@@ -30,6 +35,10 @@ impl CachedSubmitResult {
             Self::Commit(record) => OwnerEffect::ReplyCommit {
                 to,
                 commit: record.commit.clone(),
+            },
+            Self::Accepted(accepted) => OwnerEffect::Reply {
+                to,
+                message: CollabMessage::SubmitAccepted(accepted.clone()),
             },
             Self::Reject { reject, .. } => OwnerEffect::Reply {
                 to,
@@ -41,6 +50,7 @@ impl CachedSubmitResult {
     pub(crate) fn weight(&self) -> usize {
         match self {
             Self::Commit(record) => record.weight,
+            Self::Accepted(accepted) => accepted.client_op_id.peer_id.as_ref().len() + 64,
             Self::Reject { weight, .. } => *weight,
         }
     }

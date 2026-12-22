@@ -12,7 +12,7 @@ use crate::{
     diff_structure::plan_structure,
     serde_context::{inline_document, to_isolated_value},
     ApplyContext, CollabOp, CollabTxn, DiffContext, DiffError, EditChanges, NodeFieldChange,
-    StructuralChanges, StructuralMove, SupportedDiff, MAX_AUTHORED_TXN_BYTES,
+    StructuralChanges, StructuralMove, SupportedDiff,
 };
 
 /// Convert a supported authored document edit into deterministic exact
@@ -119,7 +119,7 @@ pub fn diff_supported(
     // Refuse an oversized edit here, while the caller can still roll it back.
     // Past this point the encoder rejects the frame and the session ends.
     let actual = encoded_txn_len(&txn)?;
-    let limit = MAX_AUTHORED_TXN_BYTES as usize;
+    let limit = context.max_txn_bytes;
     if actual > limit {
         return Err(DiffError::TransactionTooLarge { actual, limit });
     }

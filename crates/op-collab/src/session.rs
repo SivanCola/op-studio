@@ -41,6 +41,7 @@ pub struct OwnerSessionCore {
     pub(crate) undo_ledger: crate::undo_ledger::UndoLedger,
     pub(crate) prepared: Option<PreparedKey>,
     pub(crate) ended: bool,
+    pub(crate) scene_merge: Option<crate::SceneMerge>,
 }
 
 impl fmt::Debug for OwnerSessionCore {
@@ -132,7 +133,18 @@ impl OwnerSessionCore {
             undo_ledger: crate::undo_ledger::UndoLedger::default(),
             prepared: None,
             ended: false,
+            scene_merge: None,
         })
+    }
+
+    /// Let selective undo take back one person's part of a shared 3D scene.
+    pub fn set_scene_merge(&mut self, merge: crate::SceneMerge) {
+        self.scene_merge = Some(merge);
+    }
+
+    /// Wire limits with the transaction size this session really allows.
+    pub(crate) fn edit_limits(&self) -> crate::WireLimits {
+        self.session_id.edit_limits(self.config.wire_limits)
     }
 
     pub fn session_id(&self) -> &SessionId {
@@ -226,6 +238,7 @@ impl OwnerSessionCore {
             CollabMessage::Welcome(_)
             | CollabMessage::Commit(_)
             | CollabMessage::Reject(_)
+            | CollabMessage::SubmitAccepted(_)
             | CollabMessage::Snapshot(_)
             | CollabMessage::PresenceChanged(_)
             | CollabMessage::ParticipantJoined(_)
@@ -259,6 +272,7 @@ impl OwnerSessionCore {
         let counter = prepared.key.counter;
         let txn_hash = prepared.key.txn_hash;
         let source = prepared.key.source.clone();
+        let large = prepared.large;
         let record = Arc::new(CommitRecord {
             commit: Arc::new(prepared.commit),
             weight: prepared.encoded_commit_size,
@@ -293,7 +307,11 @@ impl OwnerSessionCore {
             &peer_id,
             counter,
             txn_hash,
-            CachedSubmitResult::Commit(record.clone()),
+            if large {
+                CachedSubmitResult::Accepted(record.commit.accepted())
+            } else {
+                CachedSubmitResult::Commit(record.clone())
+            },
         ) {
             self.ended = true;
             return Err(error);
@@ -329,7 +347,13 @@ impl OwnerSessionCore {
         } else {
             None
         };
-        self.push_commit(record.clone());
+        if large {
+            // Peers behind this point catch up from a snapshot instead.
+            self.commit_log.clear();
+            self.commit_log_bytes = 0;
+        } else {
+            self.push_commit(record.clone());
+        }
         self.seq = record.commit.seq;
         self.document_hash = record.commit.doc_hash;
         if let Some(owner) = self.peers.get_mut(self.owner_peer_id.as_ref()) {

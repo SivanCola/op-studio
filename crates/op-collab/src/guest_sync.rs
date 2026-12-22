@@ -8,8 +8,8 @@ use crate::{
     id_high_water::document_contains_namespace,
     verify_snapshot, ApplyContext, ApplyLimits, ByeReason, CollabMessage, Commit, FrameEnvelope,
     GuestConnectionState, GuestEffect, GuestError, GuestInstallReason, Participant,
-    ParticipantLeft, PendingCancelReason, PendingEditStatus, Reject, RejectCode, Role, UndoOutcome,
-    UndoResult,
+    ParticipantLeft, PendingCancelReason, PendingEdit, PendingEditStatus, Reject, RejectCode, Role,
+    UndoOutcome, UndoResult,
 };
 
 impl GuestSessionCore {
@@ -42,6 +42,7 @@ impl GuestSessionCore {
                 CollabMessage::Commit(_)
                     | CollabMessage::Snapshot(_)
                     | CollabMessage::Reject(_)
+                    | CollabMessage::SubmitAccepted(_)
                     | CollabMessage::Welcome(_)
             )
         {
@@ -57,6 +58,10 @@ impl GuestSessionCore {
             CollabMessage::Snapshot(snapshot) => self.handle_snapshot(*snapshot),
             CollabMessage::Commit(commit) => self.handle_commit(commit, encoded_size),
             CollabMessage::Reject(reject) => self.handle_reject(reject),
+            CollabMessage::SubmitAccepted(accepted) => {
+                self.handle_submit_accepted(accepted);
+                Ok(Vec::new())
+            }
             CollabMessage::ParticipantJoined(participant) => {
                 self.handle_participant_joined(participant)
             }
@@ -122,8 +127,24 @@ impl GuestSessionCore {
         }
 
         let confirmed = Arc::new(snapshot.document);
-        let (displayed, pending, pending_cancel) = if let Some(pending) = &self.pending {
-            carry_pending_over_confirmed(pending, &confirmed, &self.namespace, self.role)?
+        let accepted = self.pending.as_ref().filter(|pending| {
+            (pending.accepted_seq).is_some_and(|accepted| accepted <= snapshot.seq)
+        });
+        let undo_index_add = accepted.and_then(PendingEdit::undo_entry);
+        let reason = if accepted.is_some() {
+            GuestInstallReason::OwnCommit
+        } else if self
+            .confirmed_seq
+            .is_some_and(|seq| seq.0 + 1 == snapshot.seq.0)
+        {
+            // One large commit, sent whole: the document carries on.
+            GuestInstallReason::RemoteCommit
+        } else {
+            GuestInstallReason::Snapshot
+        };
+        let unresolved = self.pending.as_ref().filter(|_| accepted.is_none());
+        let (displayed, pending, pending_cancel) = if let Some(pending) = unresolved {
+            carry_pending_over_confirmed(pending, &confirmed, &self.rebase_policy())?
         } else {
             (confirmed.clone(), None, None)
         };
@@ -137,13 +158,9 @@ impl GuestSessionCore {
             state: GuestConnectionState::Active,
             discard_buffer_through: Some(snapshot.seq),
             pending_cancel,
-            undo_index_add: None,
+            undo_index_add,
         };
-        Ok(vec![self.stage_install(
-            GuestInstallReason::Snapshot,
-            candidate,
-            post,
-        )?])
+        Ok(vec![self.stage_install(reason, candidate, post)?])
     }
 
     fn handle_commit(
@@ -250,12 +267,8 @@ impl GuestSessionCore {
                 )
             }
         } else if let Some(pending) = &self.pending {
-            let (displayed, pending, cancel) = carry_pending_over_confirmed(
-                pending,
-                &candidate_confirmed,
-                &self.namespace,
-                self.role,
-            )?;
+            let (displayed, pending, cancel) =
+                carry_pending_over_confirmed(pending, &candidate_confirmed, &self.rebase_policy())?;
             (
                 displayed,
                 pending,
@@ -464,34 +477,48 @@ impl GuestSessionCore {
         Ok(Vec::new())
     }
 
+    /// The owner committed a large edit. Its result arrives as a snapshot, or
+    /// already has when this answers a Submit repeated after a reconnect.
+    fn handle_submit_accepted(&mut self, accepted: crate::SubmitAccepted) {
+        let Some(pending) =
+            (self.pending.as_mut()).filter(|pending| pending.client_op_id == accepted.client_op_id)
+        else {
+            return;
+        };
+        pending.accepted_seq = Some(accepted.seq);
+        if self.confirmed_seq.is_some_and(|seq| seq >= accepted.seq) {
+            self.resolve_pending();
+        }
+    }
+
     fn resolve_covered_pending_commit(&mut self, commit: &Commit) -> Result<(), GuestError> {
         let pending = self
             .pending
-            .as_ref()
+            .as_mut()
             .expect("matching resumed pending was checked");
         if pending.submitted_txn != commit.txn {
             return Err(GuestError::PendingCommitMismatch);
         }
-        let undoable = matches!(pending.changes, crate::EditChanges::Property(_));
+        pending.accepted_seq = Some(commit.seq);
+        self.resolve_pending();
+        Ok(())
+    }
+
+    /// Drop a pending edit that the confirmed document already contains.
+    fn resolve_pending(&mut self) {
+        let undo = self.pending.as_ref().and_then(PendingEdit::undo_entry);
         self.pending = None;
         self.displayed_document = self.confirmed_document.clone();
         self.replay_pending_after_resume = false;
         self.pending_replay_sent = false;
-        if undoable
-            && !self
-                .undo_index
-                .iter()
-                .any(|entry| entry.client_op_id == commit.client_op_id)
-        {
-            self.undo_index.push_back(UndoIndexEntry {
-                client_op_id: commit.client_op_id.clone(),
-                seq: commit.seq,
-            });
+        if let Some(undo) = undo.filter(|undo| {
+            !(self.undo_index.iter()).any(|entry| entry.client_op_id == undo.client_op_id)
+        }) {
+            self.undo_index.push_back(undo);
             while self.undo_index.len() > self.config.undo_index_entries {
                 self.undo_index.pop_front();
             }
         }
-        Ok(())
     }
 
     fn buffer_commit(&mut self, commit: Commit, encoded_size: usize) -> Result<(), GuestError> {

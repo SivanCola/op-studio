@@ -9,6 +9,8 @@ pub struct DiffContext {
     pub role: Role,
     pub next_id_counter: Option<u64>,
     pub limits: ApplyLimits,
+    /// Largest transaction the edit may become, as encoded for the wire.
+    pub max_txn_bytes: usize,
 }
 
 impl DiffContext {
@@ -18,6 +20,7 @@ impl DiffContext {
             role,
             next_id_counter,
             limits: ApplyLimits::default(),
+            max_txn_bytes: crate::MAX_AUTHORED_TXN_BYTES as usize,
         }
     }
 }

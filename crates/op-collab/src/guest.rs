@@ -16,7 +16,7 @@ use crate::{
     PeerId, PeerNamespace, PendingEdit, PendingEditStatus, PreparedGuestInstall, Role, SessionId,
     Submit, UndoRequest, Welcome, WireLimits, CANONICAL_HASH_VERSION, FIRST_CLIENT_OP_COUNTER,
     MAX_GUEST_COMMIT_BUFFER_BYTES, MAX_GUEST_COMMIT_BUFFER_ENTRIES, MAX_GUEST_UNDO_INDEX_ENTRIES,
-    MAX_SESSION_PARTICIPANTS,
+    MAX_SESSION_PARTICIPANTS, MAX_TXN_BYTES,
 };
 
 pub(crate) struct BufferedCommit {
@@ -40,6 +40,7 @@ pub struct GuestSessionCore {
     pub(crate) namespace: PeerNamespace,
     pub(crate) document_schema_version: String,
     pub(crate) wire_limits: WireLimits,
+    pub(crate) scene_merge: Option<crate::SceneMerge>,
     pub(crate) advertised_seq: CommitSeq,
     pub(crate) config: GuestSessionConfig,
     pub(crate) participants: BTreeMap<String, Participant>,
@@ -107,6 +108,7 @@ impl GuestSessionCore {
             namespace,
             document_schema_version: welcome.document_schema_version,
             wire_limits: welcome.limits,
+            scene_merge: None,
             advertised_seq: welcome.seq,
             config,
             participants,
@@ -131,6 +133,11 @@ impl GuestSessionCore {
             prepared: None,
             install_generation: 0,
         })
+    }
+
+    /// Merge concurrent edits of one 3D scene instead of reporting a conflict.
+    pub fn set_scene_merge(&mut self, merge: crate::SceneMerge) {
+        self.scene_merge = Some(merge);
     }
 
     /// Rebind an existing guest after a short disconnect.
@@ -517,6 +524,13 @@ fn validate_welcome(
     if welcome.hash_version != CANONICAL_HASH_VERSION {
         return Err(GuestError::InvalidWelcome {
             reason: "unsupported canonical hash version",
+        });
+    }
+    if welcome.limits.max_txn_bytes > MAX_TXN_BYTES {
+        // Larger edits are announced by the session id instead, so that
+        // earlier guests can join too.
+        return Err(GuestError::InvalidWelcome {
+            reason: "transaction limit above the ordinary maximum",
         });
     }
     if welcome.document_schema_version.is_empty() {

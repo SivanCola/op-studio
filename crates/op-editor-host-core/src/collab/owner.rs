@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
 
 use op_collab::{
-    canonical_document_hash, diff_supported, AdmissionGrant, CanonicalHashError, ClientOpId,
-    CollabMessage, CommitSeq, ConnectionKey, DiffContext, DiffError, Epoch, FrameEnvelope,
-    OwnerEffect, OwnerSessionConfig, OwnerSessionCore, PeerActivation, PeerId, PeerNamespace,
-    ProtocolError, Role, SessionError, SessionId, Submit, UndoRequest, VerifiedAuthMetadata,
+    canonical_document_hash, diff_supported, AdmissionGrant, CanonicalHash, CanonicalHashError,
+    ClientOpId, CollabMessage, CommitSeq, ConnectionKey, DiffContext, DiffError, Epoch,
+    FrameEnvelope, OwnerEffect, OwnerSessionConfig, OwnerSessionCore, PeerActivation, PeerId,
+    PeerNamespace, PreparedCommit, ProtocolError, Role, SessionError, SessionId, Submit,
+    UndoRequest, VerifiedAuthMetadata, WireLimits, MAX_LARGE_TXN_BYTES,
 };
 use op_editor_core::{
     DocumentInstallError, EditOrigin, LocalEditCapture, LocalEditError, LocalEditOutcome,
@@ -13,7 +14,8 @@ use op_editor_core::{
 use super::CollaborationEditorHost;
 
 pub const DEFAULT_MAX_QUEUED_DOCUMENT_FRAMES: usize = 128;
-pub const DEFAULT_MAX_QUEUED_DOCUMENT_BYTES: usize = 8 * 1024 * 1024;
+/// Room for a large edit from each of two guests during one gesture.
+pub const DEFAULT_MAX_QUEUED_DOCUMENT_BYTES: usize = 2 * MAX_LARGE_TXN_BYTES as usize;
 
 /// Bounds frames held while a local pointer gesture owns the document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,7 +148,7 @@ impl OwnerEditorSession {
         let limits = limits.validate()?;
         let owner_peer_id = owner_grant.principal().peer_id().clone();
         let owner_namespace = owner_grant.peer_namespace().clone();
-        let core = OwnerSessionCore::new(
+        let mut core = OwnerSessionCore::new(
             session_id,
             epoch,
             seq,
@@ -155,6 +157,7 @@ impl OwnerEditorSession {
             &host.editor_state().doc,
             session_config,
         )?;
+        core.set_scene_merge(op_editor_core::model3d::merge_scene_text);
         Ok(Self {
             core,
             owner_connection,
@@ -309,11 +312,12 @@ impl OwnerEditorSession {
                     host.editor_state_mut().rollback_local_edit(completed)?;
                     return Err(OwnerEditorError::MissingOwnerProgress);
                 };
-                let diff_context = DiffContext::new(
+                let mut diff_context = DiffContext::new(
                     self.owner_namespace.clone(),
                     Role::Owner,
                     progress.next_id_counter,
                 );
+                diff_context.max_txn_bytes = self.core.session_id().max_authored_txn_bytes();
                 let supported =
                     match diff_supported(completed.before(), completed.after(), &diff_context) {
                         Ok(supported) => supported,
@@ -374,7 +378,7 @@ impl OwnerEditorSession {
                     });
                 }
                 completed.accept();
-                passthrough.push(self.core.finalize_install(prepared, live_hash)?);
+                passthrough.extend(self.finalize(host, prepared, live_hash)?);
                 let queued = self.flush_queued(host)?;
                 passthrough.extend(queued.effects);
                 return Ok(OwnerEditorOutput {
@@ -416,8 +420,24 @@ impl OwnerEditorSession {
                 return Err(error.into());
             }
         };
-        output.push(self.core.finalize_install(prepared, installed_hash)?);
+        output.extend(self.finalize(host, prepared, installed_hash)?);
         Ok(output)
+    }
+
+    fn finalize(
+        &mut self,
+        host: &impl CollaborationEditorHost,
+        prepared: PreparedCommit,
+        installed_hash: CanonicalHash,
+    ) -> Result<Vec<OwnerEffect>, OwnerEditorError> {
+        let large = prepared.is_large();
+        let effect = self.core.finalize_install(prepared, installed_hash)?;
+        if !large {
+            return Ok(vec![effect]);
+        }
+        Ok(self
+            .core
+            .large_commit_effects(effect, &host.editor_state().doc)?)
     }
 
     fn enqueue_document_frame(
@@ -425,7 +445,8 @@ impl OwnerEditorSession {
         connection: ConnectionKey,
         frame: FrameEnvelope,
     ) -> Result<(), OwnerEditorError> {
-        let encoded_bytes = frame.to_json_vec()?.len();
+        let limits = self.core.session_id().edit_limits(WireLimits::default());
+        let encoded_bytes = frame.to_json_vec_with_limits(limits)?.len();
         let next_bytes = self
             .queued_document_bytes
             .checked_add(encoded_bytes)

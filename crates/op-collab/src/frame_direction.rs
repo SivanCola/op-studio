@@ -58,8 +58,10 @@ impl InboundFrameDirection {
 /// inbound ceiling applies; the generic decode rejects it immediately after.
 pub(crate) fn direction_for_kind(kind: &str) -> FrameDirection {
     match kind {
-        "welcome" | "commit" | "reject" | "snapshot" | "undo_result" | "presence_changed"
-        | "participant_joined" | "participant_left" => FrameDirection::OwnerToGuest,
+        "welcome" | "commit" | "reject" | "submit_accepted" | "snapshot" | "undo_result"
+        | "presence_changed" | "participant_joined" | "participant_left" => {
+            FrameDirection::OwnerToGuest
+        }
         "renew_ticket" | "bye" => FrameDirection::Bidirectional,
         _ => FrameDirection::GuestToOwner,
     }

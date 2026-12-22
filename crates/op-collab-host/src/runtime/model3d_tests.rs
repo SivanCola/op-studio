@@ -15,14 +15,18 @@ use op_editor_core::{
 use op_editor_host_core::collab::OwnerEditorOutput;
 
 use super::actor::OwnerActor;
-use super::conflict_tests::guest_runtime_with_owner;
+use super::conflict_tests::guest_runtime_with_owner_in;
 use super::local_edit::LocalEditOutcome;
 use super::tests::SESSION;
 use super::types::{GuestNetworkCommand, NetworkEvent};
 use super::CollabRuntime;
 use crate::host::HeadlessCollabHost;
 
+#[path = "shared_scene_tests.rs"]
+mod shared_scene_tests;
+
 struct Pair {
+    session: &'static str,
     runtime: CollabRuntime,
     guest: HeadlessCollabHost,
     commands: Receiver<GuestNetworkCommand>,
@@ -34,9 +38,14 @@ struct Pair {
 
 impl Pair {
     fn new() -> Self {
+        Self::in_session(SESSION)
+    }
+
+    fn in_session(session: &'static str) -> Self {
         let (runtime, guest, commands, connection, welcome, owner, owner_host) =
-            guest_runtime_with_owner(8);
+            guest_runtime_with_owner_in(session, 8);
         Self {
+            session,
             runtime,
             guest,
             commands,
@@ -56,11 +65,15 @@ impl Pair {
 
     /// The guest's next edit, past its receipts for earlier commits.
     fn next_submit(&mut self) -> FrameEnvelope {
+        self.next_frame(|body| matches!(body, CollabMessage::Submit(_)))
+    }
+
+    fn next_frame(&mut self, wanted: impl Fn(&CollabMessage) -> bool) -> FrameEnvelope {
         loop {
             let command = self.commands.recv_timeout(Duration::from_secs(1)).unwrap();
             if let GuestNetworkCommand::Send { frame, .. } = command {
                 let frame = frame.decode_for_test();
-                if matches!(frame.body(), CollabMessage::Submit(_)) {
+                if wanted(frame.body()) {
                     return frame;
                 }
             }
@@ -70,6 +83,12 @@ impl Pair {
     /// Carry the guest's encoded edit to the owner and the commit back.
     fn exchange(&mut self) {
         let frame = self.next_submit();
+        self.submit(frame);
+    }
+
+    /// Carry the guest's undo request to the owner and the result back.
+    fn exchange_undo(&mut self) {
+        let frame = self.next_frame(|body| matches!(body, CollabMessage::UndoRequest(_)));
         self.submit(frame);
     }
 
@@ -102,7 +121,20 @@ impl Pair {
                 OwnerEffect::BroadcastCommit { commit } => {
                     self.receive(CollabMessage::Commit(commit.as_ref().clone()));
                 }
-                OwnerEffect::Reply { message, .. } => self.receive(message),
+                OwnerEffect::Reply { to, message } if to == self.connection => {
+                    self.receive(message);
+                }
+                OwnerEffect::Broadcast { message } => self.receive(message),
+                OwnerEffect::UndoCommitted {
+                    reply_to,
+                    result,
+                    commit,
+                } => {
+                    if reply_to == self.connection {
+                        self.receive(CollabMessage::UndoResult(result));
+                    }
+                    self.receive(CollabMessage::Commit(commit.as_ref().clone()));
+                }
                 _ => {}
             }
         }
@@ -112,7 +144,7 @@ impl Pair {
         self.runtime.handle_event(
             NetworkEvent::Frame {
                 connection: self.connection,
-                frame: FrameEnvelope::new(SessionId::from(SESSION), Epoch(1), message),
+                frame: FrameEnvelope::new(SessionId::from(self.session), Epoch(1), message),
             },
             &mut self.guest,
         );

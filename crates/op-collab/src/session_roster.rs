@@ -369,7 +369,7 @@ impl OwnerSessionCore {
     ) -> Result<(usize, CollabMessage), SessionError> {
         let frame = FrameEnvelope::new(self.session_id.clone(), self.epoch, message);
         let size = frame
-            .to_json_vec_with_limits(self.config.wire_limits)
+            .to_json_vec_with_limits(self.edit_limits())
             .map_err(SessionError::invalid_frame)?
             .len();
         Ok((size, frame.into_body()))

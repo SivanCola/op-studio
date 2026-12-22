@@ -152,6 +152,8 @@ pub struct PreparedCommit {
     pub(crate) candidate_document: Option<PenDocument>,
     pub(crate) commit: Commit,
     pub(crate) encoded_commit_size: usize,
+    /// Too large for a Commit frame; peers receive a Snapshot instead.
+    pub(crate) large: bool,
     pub(crate) next_id_counter: Option<u64>,
     pub(crate) changes: EditChanges,
     pub(crate) undo: Option<PreparedUndoFinalize>,
@@ -172,6 +174,12 @@ impl PreparedCommit {
 
     pub fn commit_seq(&self) -> CommitSeq {
         self.commit.seq
+    }
+
+    /// Whether [`crate::OwnerSessionCore::large_commit_effects`] must turn the
+    /// finalized effect into something that can be sent.
+    pub const fn is_large(&self) -> bool {
+        self.large
     }
 }
 

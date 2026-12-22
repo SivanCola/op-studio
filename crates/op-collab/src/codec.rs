@@ -13,10 +13,10 @@ use crate::{
     typed_images, verify_snapshot, Applied, ApplyLimits, Bye, CatchUp, ClientOpId, CollabMessage,
     CollabTxn, Commit, Epoch, FrameEnvelope, InboundFrameDirection, OpaqueTicket, Participant,
     ParticipantId, ParticipantLeft, ParticipantPresence, PeerId, PeerNamespace, Presence,
-    ProtocolError, Reject, SessionId, Snapshot, Submit, UndoRequest, UndoRequestId, UndoResult,
-    Welcome, WireLimits, CANONICAL_HASH_VERSION, COLLAB_PROTOCOL_VERSION, MAX_DOCUMENT_NODES,
-    MAX_ENVELOPE_BYTES, MAX_IDENTIFIER_BYTES, MAX_OPS_PER_TXN, MAX_PRESENCE_BYTES,
-    MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH, MAX_TXN_BYTES,
+    ProtocolError, Reject, SessionId, Snapshot, Submit, SubmitAccepted, UndoRequest, UndoRequestId,
+    UndoResult, Welcome, WireLimits, CANONICAL_HASH_VERSION, COLLAB_PROTOCOL_VERSION,
+    MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES, MAX_IDENTIFIER_BYTES, MAX_LARGE_TXN_BYTES,
+    MAX_OPS_PER_TXN, MAX_PRESENCE_BYTES, MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH,
     MAX_VALIDATION_NODE_VISITS_PER_TXN,
 };
 
@@ -124,6 +124,7 @@ enum RawNonSensitiveMessage {
     Applied(Applied),
     UndoRequest(UndoRequest),
     UndoResult(UndoResult),
+    SubmitAccepted(SubmitAccepted),
     PresenceUpdate(Presence),
     PresenceChanged(ParticipantPresence),
     ParticipantJoined(Participant),
@@ -143,6 +144,7 @@ impl From<RawNonSensitiveMessage> for CollabMessage {
             RawNonSensitiveMessage::Applied(value) => Self::Applied(value),
             RawNonSensitiveMessage::UndoRequest(value) => Self::UndoRequest(value),
             RawNonSensitiveMessage::UndoResult(value) => Self::UndoResult(value),
+            RawNonSensitiveMessage::SubmitAccepted(value) => Self::SubmitAccepted(value),
             RawNonSensitiveMessage::PresenceUpdate(value) => Self::PresenceUpdate(value),
             RawNonSensitiveMessage::PresenceChanged(value) => Self::PresenceChanged(value),
             RawNonSensitiveMessage::ParticipantJoined(value) => Self::ParticipantJoined(value),
@@ -435,6 +437,7 @@ impl CollabMessage {
             Self::RenewTicket(_) => "renew_ticket",
             Self::UndoRequest(_) => "undo_request",
             Self::UndoResult(_) => "undo_result",
+            Self::SubmitAccepted(_) => "submit_accepted",
             Self::PresenceUpdate(_) => "presence_update",
             Self::PresenceChanged(_) => "presence_changed",
             Self::ParticipantJoined(_) => "participant_joined",
@@ -549,6 +552,11 @@ fn validate_message(message: &CollabMessage, limits: WireLimits) -> Result<(), P
         CollabMessage::Reject(message) => {
             validate_client_op("reject.client_op_id", &message.client_op_id, limits)
         }
+        CollabMessage::SubmitAccepted(message) => validate_client_op(
+            "submit_accepted.client_op_id",
+            &message.client_op_id,
+            limits,
+        ),
         CollabMessage::UndoRequest(message) => {
             validate_undo_request_id("undo_request.request_id", &message.request_id, limits)?;
             validate_client_op(
@@ -619,7 +627,7 @@ pub(crate) fn validate_wire_limits(limits: WireLimits) -> Result<(), ProtocolErr
             limits.max_envelope_bytes,
             MAX_ENVELOPE_BYTES,
         ),
-        ("max_txn_bytes", limits.max_txn_bytes, MAX_TXN_BYTES),
+        ("max_txn_bytes", limits.max_txn_bytes, MAX_LARGE_TXN_BYTES),
         ("max_ops_per_txn", limits.max_ops_per_txn, MAX_OPS_PER_TXN),
         (
             "max_processed_subtree_nodes_per_op",

@@ -139,7 +139,11 @@ impl CollabRuntime {
             .take()
             .expect("stash presence was checked above");
         host.editor_state_mut().editor_ui.collab.discarded_edit = None;
-        match op_collab::reapply_property_changes(&host.editor_state().doc, &changes) {
+        match op_collab::reapply_property_changes(
+            &host.editor_state().doc,
+            &changes,
+            Some(op_editor_core::model3d::merge_scene_text),
+        ) {
             Ok(desired) => {
                 // Mutating the document inside the capture mirrors a GUI
                 // gesture: end_local_edit diffs it and bumps the revision.

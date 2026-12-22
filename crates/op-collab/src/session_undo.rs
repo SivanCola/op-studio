@@ -204,6 +204,7 @@ impl OwnerSessionCore {
             &request.target_client_op_id,
             &record,
             limits,
+            self.scene_merge,
         )?;
         if selection.reverted_fields.is_empty() {
             let target = request.target_client_op_id.clone();
@@ -226,6 +227,7 @@ impl OwnerSessionCore {
                 role: peer_role,
                 next_id_counter: peer_next_id_counter,
                 limits,
+                max_txn_bytes: self.session_id.max_authored_txn_bytes(),
             },
         ) {
             Ok(supported) => supported,
@@ -273,9 +275,14 @@ impl OwnerSessionCore {
         let CollabMessage::Commit(commit) = message else {
             unreachable!("checked Commit must retain its message kind");
         };
-        if encoded_commit_size > self.config.session_limits.result_window_bytes_per_peer
-            || encoded_commit_size > self.config.session_limits.commit_log_bytes
-        {
+        let large = self.is_large(&commit.txn)?;
+        let fits = if large {
+            self.snapshot_fits(next_seq, &selection.candidate, commit.doc_hash)
+        } else {
+            encoded_commit_size <= self.config.session_limits.result_window_bytes_per_peer
+                && encoded_commit_size <= self.config.session_limits.commit_log_bytes
+        };
+        if !fits {
             return self.cache_current_undo_reply(
                 connection,
                 peer_id,
@@ -318,6 +325,7 @@ impl OwnerSessionCore {
                 candidate_document: Some(selection.candidate),
                 commit,
                 encoded_commit_size,
+                large,
                 next_id_counter: peer_next_id_counter,
                 changes: supported.changes,
                 undo: Some(PreparedUndoFinalize {

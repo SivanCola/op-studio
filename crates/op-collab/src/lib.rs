@@ -27,8 +27,10 @@ mod id_high_water;
 mod profile_validation;
 mod protocol;
 mod reapply;
+mod scene_merge;
 mod serde_context;
 mod session;
+mod session_large;
 mod session_roster;
 mod session_state;
 mod session_submit;
@@ -77,15 +79,17 @@ pub use protocol::{
     Applied, Bye, ByeReason, CatchUp, ClientOpId, CollabMessage, CollabOp, CollabTxn, Commit,
     CommitAuthor, CommitSeq, ConnectionPrincipal, Epoch, FrameEnvelope, OpaqueTicket, PageRef,
     Participant, ParticipantId, ParticipantLeft, ParticipantPresence, PeerId, Point, Presence,
-    Reject, RejectCode, RenewTicket, Role, SessionId, Snapshot, Submit, UndoOutcome, UndoRequest,
-    UndoRequestId, UndoResult, VerifiedAuthMetadata, Viewport, Welcome, WireLimits,
-    COLLAB_PROTOCOL_VERSION, MAX_AUTHORED_TXN_BYTES, MAX_COLLAB_PROFILE_AVATAR_URL_BYTES,
-    MAX_COLLAB_PROFILE_DISPLAY_NAME_BYTES, MAX_COLLAB_PROFILE_DISPLAY_NAME_CHARS,
-    MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES, MAX_IDENTIFIER_BYTES, MAX_OPAQUE_TICKET_BYTES,
-    MAX_OPS_PER_TXN, MAX_PRESENCE_BYTES, MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH,
-    MAX_TXN_BYTES, MAX_VALIDATION_NODE_VISITS_PER_TXN,
+    Reject, RejectCode, RenewTicket, Role, SessionId, Snapshot, Submit, SubmitAccepted,
+    UndoOutcome, UndoRequest, UndoRequestId, UndoResult, VerifiedAuthMetadata, Viewport, Welcome,
+    WireLimits, COLLAB_PROTOCOL_VERSION, LARGE_EDIT_SESSION_PREFIX, MAX_AUTHORED_TXN_BYTES,
+    MAX_COLLAB_PROFILE_AVATAR_URL_BYTES, MAX_COLLAB_PROFILE_DISPLAY_NAME_BYTES,
+    MAX_COLLAB_PROFILE_DISPLAY_NAME_CHARS, MAX_DOCUMENT_NODES, MAX_ENVELOPE_BYTES,
+    MAX_IDENTIFIER_BYTES, MAX_LARGE_TXN_BYTES, MAX_OPAQUE_TICKET_BYTES, MAX_OPS_PER_TXN,
+    MAX_PRESENCE_BYTES, MAX_PROCESSED_SUBTREE_NODES_PER_OP, MAX_TREE_DEPTH, MAX_TXN_BYTES,
+    MAX_VALIDATION_NODE_VISITS_PER_TXN,
 };
 pub use reapply::{reapply_property_changes, ReapplyError};
+pub use scene_merge::SceneMerge;
 pub use session::OwnerSessionCore;
 pub use session_types::{
     AdmissionGrant, BoundUndoRequest, ConnectionKey, OwnerEffect, OwnerSessionConfig,

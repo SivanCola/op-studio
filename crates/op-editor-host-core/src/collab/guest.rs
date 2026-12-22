@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use op_collab::{
     canonical_document_hash, ClientOpId, CollabMessage, Epoch, FrameEnvelope, GuestEffect,
     GuestError, GuestInstallReason, GuestSessionConfig, GuestSessionCore, ProtocolError, SessionId,
-    Welcome,
+    Welcome, MAX_ENVELOPE_BYTES,
 };
 use op_editor_core::{
     DocumentInstallError, EditOrigin, LocalEditCapture, LocalEditError, LocalEditOutcome,
@@ -12,7 +12,8 @@ use op_editor_core::{
 use super::CollaborationEditorHost;
 
 pub const DEFAULT_MAX_QUEUED_GUEST_FRAMES: usize = 128;
-pub const DEFAULT_MAX_QUEUED_GUEST_BYTES: usize = 8 * 1024 * 1024;
+/// Room for one whole document, which large edits arrive as.
+pub const DEFAULT_MAX_QUEUED_GUEST_BYTES: usize = MAX_ENVELOPE_BYTES as usize + 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GuestEditorLimits {
@@ -114,8 +115,10 @@ impl GuestEditorSession {
         config: GuestSessionConfig,
         limits: GuestEditorLimits,
     ) -> Result<Self, GuestEditorError> {
+        let mut core = GuestSessionCore::new(session_id, epoch, welcome, config)?;
+        core.set_scene_merge(op_editor_core::model3d::merge_scene_text);
         Ok(Self {
-            core: GuestSessionCore::new(session_id, epoch, welcome, config)?,
+            core,
             local_capture: None,
             queued_document_frames: VecDeque::new(),
             queued_document_bytes: 0,
@@ -343,6 +346,25 @@ impl GuestEditorSession {
 
     fn enqueue_document_frame(&mut self, frame: FrameEnvelope) -> Result<(), GuestEditorError> {
         let encoded_bytes = frame.to_json_vec()?.len();
+        let own_commit = |queued: &QueuedFrame| {
+            matches!(queued.frame.body(), CollabMessage::Commit(commit)
+                if &commit.author.peer_id == self.core.peer_id())
+        };
+        if matches!(frame.body(), CollabMessage::Snapshot(_))
+            && !self.queued_document_frames.iter().any(own_commit)
+        {
+            // It already contains every commit that came before it. Our own
+            // are kept, because they also settle a pending edit or undo.
+            self.queued_document_frames.retain(|queued| {
+                !matches!(
+                    queued.frame.body(),
+                    CollabMessage::Commit(_) | CollabMessage::Snapshot(_)
+                )
+            });
+            self.queued_document_bytes = (self.queued_document_frames.iter())
+                .map(|queued| queued.encoded_bytes)
+                .sum();
+        }
         let next_bytes = self
             .queued_document_bytes
             .checked_add(encoded_bytes)
@@ -397,6 +419,7 @@ fn document_ordered_message(message: &CollabMessage) -> bool {
         CollabMessage::Welcome(_)
             | CollabMessage::Commit(_)
             | CollabMessage::Reject(_)
+            | CollabMessage::SubmitAccepted(_)
             | CollabMessage::Snapshot(_)
             | CollabMessage::UndoResult(_)
             | CollabMessage::Bye(_)

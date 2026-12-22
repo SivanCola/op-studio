@@ -84,6 +84,8 @@ pub struct PendingEdit {
     pub(crate) changes: EditChanges,
     pub(crate) status: PendingEditStatus,
     pub(crate) deferred_reject: Option<Reject>,
+    /// The owner took this edit but sends its result as a whole document.
+    pub(crate) accepted_seq: Option<CommitSeq>,
     pub(crate) id_counter_before: Option<u64>,
 }
 
@@ -114,6 +116,14 @@ impl PendingEdit {
 
     pub const fn status(&self) -> PendingEditStatus {
         self.status
+    }
+
+    /// The undo target this edit becomes once the owner has committed it.
+    pub(crate) fn undo_entry(&self) -> Option<UndoIndexEntry> {
+        matches!(self.changes, EditChanges::Property(_)).then_some(UndoIndexEntry {
+            client_op_id: self.client_op_id.clone(),
+            seq: self.accepted_seq?,
+        })
     }
 }
 
