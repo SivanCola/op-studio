@@ -164,6 +164,22 @@ impl RepairSummary {
         &self.notes
     }
 
+    /// What a design loop is told about the repairs, next to its own fields.
+    pub fn report(&self) -> serde_json::Value {
+        serde_json::json!({
+            "checks": self.checked().into_iter().map(|check| check.key()).collect::<Vec<_>>(),
+            "repairs": self
+                .repaired()
+                .into_iter()
+                .map(|(check, count)| serde_json::json!({ "check": check.key(), "count": count }))
+                .collect::<Vec<_>>(),
+            // One line per applied edit: what was repaired, not only how much.
+            "records": self.records().iter().map(RepairRecord::line).collect::<Vec<_>>(),
+            // Statements that are not edits, such as a pass skipped on purpose.
+            "notes": self.notes(),
+        })
+    }
+
     /// Fold another summary in — used when one run drives cleanup over
     /// several root batches (the orchestrator's append path).
     pub fn merge(&mut self, other: &RepairSummary) {

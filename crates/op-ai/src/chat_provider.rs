@@ -402,6 +402,25 @@ pub struct ChatToolResult {
     pub is_error: bool,
 }
 
+impl ChatToolResult {
+    fn refused(error: &str) -> Self {
+        Self {
+            content: serde_json::json!({ "success": false, "error": error }).to_string(),
+            is_error: true,
+        }
+    }
+
+    /// The shared session turned the finished change down.
+    pub fn shared_edit_lost() -> Self {
+        Self::refused("The shared session did not accept this change, so the document is as it was before. Read it again and retry.")
+    }
+
+    /// This member may not change the shared document, now or at all.
+    pub fn shared_edit_refused() -> Self {
+        Self::refused("This shared document cannot be changed right now: you may only be allowed to view it, or the session is still connecting")
+    }
+}
+
 /// Executes one canvas tool call on behalf of a chat agent loop. The
 /// desktop host implements this with a channel bridge that forwards
 /// the call to the UI thread (mutations must run against the live
