@@ -10,6 +10,7 @@ use jian_ops_schema::node::PenNode;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 pub const FLOW_ROLE: &str = "openpencil.flow.v1";
 mod routing;
@@ -247,6 +248,106 @@ pub fn connections(roots: &[PenNode]) -> Vec<Link> {
         }
     }
     links
+}
+
+#[derive(Debug)]
+struct CachedConnections {
+    identity: (u64, u64, usize),
+    links: Arc<Vec<Link>>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct ConnectionCache(Mutex<Option<CachedConnections>>);
+
+impl Clone for ConnectionCache {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl EditorState {
+    fn connection_identity(&self) -> (u64, u64, usize) {
+        (
+            self.document_generation(),
+            self.document_revision(),
+            self.ui.active_page_index,
+        )
+    }
+
+    pub fn retain_links_after_translation(&mut self, previous_revision: u64) {
+        let after = self.connection_identity();
+        let before = (after.0, previous_revision, after.2);
+        let cache = self
+            .connection_cache
+            .0
+            .get_mut()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(current) = cache.as_mut().filter(|entry| entry.identity == before) {
+            current.identity = after;
+        }
+    }
+
+    pub fn invalidate_prototype_links(&mut self) {
+        self.connection_cache = ConnectionCache::default();
+    }
+
+    pub fn prototype_links(&self) -> Arc<Vec<Link>> {
+        let identity = self.connection_identity();
+        let mut cache = self
+            .connection_cache
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(current) = cache.as_ref().filter(|entry| entry.identity == identity) {
+            return Arc::clone(&current.links);
+        }
+        let roots = self.active_children();
+        if roots.len() < 8 && !crate::ref_resolve::roots_have_refs(roots) {
+            *cache = None;
+            return Arc::new(connections(roots));
+        }
+        let links = Arc::new(connections(&self.prototype_roots()));
+        *cache = Some(CachedConnections {
+            identity,
+            links: Arc::clone(&links),
+        });
+        links
+    }
+}
+
+#[test]
+fn cached_instance_links_track_master_edits_history_pages_and_replacement() {
+    let doc = serde_json::from_value(json!({"version":"1.1","pages":[
+        {"id":"page","name":"Page","children":[
+            {"type":"frame","id":"source","screen":"/","children":[{"type":"ref","id":"inst","ref":"master"}]},
+            {"type":"frame","id":"target","screen":"/detail"}
+        ]},
+        {"id":"library","name":"Library","children":[
+            {"type":"frame","id":"master","reusable":true,"children":[
+                {"type":"rectangle","id":"action","events":{"onTap":[{"push":"'/detail'"}]}}
+            ]}
+        ]}
+    ]})).unwrap();
+    let mut state = EditorState::from_document(doc);
+    let links = state.prototype_links();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].source.as_str(), "inst__action");
+    state.commit_history();
+    state.doc.pages.as_mut().unwrap()[1].children[0]
+        .children_mut()
+        .unwrap()
+        .clear();
+    assert!(state.prototype_links().is_empty());
+    assert!(state.undo());
+    assert_eq!(state.prototype_links(), links);
+    state.ui.active_page_index = 1;
+    assert!(state.prototype_links().is_empty());
+    state.ui.active_page_index = 0;
+    assert_eq!(state.prototype_links(), links);
+    assert!(state.redo());
+    assert!(state.prototype_links().is_empty());
+    state.replace_document(EditorState::new().doc.into_inner());
+    assert!(state.prototype_links().is_empty());
 }
 
 impl EditorUiState {

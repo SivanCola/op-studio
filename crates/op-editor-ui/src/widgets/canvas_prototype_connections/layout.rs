@@ -141,7 +141,7 @@ impl Geometry<'_> {
         }
         routing.valid().then_some(routing)
     }
-    fn route(&self, link: &Link) -> Option<Curve> {
+    pub(super) fn route(&self, link: &Link) -> Option<Curve> {
         let source = *self.rects.get(link.source.as_str())?;
         let target = *self.rects.get(link.target.as_str())?;
         let original = Curve::between(source, target)?;
@@ -183,7 +183,11 @@ impl Geometry<'_> {
         }
         via.insert(0, from.point);
         via.push(to.point);
-        let mut curve = Curve::through(&via, from.normal, to.opposite());
+        let arrow = match &link.kind {
+            LinkKind::Annotation { style, .. } => style.arrow,
+            LinkKind::Jump { .. } => true,
+        };
+        let mut curve = Curve::through(&via, from.normal, to.opposite(), arrow);
         if link.annotation() {
             if let Some(position) = route.label_position {
                 curve.middle = curve::at(&curve.points, position);
@@ -362,6 +366,7 @@ mod tests {
             [Point2D::new(330., 74.), Point2D::new(412., 84.)]
         );
         assert_eq!(jump.axis, Point2D::new(1., 0.));
+        assert_eq!(jump.points[jump.points.len() - 2], Point2D::new(440., 200.));
         assert!(jump.points[1].y > 99.);
         assert!((jump.points[jump.points.len() - 2].y - jump.end.y).abs() < 1.);
         for (index, fraction) in [0.15, 0.51, 0.88].into_iter().enumerate() {
@@ -378,5 +383,56 @@ mod tests {
             label_rect(&links[1], outward.middle, 1.),
             label_rect(&links[2], back.middle, 1.)
         ));
+    }
+
+    #[test]
+    fn steep_arrivals_keep_the_last_waypoint_and_enter_the_arrow_on_axis() {
+        let geometry = Geometry {
+            zoom: 1.,
+            rects: HashMap::from([
+                ("item", Rect::xywh(0., 0., 50., 20.)),
+                ("frame", Rect::xywh(160., 80., 200., 200.)),
+            ]),
+            ..Default::default()
+        };
+        for (side, tip, join) in [
+            (Anchor::Left, (160., 180.), (140., 180.)),
+            (Anchor::Right, (360., 180.), (380., 180.)),
+            (Anchor::Top, (260., 80.), (260., 60.)),
+            (Anchor::Bottom, (260., 280.), (260., 300.)),
+        ] {
+            let mut link = Link {
+                source: NodeId::new("item"),
+                target: NodeId::new("frame"),
+                routing: Routing {
+                    via: vec![[62., 10.], [70., 10.], [76., 10.], [88., 10.], [105., 10.]],
+                    source_anchor: Anchor::Right,
+                    target_anchor: side,
+                    ..Default::default()
+                },
+                kind: LinkKind::Annotation {
+                    id: NodeId::new("note"),
+                    label: String::new(),
+                    style: DEFAULT_NOTE,
+                },
+            };
+            let path = geometry.route(&link).unwrap();
+            let join = Point2D::new(join.0, join.1);
+            let tip = Point2D::new(tip.0, tip.1);
+            assert_eq!(path.end, tip);
+            assert!(path.points.ends_with(&[join, tip]));
+            assert!(path.hit(join));
+            assert_eq!(path.insertion_index(tip), 5);
+            let knots = path.waypoints(5);
+            assert_eq!(knots[4], Point2D::new(105., 10.));
+            if let LinkKind::Annotation { style, .. } = &mut link.kind {
+                style.arrow = false;
+            }
+            let plain = geometry.route(&link).unwrap();
+            assert_eq!(plain.waypoints(5), knots);
+            assert_eq!(plain.end, tip);
+            assert!(!plain.points.ends_with(&[join, tip]));
+            assert_eq!(plain.points.len(), path.points.len());
+        }
     }
 }

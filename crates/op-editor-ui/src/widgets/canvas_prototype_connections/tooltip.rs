@@ -1,6 +1,6 @@
 use super::{
-    enabled, square, tools, CanvasViewport, EditorState, Geometry, Icon, LayoutScene, LinkKind,
-    PaintCx, Point2D, Rect,
+    enabled, square, tools, CanvasViewport, EditorState, Icon, LayoutScene, LinkKind, PaintCx,
+    Point2D, Rect,
 };
 use crate::widgets::editor_state_ext::{theme_for, translate};
 use crate::widgets::tooltip::{
@@ -55,30 +55,8 @@ pub(crate) fn hit(
     if view.node_drag_overlay.is_some() {
         return None;
     }
-    let page = scene.active_page()?;
-    let origin = view.viewport_origin(canvas);
-    let zoom = view.viewport.zoom;
-    let mut geometry = Geometry::default();
-    let mut include = |id: &str| {
-        let node = page.find(id).filter(|node| !node.hidden)?;
-        let bounds = node.aggregate_bounds();
-        geometry.rects.insert(
-            node.id.as_str(),
-            Rect::xywh(
-                origin.x + bounds.origin.x * zoom,
-                origin.y + bounds.origin.y * zoom,
-                bounds.size.x * zoom,
-                bounds.size.y * zoom,
-            ),
-        );
-        Some(())
-    };
-    if let Some(link) = selected {
-        include(link.source.as_str())?;
-        include(link.target.as_str())?;
-    } else {
-        include(state.selection.anchor.as_str())?;
-    }
+    let links = state.prototype_links();
+    let geometry = super::retained::geometry(state, &view, canvas, &links);
     if let Some(handles) = geometry.handles(state) {
         for (center, note) in handles {
             if square(center, 12.).contains(point) {
@@ -94,10 +72,15 @@ pub(crate) fn hit(
         }
     }
     let link = selected?;
-    let geometry = Geometry::new(&view, canvas);
-    let links = op_editor_core::prototype::connections(&state.prototype_roots());
-    let paths = geometry.paths(&links, state.editor_ui.connection_visibility());
-    let (_, path) = paths.iter().find(|(item, _)| *item == link)?;
+    if !state
+        .editor_ui
+        .connection_visibility()
+        .shows(link.annotation())
+        || !links.contains(link)
+    {
+        return None;
+    }
+    let path = &geometry.route(link)?;
     let scale = super::label_scale(state, geometry.zoom);
     for (center, icon) in tools(link, path, canvas, scale) {
         if !square(center, 13.).contains(point) {

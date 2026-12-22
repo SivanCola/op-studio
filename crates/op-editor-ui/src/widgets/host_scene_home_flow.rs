@@ -177,6 +177,7 @@ pub fn activate_node_drag_into(
     // invalidate the scene revision, or consume the user's redo stack.
     // Capture before an Alt duplicate, but publish only on success.
     let before = state.snapshot_for_history();
+    let revision = state.document_revision();
     let activation = host_input_flow::activate_node_drag_shared(
         state,
         collab_allocator,
@@ -190,6 +191,7 @@ pub fn activate_node_drag_into(
         *option_drag_source_ids = activation.option_drag_source_ids;
         Ok(true)
     } else {
+        state.retain_links_after_translation(revision);
         Ok(false)
     }
 }

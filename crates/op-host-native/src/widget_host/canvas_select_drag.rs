@@ -170,6 +170,7 @@ impl WidgetHostNative {
             return;
         };
         if preview.mutated {
+            self.editor_state.invalidate_prototype_links();
             self.canvas_drop_index = None;
             // The drag threshold already committed history. Invalidate the
             // revision-keyed scene cache so sibling reflow observes the new
@@ -232,6 +233,7 @@ impl WidgetHostNative {
             &self.option_drag_source_ids,
         );
         if mutated {
+            self.editor_state.invalidate_prototype_links();
             self.canvas_drop_index = None;
             // The drag snapshot already consumed this gesture's document
             // revision, so the final tree mutation must invalidate the scene

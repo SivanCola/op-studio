@@ -445,7 +445,7 @@ fn count_link(backend: &RecordingBackend, start: f32, end: f32, height: f32) -> 
         .stroke_lines
         .iter()
         .filter(|(from, to, _)| {
-            *from == Point2D::new(start, height) && *to == Point2D::new(end, height)
+            *from == Point2D::new(start, height) && *to == Point2D::new(end - 9.25, height)
         })
         .count()
 }
@@ -491,6 +491,74 @@ fn tracks_source_ancestors_and_target_drag_at_canvas_zoom() {
 }
 
 #[test]
+fn retained_links_track_pan_drag_visibility_reorder_and_offscreen_crossings() {
+    let (mut state, mut scene) = prototype();
+    for index in 0..6 {
+        state.doc.children.push(
+            serde_json::from_value(
+                serde_json::json!({"type":"frame","id":format!("extra{index}")}),
+            )
+            .unwrap(),
+        );
+    }
+    toggle(&mut state);
+    let cached = state.prototype_links();
+    assert_eq!(
+        count_link(&paint(&state, &scene, None), 190., 450., 120.),
+        1
+    );
+    state.viewport.pan_x = 20.;
+    let mut next_id = 100;
+    assert!(
+        !crate::widgets::host_scene_home_flow::activate_node_drag_into(
+            &mut state,
+            None,
+            &mut next_id,
+            false,
+            10.,
+            0.,
+            &mut Vec::new(),
+        )
+        .unwrap()
+    );
+    assert_eq!(state.history.past.len(), 1);
+    assert!(std::sync::Arc::ptr_eq(&cached, &state.prototype_links()));
+    assert_eq!(
+        count_link(&paint(&state, &scene, None), 210., 470., 120.),
+        1
+    );
+    let drag = CanvasNodeDragOverlay {
+        node_id: "detail".into(),
+        target_origin_doc: Point2D::new(500., 0.),
+    };
+    assert_eq!(
+        count_link(&paint(&state, &scene, Some(drag)), 210., 530., 120.),
+        1
+    );
+    scene.pages[0].children.swap(0, 1);
+    assert_eq!(
+        count_link(&paint(&state, &scene, None), 210., 470., 120.),
+        1
+    );
+    scene.pages[0].children[1].hidden = true;
+    assert_eq!(
+        count_link(&paint(&state, &scene, None), 210., 470., 120.),
+        0
+    );
+    scene.pages[0].children[1].hidden = false;
+    state.viewport.pan_x = -900.;
+    assert_eq!(
+        count_link(&paint(&state, &scene, None), -710., -450., 120.),
+        0
+    );
+    scene.pages[0].children[0].bounds.origin.x = 2000.;
+    assert_eq!(
+        count_link(&paint(&state, &scene, None), -710., 1110., 120.),
+        1
+    );
+}
+
+#[test]
 fn hidden_removed_or_ambiguous_destinations_leave_no_stale_links() {
     let (mut state, mut scene) = prototype();
     toggle(&mut state);
@@ -533,7 +601,7 @@ fn replace_tracks_vertical_layout_and_dynamic_actions_do_not_guess_targets() {
             .stroke_lines
             .iter()
             .any(|(from, to, _)| {
-                *from == Point2D::new(130.0, 140.0) && *to == Point2D::new(130.0, 320.0)
+                *from == Point2D::new(130.0, 140.0) && *to == Point2D::new(130.0, 310.75)
             })
     };
     assert!(has_link(&state));

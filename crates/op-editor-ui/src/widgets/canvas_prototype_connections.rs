@@ -9,6 +9,7 @@ use op_editor_core::{EditorState, LayerContextTarget, NodeId, Tool};
 use std::collections::HashMap;
 mod curve;
 mod layout;
+mod retained;
 pub use layout::Overlay;
 pub mod tooltip;
 use curve::{center, Curve};
@@ -226,14 +227,18 @@ pub(super) fn paint(
     view: &CanvasViewport<'_>,
     canvas: Rect,
 ) {
-    let geometry = Geometry::new(view, canvas);
-    let scale = label_scale(state, geometry.zoom);
+    let scale = label_scale(state, view.viewport.zoom);
     let theme = view.theme;
     let ui = &state.editor_ui.prototype;
     let editable = enabled(state);
-    let mut links = connections(&state.prototype_roots());
+    let mut links = state.prototype_links();
+    let geometry = if ui.drag.is_some() {
+        Geometry::new(view, canvas)
+    } else {
+        retained::geometry(state, view, canvas, &links)
+    };
     if let Some(drag) = ui.drag.as_ref().filter(|drag| drag.adjustment.is_some()) {
-        if let Some(link) = links
+        if let Some(link) = std::sync::Arc::make_mut(&mut links)
             .iter_mut()
             .find(|link| Some(&**link) == drag.original.as_ref())
         {
@@ -242,7 +247,7 @@ pub(super) fn paint(
             }
         }
     }
-    let paths = geometry.paths(&links, state.editor_ui.connection_visibility());
+    let paths = retained::paths(&geometry, &links, state, canvas);
     cx.backend.save();
     cx.backend.clip_rect(canvas);
     let mut labels = Vec::new();
@@ -461,7 +466,13 @@ pub fn press_at(
     if !enabled(state) {
         return false;
     }
-    let geometry = Geometry::new(&CanvasViewport::from_editor(state, scene), canvas);
+    let links = state.prototype_links();
+    let geometry = retained::geometry(
+        state,
+        &CanvasViewport::from_editor(state, scene),
+        canvas,
+        &links,
+    );
     let revision = state.document_revision();
     let drag = |source: NodeId, annotation: bool, original: Option<Link>| LinkDrag {
         pressed_at: (point.x, point.y),
@@ -489,9 +500,7 @@ pub fn press_at(
             }
         }
     }
-    let visibility = state.editor_ui.connection_visibility();
-    let links = connections(&state.prototype_roots());
-    let paths = geometry.paths(&links, visibility);
+    let paths = retained::paths(&geometry, &links, state, canvas);
     let scale = label_scale(state, geometry.zoom);
     let selected = state
         .editor_ui

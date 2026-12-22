@@ -201,6 +201,8 @@ impl WidgetHostNative {
                 (0.0, 0.0)
             };
             if translated && self.option_drag_source_ids.is_empty() {
+                self.editor_state
+                    .retain_links_after_translation(previous_revision);
                 op_editor_ui::widgets::LayerPanel::note_translation(
                     self.layer_panel_owner,
                     revision_before_activation,

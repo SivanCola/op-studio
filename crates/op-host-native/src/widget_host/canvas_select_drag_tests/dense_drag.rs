@@ -21,6 +21,43 @@ fn click_with_jitter_preserves_the_saved_state_and_redo() {
 }
 
 #[test]
+fn click_keeps_undo_empty_and_only_a_move_reuses_cached_links() {
+    for duplicate in [false, true] {
+        let mut host = WidgetHostNative::new();
+        seed(&mut host, NESTED);
+        let state = host.editor_state_mut();
+        for index in 0..6 {
+            state.doc.children.push(
+                serde_json::from_value(serde_json::json!({
+                    "type":"rectangle", "id":format!("extra{index}"), "x":900,
+                    "width":10, "height":10
+                }))
+                .unwrap(),
+            );
+        }
+        state.mark_document_changed();
+        let links = state.prototype_links();
+        press_doc(&mut host, 460., 120.);
+        release(&mut host);
+        assert!(!host.editor_state().history.can_undo());
+        assert!(std::sync::Arc::ptr_eq(
+            &links,
+            &host.editor_state().prototype_links()
+        ));
+        host.alt_held = duplicate;
+        press_doc(&mut host, 460., 120.);
+        let (left, top) = screen_at(&host, 470., 130.);
+        host.apply_cursor_move(left, top);
+        let state = host.editor_state();
+        assert_eq!(state.history.past.len(), 1);
+        assert_eq!(
+            std::sync::Arc::ptr_eq(&links, &state.prototype_links()),
+            !duplicate
+        );
+    }
+}
+
+#[test]
 fn live_position_edits_reuse_drop_targets_and_reconcile_one_undo_step() {
     let mut host = WidgetHostNative::new();
     seed(&mut host, NESTED);
