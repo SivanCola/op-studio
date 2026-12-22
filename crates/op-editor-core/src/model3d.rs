@@ -217,6 +217,12 @@ pub struct Model3d {
     pub fov: f32,
     pub fill_light: f32,
 }
+// The serialized value, never a node id, identifies the decoded mesh.
+// A committed pose can seed this same single-entry cache without reparsing.
+thread_local! {
+    static LAST_MODEL: std::cell::RefCell<Option<(String, Model3d)>> = const { std::cell::RefCell::new(None) };
+}
+
 impl Default for Model3d {
     fn default() -> Self {
         Self {
@@ -337,8 +343,7 @@ impl Model3d {
         }
         // The inspector, stage, layers and pointer handlers all sample the same
         // scene. Reuse its decoded model but never key this by an ambiguous id.
-        thread_local! {static LAST:std::cell::RefCell<Option<(String,Model3d)>>=const{std::cell::RefCell::new(None)};}
-        if let Some(model) = LAST.with(|c| {
+        if let Some(model) = LAST_MODEL.with(|c| {
             c.borrow()
                 .as_ref()
                 .filter(|(key, _)| key == raw)
@@ -348,9 +353,13 @@ impl Model3d {
         }
         let spec: Self = serde_json::from_str(raw).map_err(|e| e.to_string())?;
         spec.validate()?;
-        LAST.with(|c| *c.borrow_mut() = Some((raw.into(), spec.clone())));
+        spec.remember(raw);
         Ok(spec)
     }
+    fn remember(&self, raw: &str) {
+        LAST_MODEL.with(|c| *c.borrow_mut() = Some((raw.into(), self.clone())));
+    }
+
     pub fn read(node: &PenNode) -> Option<Self> {
         let PenNode::Rectangle(n) = node else {
             return None;
@@ -359,11 +368,23 @@ impl Model3d {
     }
     pub fn encode(&self) -> Result<String, String> {
         self.validate()?;
-        let raw = serde_json::to_string(self).map_err(|e| e.to_string())?;
-        if raw.len() > 24 * 1024 * 1024 {
+        const MAX_BYTES: usize = 24 * 1024 * 1024;
+        let surfaces: usize = self
+            .parts
+            .iter()
+            .filter_map(|p| p.surface.as_ref())
+            .map(|s| s.encoded_len())
+            .sum();
+        if surfaces > MAX_BYTES {
             return Err("3D scene exceeds 24 MiB".into());
         }
-        Ok(format!("{PREFIX}{raw}"))
+        let mut bytes = Vec::with_capacity(surfaces + self.parts.len() * 512 + PREFIX.len());
+        bytes.extend_from_slice(PREFIX.as_bytes());
+        serde_json::to_writer(&mut bytes, self).map_err(|e| e.to_string())?;
+        if bytes.len() - PREFIX.len() > MAX_BYTES {
+            return Err("3D scene exceeds 24 MiB".into());
+        }
+        String::from_utf8(bytes).map_err(|e| e.to_string())
     }
     fn free_name(&self, kind: Solid) -> String {
         (1..)
@@ -528,6 +549,15 @@ impl EditorState {
             return false;
         }
         node.base_mut().explain = Some(encoded);
+        // A separate edit must not be overwritten by an older pointer draft.
+        if self
+            .editor_ui
+            .model_orbit
+            .as_ref()
+            .is_some_and(|drag| drag.targets(id))
+        {
+            self.editor_ui.model_orbit = None;
+        }
         true
     }
     pub fn change_selected_model_3d(&mut self, control: Control3d) -> bool {
@@ -574,26 +604,10 @@ impl EditorState {
     }
 }
 
-/// Ephemeral pointer capture. A camera gesture receives a single history
-/// entry on its first real change, even if it crosses the panel boundary.
-#[derive(Clone, Debug)]
-pub struct OrbitDrag {
-    id: NodeId,
-    start: [f32; 2],
-    angles: [f32; 2],
-    changed: bool,
-    axis: Option<AxisDrag>,
-}
+#[path = "model3d_orbit.rs"]
+mod orbit;
+pub use orbit::{AxisDrag, OrbitDrag};
 
-#[derive(Clone, Debug)]
-pub struct AxisDrag {
-    pub axis: usize,
-    pub tool: StageTool,
-    pub direction: [f32; 2],
-    pub initial: f32,
-    pub part: String,
-    pub units_per_pixel: f32,
-}
 impl EditorState {
     pub fn composer_collapsed(&self) -> bool {
         if self.stage_active() {
@@ -603,9 +617,16 @@ impl EditorState {
         }
     }
     pub fn stage_active(&self) -> bool {
-        self.stage_spec().is_some()
+        self.stage_preview().is_some() || self.stage_spec().is_some()
     }
     pub fn stage_spec(&self) -> Option<Model3d> {
+        let node = self.stage_node()?;
+        self.stage_preview()
+            .cloned()
+            .or_else(|| Model3d::read(node))
+    }
+
+    fn stage_node(&self) -> Option<&PenNode> {
         if self.selection_count() != 1
             || self.selection.anchor == self.editor_ui.stage.layout_for
             || self.tool != crate::Tool::Select
@@ -618,7 +639,7 @@ impl EditorState {
         if node.base().visible == Some(false) {
             return None;
         }
-        Model3d::read(node)
+        Some(node)
     }
     pub fn stage_shortcut(&mut self, control: Control3d) -> Option<bool> {
         self.stage_spec()?;
@@ -641,130 +662,8 @@ impl EditorState {
         if self.stage_spec().is_none() {
             return false;
         }
+        self.finish_model_orbit();
         self.editor_ui.stage.layout_for = self.selection.anchor.clone();
-        self.editor_ui.model_orbit = None;
-        true
-    }
-    pub fn begin_axis(&mut self, point: [f32; 2], axis: AxisDrag, time: f32) -> bool {
-        if axis.axis > 2
-            || !self.begin_model_orbit(self.selection.anchor.clone(), point, None, time)
-        {
-            return false;
-        }
-        self.editor_ui.model_orbit.as_mut().unwrap().axis = Some(axis);
-        true
-    }
-    pub fn begin_model_orbit(
-        &mut self,
-        id: NodeId,
-        point: [f32; 2],
-        part: Option<usize>,
-        time: f32,
-    ) -> bool {
-        if !self.model_editable(&id) {
-            return false;
-        }
-        let Some(mut spec) =
-            walkers::find_node(self.active_children(), &id).and_then(Model3d::read)
-        else {
-            return false;
-        };
-        self.set_single_selection(id.clone());
-        let mut changed = false;
-        if let Some(index) = part.filter(|i| *i < spec.parts.len() && *i != spec.active) {
-            self.commit_history();
-            spec.active = index;
-            changed = self.set_model_3d(&id, &spec);
-        }
-        self.editor_ui.model_orbit = Some(OrbitDrag {
-            id,
-            start: point,
-            angles: [
-                spec.yaw + if spec.spin { time * 30. } else { 0. },
-                spec.pitch,
-            ],
-            changed,
-            axis: None,
-        });
-        true
-    }
-
-    pub fn model_editable(&self, id: &NodeId) -> bool {
-        use crate::collab_gate::{
-            CollabDocumentMutation, CollabEditSource, CollabGateAction, CollabGatePolicy,
-            CollabUnsupportedFeature,
-        };
-        self.is_editable(id)
-            && CollabGatePolicy::from(&self.editor_ui.collab)
-                .check(
-                    CollabGateAction::Document(CollabDocumentMutation::Unsupported(
-                        CollabUnsupportedFeature::UnsupportedNodeProperty,
-                    )),
-                    CollabEditSource::User,
-                )
-                .is_ok()
-    }
-    pub fn move_model_orbit(&mut self, x: f32, y: f32) -> bool {
-        let Some(mut drag) = self.editor_ui.model_orbit.take() else {
-            return false;
-        };
-        if self.selection.anchor != drag.id
-            || !self.model_editable(&drag.id)
-            || !x.is_finite()
-            || !y.is_finite()
-        {
-            return false;
-        }
-        let Some(mut spec) = self.selected_node().and_then(Model3d::read) else {
-            return false;
-        };
-        let dx = x - drag.start[0];
-        let dy = y - drag.start[1];
-        if let Some(axis) = &drag.axis {
-            let p = &mut spec.parts[spec.active];
-            if p.locked || p.hidden || p.id != axis.part {
-                return false;
-            }
-            let amount = (dx * axis.direction[0] + dy * axis.direction[1]) * axis.units_per_pixel;
-            let value = axis.initial + amount;
-            let i = axis.axis;
-            let (dest, next) = match axis.tool {
-                StageTool::Move => (&mut p.at[i], value.clamp(-1000., 1000.)),
-                StageTool::Scale => (&mut p.size[i], value.clamp(1., 1000.)),
-                StageTool::Rotate => (&mut p.rotate[i], value.rem_euclid(360.)),
-                StageTool::View | StageTool::Pat => return false,
-            };
-            if (drag.changed || dx.hypot(dy) > 2.) && (*dest - next).abs() > 0.0001 {
-                *dest = next;
-                if spec.spin {
-                    spec.yaw = drag.angles[0].rem_euclid(360.);
-                    spec.spin = false;
-                }
-                if !drag.changed {
-                    self.commit_history();
-                    drag.changed = true;
-                } else {
-                    self.mark_document_changed();
-                }
-                self.set_model_3d(&drag.id, &spec);
-            }
-        } else if drag.changed || dx.hypot(dy) > 2. {
-            let yaw = (drag.angles[0] - dx * 0.6).rem_euclid(360.);
-            let pitch = (drag.angles[1] + dy * 0.5).clamp(-85., 85.);
-            if yaw != spec.yaw || pitch != spec.pitch || spec.spin {
-                spec.yaw = yaw;
-                spec.pitch = pitch;
-                spec.spin = false;
-                if !drag.changed {
-                    self.commit_history();
-                    drag.changed = true;
-                } else {
-                    self.mark_document_changed();
-                }
-                self.set_model_3d(&drag.id, &spec);
-            }
-        }
-        self.editor_ui.model_orbit = Some(drag);
         true
     }
 }

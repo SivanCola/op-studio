@@ -158,8 +158,9 @@ impl PropertyPanel {
                 ),
             };
             let is_instance = matches!(authored_node, Some(jian_ops_schema::node::PenNode::Ref(_)));
-            let display_node = display.or_else(|| authored_node.cloned())?;
-            let node = &display_node;
+            // Borrow ordinary nodes: cloning a 3D layer here copies its entire
+            // packed surface payload on every inspector paint.
+            let node = display.as_ref().or(authored_node)?;
             let fill_type = op_editor_core::first_fill_type(node);
             let variable_name = |raw: Option<&str>| {
                 raw.and_then(|value| value.strip_prefix('$'))
@@ -176,7 +177,7 @@ impl PropertyPanel {
                 .active_children()
                 .iter()
                 .any(|n| n.id_str() == state.selection.anchor.as_str());
-            let mut snapshot = NodeSnapshot::from_node(node, is_top_level);
+            let mut snapshot = NodeSnapshot::from_node(node, is_top_level, state.stage_preview());
             state.fill_motion_summary(&mut snapshot.interactions.motion);
             if !state.editor_ui.agent_settings.experimental_features_enabled {
                 // The Widget section is an experimental surface. Hide it

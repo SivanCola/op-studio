@@ -221,7 +221,11 @@ impl NodeSnapshot {
     /// only a page-root child's `screen` marker is ever meaningful
     /// (see `wire_screen_navigation`'s contract); the caller alone
     /// knows the selection's position in the tree.
-    pub(crate) fn from_node(node: &PenNode, is_top_level: bool) -> Self {
+    pub(crate) fn from_node(
+        node: &PenNode,
+        is_top_level: bool,
+        pose: Option<&op_editor_core::model3d::Model3d>,
+    ) -> Self {
         let base = node.base();
         let kind = node_kind_of(node);
         let bounds = op_editor_core::aggregate_bounds(node);
@@ -287,7 +291,9 @@ impl NodeSnapshot {
             has_corner_radius: has_corner_radius(node),
             can_create_component: can_create_component(node),
             is_image_node: matches!(node, PenNode::Image(_)),
-            model3d: op_editor_core::model3d::Model3d::read(node),
+            model3d: pose
+                .cloned()
+                .or_else(|| op_editor_core::model3d::Model3d::read(node)),
             video: video_summary_of(node),
             generator: None,
             icon: icon_summary_of(node),

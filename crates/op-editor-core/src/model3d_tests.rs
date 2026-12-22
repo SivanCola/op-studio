@@ -84,3 +84,85 @@ fn reflectance_round_trip_and_invalid_field_rollback() {
         );
     }
 }
+
+#[test]
+fn stage_preview_is_transient_and_commits_exactly_one_undoable_pose() {
+    let mut state = EditorState::starter();
+    let original = Model3d::default();
+    let root = state
+        .create_model_3d(original.clone(), (500., 400.))
+        .unwrap();
+    let revision = state.document_revision();
+    let history = state.history.past.len();
+    assert!(state.begin_model_orbit(root.clone(), [20., 30.], None, 0.));
+    assert!(state.preview_model_orbit(21., 30.));
+    assert!(state.finish_model_orbit());
+    assert_eq!(state.history.past.len(), history);
+    assert!(state.begin_model_orbit(root, [20., 30.], None, 0.));
+    for i in 1..=30 {
+        assert!(state.preview_model_orbit(20. + i as f32, 44.));
+        assert_eq!(state.document_revision(), revision);
+        assert_eq!(state.history.past.len(), history);
+    }
+    assert_eq!(
+        Model3d::read(state.selected_node().unwrap()).unwrap(),
+        original
+    );
+    let expected = state.stage_spec().unwrap();
+    assert_eq!((expected.yaw, expected.pitch), (14., 29.));
+    assert!(state.finish_model_orbit());
+    assert!(!state.finish_model_orbit());
+    assert_eq!(state.history.past.len(), history + 1);
+    assert_ne!(state.document_revision(), revision);
+    assert_eq!(state.stage_spec().unwrap(), expected);
+    let json = serde_json::to_string(&state.doc).unwrap();
+    let doc = jian_ops_schema::load_str(&json).unwrap().value;
+    let node = walkers::find_node(&doc.children, &state.selection.anchor)
+        .or_else(|| {
+            doc.pages
+                .as_ref()
+                .and_then(|pages| walkers::find_node(&pages[0].children, &state.selection.anchor))
+        })
+        .unwrap();
+    assert_eq!(Model3d::read(node).unwrap(), expected);
+    assert!(state.undo());
+    assert_eq!(state.stage_spec().unwrap(), original);
+    assert!(state.redo());
+    assert_eq!(state.stage_spec().unwrap(), expected);
+}
+
+#[test]
+fn stale_or_locked_stage_capture_cannot_overwrite_an_edit() {
+    let mut s = EditorState::starter();
+    let id = s.create_model_3d(Model3d::default(), (0., 0.)).unwrap();
+    let history = s.history.past.len();
+    for lock in [false, true] {
+        assert!(s.begin_model_orbit(id.clone(), [0., 0.], None, 0.));
+        assert!(s.preview_model_orbit(40., 2.));
+        if lock {
+            walkers::find_node_mut(s.active_children_mut(), &id)
+                .unwrap()
+                .base_mut()
+                .locked = Some(true);
+        } else {
+            s.mark_document_changed();
+        }
+        assert!(s.finish_model_orbit());
+        assert_eq!(
+            Model3d::read(s.selected_node().unwrap()).unwrap(),
+            Model3d::default()
+        );
+        assert_eq!(s.history.past.len(), history);
+    }
+}
+
+#[test]
+fn inline_model_still_writes_through_while_the_pointer_moves() {
+    let mut s = EditorState::starter();
+    let id = s.create_model_3d(Model3d::default(), (0., 0.)).unwrap();
+    assert!(s.close_stage());
+    assert!(s.begin_model_orbit(id, [0., 0.], None, 0.));
+    assert!(s.preview_model_orbit(20., 0.));
+    assert_eq!(Model3d::read(s.selected_node().unwrap()).unwrap().yaw, 20.);
+    assert!(s.finish_model_orbit());
+}

@@ -380,3 +380,87 @@ fn model3d_create_and_edit_sculpt_profiles_in_inspector() {
         assert_eq!(iron.parts[0].surface, original.parts[0].surface);
     }
 }
+
+#[test]
+fn model3d_rotation_updates_stage_and_inspector_before_pointer_up() {
+    use op_editor_core::model3d::{AxisDrag, StageTool};
+    use op_editor_ui::widgets::PropertyPanel;
+    let mut host = WidgetHostNative::new();
+    let m = Model3d::default();
+    let state = host.editor_state_mut();
+    state.create_model_3d(m.clone(), (400., 300.)).unwrap();
+    let revision = state.document_revision();
+    assert!(state.begin_axis(
+        [800., 450.],
+        AxisDrag {
+            axis: 1,
+            tool: StageTool::Rotate,
+            direction: [1., 0.],
+            initial: 0.,
+            part: m.parts[0].id.clone(),
+            units_per_pixel: 1.,
+        },
+        0.
+    ));
+    for i in 1..=20 {
+        assert!(host.apply_cursor_move(800. + i as f32, 450.));
+        assert_eq!(host.editor_state().document_revision(), revision);
+    }
+    let expected = host.editor_state().stage_spec().unwrap();
+    let inspector = PropertyPanel::for_selection(host.editor_state()).unwrap();
+    assert_eq!(expected.parts[0].rotate[1], 20.);
+    assert_eq!(inspector.snapshot.model3d.as_ref(), Some(&expected));
+    assert_eq!(
+        Model3d::read(host.editor_state().selected_node().unwrap()),
+        Some(m.clone())
+    );
+    assert!(host.apply_release_with_viewport(1440., 900.));
+    assert_eq!(
+        Model3d::read(host.editor_state().selected_node().unwrap()),
+        Some(expected)
+    );
+    assert!(host.apply_undo());
+    assert_eq!(host.editor_state().stage_spec(), Some(m));
+}
+
+#[test]
+fn model3d_touch_cancel_drops_the_draft_without_a_history_write() {
+    let mut host = WidgetHostNative::new();
+    let state = host.editor_state_mut();
+    let m = Model3d::default();
+    let id = state.create_model_3d(m.clone(), (400., 300.)).unwrap();
+    let before = state.history.past.len();
+    assert!(state.begin_model_orbit(id, [750., 440.], None, 0.));
+    assert!(host.apply_cursor_move(800., 460.));
+    assert_ne!(host.editor_state().stage_spec().as_ref(), Some(&m));
+    assert!(host.cancel_native_touch_gestures());
+    assert_eq!(host.editor_state().stage_spec(), Some(m));
+    assert!(host.editor_state().editor_ui.model_orbit.is_none());
+    assert_eq!(host.editor_state().history.past.len(), before);
+}
+
+#[test]
+fn model3d_import_does_not_inherit_a_capture_for_the_same_id_and_revision() {
+    let mut host = WidgetHostNative::new();
+    let mut new_state = op_editor_core::EditorState::starter();
+    let spec = Model3d::default();
+    let root = host
+        .editor_state_mut()
+        .create_model_3d(spec.clone(), (100., 100.))
+        .unwrap();
+    let new_root = new_state
+        .create_model_3d(spec.clone(), (100., 100.))
+        .unwrap();
+    assert_eq!(root, new_root);
+    assert!(host
+        .editor_state_mut()
+        .begin_model_orbit(root, [700., 450.], None, 0.));
+    assert!(host.apply_cursor_move(730., 470.));
+    assert_eq!(
+        host.editor_state().document_revision(),
+        new_state.document_revision()
+    );
+    assert!(host.install_imported_state(new_state));
+    assert!(!host.editor_state_mut().finish_model_orbit());
+    assert_eq!(host.editor_state().stage_spec(), Some(spec));
+}

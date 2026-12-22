@@ -25,7 +25,16 @@ pub(super) fn virtual_row(id: &NodeId) -> bool {
 pub(super) fn selection(state: &EditorState) -> SelectionState {
     let mut selected = state.selection.clone();
     if selected.len() == 1 {
-        if let Some(m) = state.selected_node().and_then(Model3d::read) {
+        if let Some(m) = state
+            .stage_preview()
+            .map(std::borrow::Cow::Borrowed)
+            .or_else(|| {
+                state
+                    .selected_node()
+                    .and_then(Model3d::read)
+                    .map(std::borrow::Cow::Owned)
+            })
+        {
             let part = &m.parts[m.active];
             let group = key(&selected.anchor, true, &part.group);
             let row = if state.is_node_collapsed(&group) {

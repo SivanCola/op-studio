@@ -468,6 +468,12 @@ impl DesktopApp {
         {
             self.title_bar_press = None;
         }
+        if self.host.editor_state().editor_ui.model_orbit.is_some() {
+            // Focus loss can swallow mouse-up. Include the last coalesced
+            // position and persist the visible pose exactly once.
+            self.on_left_release();
+            return;
+        }
         if !self.collab_runtime.local_edit_in_flight() {
             return;
         }
@@ -582,6 +588,26 @@ impl DesktopApp {
 mod tests {
     use super::dispatch_background_save_as_if_required;
     use op_host_services::doc_io::ActionOutcome;
+
+    #[test]
+    fn focus_loss_commits_last_queued_orbit_position_once() {
+        use op_editor_core::model3d::Model3d;
+        let mut app = super::DesktopApp::new(None);
+        let state = app.host.editor_state_mut();
+        let id = state
+            .create_model_3d(Model3d::default(), (400., 400.))
+            .unwrap();
+        let before = state.history.past.len();
+        assert!(state.begin_model_orbit(id, [800., 450.], None, 0.));
+        app.pending_cursor_move = Some((820., 466.));
+        app.on_focus_lost();
+        app.on_focus_lost();
+        let state = app.host.editor_state();
+        assert!(state.editor_ui.model_orbit.is_none());
+        let saved = Model3d::read(state.selected_node().unwrap()).unwrap();
+        assert_eq!((saved.yaw, saved.pitch), (20., 30.));
+        assert_eq!(state.history.past.len(), before + 1);
+    }
 
     #[test]
     fn typed_save_as_fork_outcome_invokes_the_background_dispatcher() {

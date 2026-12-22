@@ -8,19 +8,25 @@ use std::{cell::RefCell, collections::VecDeque, sync::Arc};
 
 #[derive(Clone, Debug)]
 pub struct Surface {
-    packed: Arc<str>,
+    // The wire format is an immutable JSON string. Validate and quote it
+    // once rather than escaping megabytes of base64 on every pose commit.
+    packed: Arc<serde_json::value::RawValue>,
     pub mesh: Mesh3d,
     /// Depth and width are ratios relative to the unmodified paths.
     pub sculpt: Option<(bool, f32, f32)>,
 }
 impl PartialEq for Surface {
     fn eq(&self, other: &Self) -> bool {
-        self.packed == other.packed
+        Arc::ptr_eq(&self.packed, &other.packed) || self.packed.get() == other.packed.get()
     }
 }
 impl Serialize for Surface {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&self.packed)
+        if s.is_human_readable() {
+            self.packed.serialize(s)
+        } else {
+            s.serialize_str(self.payload())
+        }
     }
 }
 #[path = "model_sculpt.rs"]
@@ -42,6 +48,17 @@ impl<'de> Deserialize<'de> for Surface {
     }
 }
 impl Surface {
+    // Only accepted base64 plus the optional ASCII type prefix enters the
+    // cache. This alphabet has no JSON escapes, so strip just the quotes.
+    fn payload(&self) -> &str {
+        let json = self.packed.get();
+        &json[1..json.len() - 1]
+    }
+
+    pub(super) fn encoded_len(&self) -> usize {
+        self.packed.get().len()
+    }
+
     pub fn prototype(relief: bool) -> Self {
         Self::load(Source::Sculpt(Sculpt::prototype(relief)))
             .expect("checked built-in sculpt template")
@@ -56,7 +73,7 @@ impl Surface {
         Self::load(Source::Sculpt(s)).ok()
     }
     pub fn recipe(&self) -> Option<serde_json::Value> {
-        let packed = self.packed.strip_prefix("sc1:")?;
+        let packed = self.payload().strip_prefix("sc1:")?;
         let raw = STANDARD.decode(packed).ok()?;
         let bytes =
             miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&raw, 65536 * 39).ok()?;
@@ -89,12 +106,9 @@ impl Surface {
                 STANDARD.encode(miniz_oxide::deflate::compress_to_vec_zlib(&raw, 4))
             }
         };
-        if let Some(item) = CACHE.with(|c| {
-            c.borrow()
-                .iter()
-                .find(|s| s.packed.as_ref() == packed)
-                .cloned()
-        }) {
+        if let Some(item) =
+            CACHE.with(|c| c.borrow().iter().find(|s| s.payload() == packed).cloned())
+        {
             return Ok(item);
         }
         // v1 shades store three linear ambient-visibility bytes after each face.
@@ -182,7 +196,9 @@ impl Surface {
             mesh = mesh.with_occlusion(visibility)?;
         }
         let item = Self {
-            packed: packed.into(),
+            packed: serde_json::value::to_raw_value(&packed)
+                .map_err(|_| "invalid packed surface")?
+                .into(),
             sculpt: controls,
             mesh,
         };
@@ -209,6 +225,25 @@ impl Surface {
 mod tests {
     use crate::model3d::{Control3d, Finish, Model3d};
     use serde_json::json;
+    #[test]
+    fn packed_geometry_remains_a_json_string_through_pose_edits() {
+        for raw in [
+            json!({"parts":[{"id":"tile","kind":"box","surface":[[[0.,0.,0.],[0.4,0.,0.],[0.,0.4,0.]]]}]}),
+            json!({"parts":[{"id":"rim","kind":"box","surface":{"sides":8,"loft":[[-0.4,0.,0.,0.2,0.2],[0.4,0.,0.,0.3,0.3]]}}]}),
+        ] {
+            let mut m = Model3d::parse(&raw.to_string()).unwrap();
+            let before = serde_json::to_value(&m).unwrap();
+            let packed = before["parts"][0]["surface"].as_str().unwrap();
+            assert!(!packed.is_empty());
+            m.parts[0].rotate[1] = 25.;
+            let encoded = m.encode().unwrap();
+            let data = encoded.strip_prefix(crate::model3d::PREFIX).unwrap();
+            let value: serde_json::Value = serde_json::from_str(data).unwrap();
+            assert_eq!(value["parts"][0]["surface"], packed);
+            assert_eq!(Model3d::parse(data).unwrap(), m);
+        }
+    }
+
     #[test]
     fn model3d_loft_tracks_shifted_sections_and_round_trips() {
         let scene = |profile: serde_json::Value| {

@@ -384,6 +384,8 @@ impl WidgetHostNative {
         // replaced; drop it before the shell UI is cloned so the retained
         // `editor_ui` carries no preview-mode state into the import.
         self.drop_preview_runtime();
+        // A replacement document can reuse both the old id and revision.
+        self.editor_state.editor_ui.model_orbit = None;
         let mut preserved = self.editor_state.editor_ui.clone();
         preserved.figma_import_in_progress = false;
         preserved.file_name_display = state.editor_ui.file_name_display.take();

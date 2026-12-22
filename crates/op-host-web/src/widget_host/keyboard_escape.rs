@@ -12,7 +12,7 @@ use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 impl WidgetHost {
     /// Escape — handles one layer per press.
     pub fn apply_escape(&mut self) -> bool {
-        if self.editor_state.editor_ui.model_orbit.take().is_some() {
+        if self.editor_state.finish_model_orbit() {
             self.mark_dirty();
             return true;
         }

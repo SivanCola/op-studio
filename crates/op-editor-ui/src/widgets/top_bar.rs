@@ -244,7 +244,11 @@ impl TopBar {
         Self {
             id: WidgetId::new(5000),
             file_name,
-            edited: ui.document_dirty,
+            edited: ui.document_dirty
+                || ui
+                    .model_orbit
+                    .as_ref()
+                    .is_some_and(|drag| drag.has_pending_pose()),
             agent_count,
             connected,
             mcp_count,

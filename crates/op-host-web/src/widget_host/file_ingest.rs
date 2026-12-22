@@ -25,6 +25,8 @@ impl WidgetHost {
     /// the import-progress flag clears and the imported state's
     /// `file_name_display` + `preserve_authored_geometry` win.
     pub fn install_ingested_state(&mut self, mut state: op_editor_core::EditorState) {
+        // A replacement document can reuse both the old id and revision.
+        self.editor_state.editor_ui.model_orbit = None;
         let mut preserved = self.editor_state.editor_ui.clone();
         let preserved_chat = self.editor_state.chat.clone();
         preserved.figma_import_in_progress = false;

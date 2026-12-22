@@ -150,6 +150,7 @@ impl WidgetHostNative {
             .variables_column_drag
             .take()
             .is_some();
+        cancelled |= self.editor_state.editor_ui.model_orbit.take().is_some();
         cancelled |= self.node_drag.take().is_some();
         cancelled |= self.handle_drag.take().is_some();
         cancelled |= self.rotate_drag.take().is_some();
