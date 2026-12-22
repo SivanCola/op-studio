@@ -62,6 +62,7 @@ pub(super) fn widget_summary_of(node: &PenNode) -> Option<WidgetSummary> {
         min: String::new(),
         max: String::new(),
         step: String::new(),
+        max_lines: String::new(),
         option_count: 0,
         tab_count: 0,
         leading_icon: String::new(),
@@ -83,6 +84,10 @@ pub(super) fn widget_summary_of(node: &PenNode) -> Option<WidgetSummary> {
             leading_icon: n.leading_icon.clone().unwrap_or_default(),
             trailing_icon: n.trailing_icon.clone().unwrap_or_default(),
             bind_key: bind_value_key(n.bindings.as_ref()),
+            max_lines: n
+                .max_visible_lines
+                .map(|lines| lines.to_string())
+                .unwrap_or_default(),
             ..base(WidgetKind::TextArea)
         }),
         PenNode::NumberInput(n) => Some(WidgetSummary {

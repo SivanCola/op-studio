@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Jarak dalam",
         "layerMenu.flipHorizontal" => "Balik horizontal",
         "layerMenu.flipVertical" => "Balik vertikal",
+        "widget.maxLines" => "Baris maks.",
         "text.decoration" => "Dekorasi teks",
         "constraints.h" => "Batasan horizontal",
         "constraints.v" => "Batasan vertikal",

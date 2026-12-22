@@ -117,6 +117,8 @@ pub enum PropertyFocus {
     /// `max` / `step`. Committed through `commit_property_edit` like
     /// the other numeric focuses.
     WidgetMin,
+    /// How many lines a TextArea shows before it scrolls.
+    WidgetMaxLines,
     WidgetMax,
     WidgetStep,
     /// Image-node video source URL.

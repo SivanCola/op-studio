@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Lề trong",
         "layerMenu.flipHorizontal" => "Lật ngang",
         "layerMenu.flipVertical" => "Lật dọc",
+        "widget.maxLines" => "Số dòng tối đa",
         "text.decoration" => "Trang trí chữ",
         "constraints.h" => "Ràng buộc ngang",
         "constraints.v" => "Ràng buộc dọc",

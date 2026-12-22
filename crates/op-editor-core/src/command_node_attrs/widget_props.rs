@@ -65,6 +65,9 @@ pub(super) fn write_widget_number(
 ) -> bool {
     use WidgetNumberField as F;
     match (node, field) {
+        (PenNode::TextArea(n), F::MaxLines) => {
+            n.max_visible_lines = (value >= 1.0).then_some(value.min(999.0) as u32);
+        }
         (PenNode::Slider(n), F::Min) => n.min = Some(value),
         (PenNode::Slider(n), F::Max) => n.max = Some(value),
         (PenNode::Slider(n), F::Step) => n.step = Some(value),

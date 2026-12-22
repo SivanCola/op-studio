@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "İç boşluk",
         "layerMenu.flipHorizontal" => "Yatay çevir",
         "layerMenu.flipVertical" => "Dikey çevir",
+        "widget.maxLines" => "En fazla satır",
         "text.decoration" => "Metin süsleme",
         "constraints.h" => "Yatay kısıtlama",
         "constraints.v" => "Dikey kısıtlama",

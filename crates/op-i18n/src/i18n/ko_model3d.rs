@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "안쪽 여백",
         "layerMenu.flipHorizontal" => "좌우 뒤집기",
         "layerMenu.flipVertical" => "상하 뒤집기",
+        "widget.maxLines" => "최대 줄 수",
         "text.decoration" => "글자 장식",
         "constraints.h" => "가로 제약",
         "constraints.v" => "세로 제약",

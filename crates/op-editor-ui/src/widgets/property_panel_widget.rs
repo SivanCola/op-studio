@@ -48,6 +48,9 @@ fn text_rows(kind: WidgetKind) -> Vec<(PropertyFocus, &'static str)> {
         rows.push((PropertyFocus::WidgetLeadingIcon, "Leading icon"));
         rows.push((PropertyFocus::WidgetTrailingIcon, "Trailing icon"));
     }
+    if kind == WidgetKind::TextArea {
+        rows.push((PropertyFocus::WidgetMaxLines, "Max lines"));
+    }
     if kind.has_bind_value() {
         rows.push((PropertyFocus::WidgetBindKey, "Bind value"));
     }
@@ -196,8 +199,13 @@ pub fn paint_widget_section(
             PropertyFocus::WidgetLabel => summary.label.as_str(),
             PropertyFocus::WidgetLeadingIcon => summary.leading_icon.as_str(),
             PropertyFocus::WidgetTrailingIcon => summary.trailing_icon.as_str(),
+            PropertyFocus::WidgetMaxLines => summary.max_lines.as_str(),
             PropertyFocus::WidgetBindKey => summary.bind_key.as_str(),
             _ => "",
+        };
+        let prefix = match focus {
+            PropertyFocus::WidgetMaxLines => translate(locale, "widget.maxLines", prefix),
+            _ => prefix,
         };
         let value = edit.value_for(focus, fallback);
         paint_input_with_prefix_focused_state(

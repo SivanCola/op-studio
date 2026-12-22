@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "ระยะขอบใน",
         "layerMenu.flipHorizontal" => "พลิกแนวนอน",
         "layerMenu.flipVertical" => "พลิกแนวตั้ง",
+        "widget.maxLines" => "จำนวนบรรทัดสูงสุด",
         "text.decoration" => "ตกแต่งข้อความ",
         "constraints.h" => "ข้อจำกัดแนวนอน",
         "constraints.v" => "ข้อจำกัดแนวตั้ง",

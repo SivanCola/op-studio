@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "內距",
         "layerMenu.flipHorizontal" => "水平翻轉",
         "layerMenu.flipVertical" => "垂直翻轉",
+        "widget.maxLines" => "最多行數",
         "text.decoration" => "文字裝飾",
         "constraints.h" => "水平約束",
         "constraints.v" => "垂直約束",

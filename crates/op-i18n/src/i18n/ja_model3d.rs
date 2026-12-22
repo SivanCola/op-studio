@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "パディング",
         "layerMenu.flipHorizontal" => "左右反転",
         "layerMenu.flipVertical" => "上下反転",
+        "widget.maxLines" => "最大行数",
         "text.decoration" => "文字装飾",
         "constraints.h" => "水平方向の制約",
         "constraints.v" => "垂直方向の制約",

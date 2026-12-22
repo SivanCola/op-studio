@@ -53,6 +53,8 @@ pub enum WidgetNumberField {
     Max,
     /// `step` (Slider / NumberInput).
     Step,
+    /// `maxVisibleLines` (TextArea); below one removes the limit.
+    MaxLines,
     /// Numeric `value` (Slider / NumberInput / Progress).
     Value,
 }

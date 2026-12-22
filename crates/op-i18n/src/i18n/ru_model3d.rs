@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Внутренний отступ",
         "layerMenu.flipHorizontal" => "Отразить по горизонтали",
         "layerMenu.flipVertical" => "Отразить по вертикали",
+        "widget.maxLines" => "Макс. строк",
         "text.decoration" => "Оформление текста",
         "constraints.h" => "Привязка по горизонтали",
         "constraints.v" => "Привязка по вертикали",

@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "भीतरी अंतर",
         "layerMenu.flipHorizontal" => "क्षैतिज पलटें",
         "layerMenu.flipVertical" => "लंबवत पलटें",
+        "widget.maxLines" => "अधिकतम पंक्तियाँ",
         "text.decoration" => "टेक्स्ट सजावट",
         "constraints.h" => "क्षैतिज बंधन",
         "constraints.v" => "लंबवत बंधन",

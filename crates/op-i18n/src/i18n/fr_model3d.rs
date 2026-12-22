@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Marge intérieure",
         "layerMenu.flipHorizontal" => "Retourner horizontalement",
         "layerMenu.flipVertical" => "Retourner verticalement",
+        "widget.maxLines" => "Lignes max.",
         "text.decoration" => "Décoration",
         "constraints.h" => "Contrainte horizontale",
         "constraints.v" => "Contrainte verticale",

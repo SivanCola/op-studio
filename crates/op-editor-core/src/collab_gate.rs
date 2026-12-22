@@ -264,6 +264,7 @@ impl PropertyFocus {
             | P::WidgetLabel
             | P::WidgetLeadingIcon
             | P::WidgetTrailingIcon
+            | P::WidgetMaxLines
             | P::WidgetMin
             | P::WidgetMax
             | P::WidgetStep => D::NodePropertyBatch,

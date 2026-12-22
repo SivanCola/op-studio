@@ -152,6 +152,7 @@ pub fn property_focus_initial(focus: PropertyFocus, panel: &PropertyPanel) -> St
             .as_ref()
             .map(|video| video.src.clone())
             .unwrap_or_default(),
+        F::WidgetMaxLines => widget_text(panel, |w| &w.max_lines),
         F::WidgetMin => widget_text(panel, |w| &w.min),
         F::WidgetMax => widget_text(panel, |w| &w.max),
         F::WidgetStep => widget_text(panel, |w| &w.step),

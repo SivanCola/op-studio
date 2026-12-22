@@ -92,6 +92,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Innenabstand",
         "layerMenu.flipHorizontal" => "Horizontal spiegeln",
         "layerMenu.flipVertical" => "Vertikal spiegeln",
+        "widget.maxLines" => "Max. Zeilen",
         "text.decoration" => "Textauszeichnung",
         "constraints.h" => "Horizontale Bindung",
         "constraints.v" => "Vertikale Bindung",

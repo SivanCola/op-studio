@@ -203,6 +203,13 @@ impl EditorState {
                     Some((value.clamp(0.0, 99.0) / 100.0) as f64),
                 );
             }
+            PropertyFocus::WidgetMaxLines => {
+                return self.cmd_set_node_widget_number(
+                    &sel,
+                    crate::WidgetNumberField::MaxLines,
+                    value as f64,
+                );
+            }
             PropertyFocus::WidgetMin => {
                 if !value.is_finite() {
                     return false;
@@ -356,6 +363,7 @@ impl EditorState {
             | PropertyFocus::LineHeight
             | PropertyFocus::LetterSpacing
             | PropertyFocus::LayoutGap
+            | PropertyFocus::WidgetMaxLines
             | PropertyFocus::WidgetMin
             | PropertyFocus::WidgetMax
             | PropertyFocus::WidgetStep
