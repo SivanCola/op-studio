@@ -260,6 +260,11 @@ pub fn editable_input_rects_with_interactions(
         if visible.compositing {
             y += crate::widgets::property_panel_compositing::COMPOSITING_ROW_HEIGHT;
         }
+        if visible.constraints {
+            y += crate::widgets::property_panel_constraints::constraints_height(
+                visible.touch_controls,
+            );
+        }
         y += 12.0;
         y += SECTION_GAP;
     }

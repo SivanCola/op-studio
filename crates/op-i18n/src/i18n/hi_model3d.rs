@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "भीतरी अंतर",
         "layerMenu.flipHorizontal" => "क्षैतिज पलटें",
         "layerMenu.flipVertical" => "लंबवत पलटें",
+        "text.decoration" => "टेक्स्ट सजावट",
+        "constraints.h" => "क्षैतिज बंधन",
+        "constraints.v" => "लंबवत बंधन",
+        "constraints.left" => "बाएँ",
+        "constraints.right" => "दाएँ",
+        "constraints.leftRight" => "बाएँ और दाएँ",
+        "constraints.center" => "बीच में",
+        "constraints.scale" => "अनुपात में",
+        "constraints.top" => "ऊपर",
+        "constraints.bottom" => "नीचे",
+        "constraints.topBottom" => "ऊपर और नीचे",
         _ => return None,
     })
 }

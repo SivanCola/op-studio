@@ -193,6 +193,7 @@ impl PropertyPanel {
                 // section everywhere with no layout drift.
                 snapshot.widget = None;
             }
+            snapshot.constraints = state.selected_constraints();
             snapshot.is_instance = is_instance;
             if !is_instance {
                 snapshot.generator =

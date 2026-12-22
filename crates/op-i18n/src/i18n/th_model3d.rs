@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "ระยะขอบใน",
         "layerMenu.flipHorizontal" => "พลิกแนวนอน",
         "layerMenu.flipVertical" => "พลิกแนวตั้ง",
+        "text.decoration" => "ตกแต่งข้อความ",
+        "constraints.h" => "ข้อจำกัดแนวนอน",
+        "constraints.v" => "ข้อจำกัดแนวตั้ง",
+        "constraints.left" => "ซ้าย",
+        "constraints.right" => "ขวา",
+        "constraints.leftRight" => "ซ้ายและขวา",
+        "constraints.center" => "กึ่งกลาง",
+        "constraints.scale" => "ปรับขนาด",
+        "constraints.top" => "บน",
+        "constraints.bottom" => "ล่าง",
+        "constraints.topBottom" => "บนและล่าง",
         _ => return None,
     })
 }

@@ -14,6 +14,9 @@ use crate::widgets::property_panel_inputs::{
     SECTION_HEADER_HEIGHT,
 };
 use crate::widgets::property_panel_sections::EditContext;
+use crate::widgets::property_panel_text_decoration::{
+    decoration_action_rects, decoration_height, paint_decoration_row,
+};
 use crate::widgets::property_panel_typography::display_font_family;
 use crate::widgets::text_metrics;
 use crate::widgets::PaintCx;
@@ -21,7 +24,7 @@ use crate::{Point2D, Rect, TextLayout};
 use op_editor_core::PropertyFocus;
 
 const FAMILY_ROW_GAP: f32 = 6.0;
-const ALIGN_LABEL_H: f32 = 18.0;
+pub(crate) const ALIGN_LABEL_H: f32 = 18.0;
 const BUTTON_H: f32 = 28.0;
 const TOUCH_BUTTON_H: f32 = 30.0;
 /// Height of the small 行高 / 字间距 caption row painted above the
@@ -56,6 +59,7 @@ pub fn text_section_height(touch_controls: bool) -> f32 {
         + 6.0
         + ALIGN_LABEL_H
         + button_h
+        + decoration_height(touch_controls)
         + 12.0
 }
 
@@ -211,6 +215,12 @@ pub fn text_action_rects(
             },
         ));
     }
+    out.extend(decoration_action_rects(
+        x0,
+        y + button_h,
+        usable_w,
+        touch_controls,
+    ));
     out
 }
 
@@ -444,6 +454,7 @@ pub fn paint_text_section(
         text.vertical_align,
         touch_controls,
     );
+    y = paint_decoration_row(cx, theme, locale, text, touch_controls, x, y, width);
     y += 12.0;
     paint_section_divider(cx, theme, x, y, width);
     y + SECTION_GAP

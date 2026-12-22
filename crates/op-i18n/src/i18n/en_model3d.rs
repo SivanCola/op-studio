@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Padding",
         "layerMenu.flipHorizontal" => "Flip horizontal",
         "layerMenu.flipVertical" => "Flip vertical",
+        "text.decoration" => "Decoration",
+        "constraints.h" => "Horizontal constraint",
+        "constraints.v" => "Vertical constraint",
+        "constraints.left" => "Left",
+        "constraints.right" => "Right",
+        "constraints.leftRight" => "Left and right",
+        "constraints.center" => "Center",
+        "constraints.scale" => "Scale",
+        "constraints.top" => "Top",
+        "constraints.bottom" => "Bottom",
+        "constraints.topBottom" => "Top and bottom",
         _ => return None,
     })
 }

@@ -53,6 +53,7 @@ fn visible_for(panel: &PropertyPanel) -> sections::VisibleSections {
         path_fill_rule: panel.snapshot.path_fill_rule,
         polygon_sides: panel.snapshot.polygon_sides.is_some(),
         ellipse_arc: panel.snapshot.ellipse_arc.is_some(),
+        constraints: panel.snapshot.constraints.is_some(),
         fill: caps.fill,
         stroke: caps.stroke,
         stroke_edit_mode: panel.stroke_edit_mode,

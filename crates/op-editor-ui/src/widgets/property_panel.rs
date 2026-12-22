@@ -376,6 +376,7 @@ impl PropertyPanel {
             path_fill_rule: self.snapshot.path_fill_rule,
             polygon_sides: self.snapshot.polygon_sides.is_some(),
             ellipse_arc: self.snapshot.ellipse_arc.is_some(),
+            constraints: self.snapshot.constraints.is_some(),
             fill: caps.fill,
             stroke: caps.stroke,
             stroke_edit_mode: self.stroke_edit_mode,
@@ -466,7 +467,11 @@ pub(super) fn action_wash_rect(
     }
     if matches!(
         action,
-        PropertyPanelAction::SetTextAlign(_) | PropertyPanelAction::SetTextVerticalAlign(_)
+        PropertyPanelAction::SetTextAlign(_)
+            | PropertyPanelAction::SetTextVerticalAlign(_)
+            | PropertyPanelAction::SetHorizontalConstraint(_)
+            | PropertyPanelAction::SetVerticalConstraint(_)
+            | PropertyPanelAction::ToggleTextDecoration(_)
     ) {
         // Icon-only segmented cell — the jian ToggleGroup centres a ~16px glyph
         // in the cell, so hug that glyph rather than the whole cell. Align cells

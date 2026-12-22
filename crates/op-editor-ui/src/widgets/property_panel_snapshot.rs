@@ -106,6 +106,9 @@ pub struct NodeSnapshot {
     pub polygon_sides: Option<u32>,
     /// Ellipse arc controls, only present for Ellipse selections.
     pub ellipse_arc: Option<EllipseArcSummary>,
+    /// Which edges of its frame the layer follows; `None` where that has
+    /// no effect. Set by the panel builder, which knows the parent.
+    pub constraints: Option<jian_ops_schema::constraints::Constraints>,
     pub flex_layout: op_editor_core::FlexLayout,
     pub layout_justify: LayoutJustifyValue,
     pub layout_align: LayoutAlignValue,

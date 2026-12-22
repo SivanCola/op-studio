@@ -404,6 +404,12 @@ pub fn apply_property_action(
             layout_ops::set_selected_text_growth(state, *value);
             Handled
         }
+        A::ToggleTextDecoration(_)
+        | A::SetHorizontalConstraint(_)
+        | A::SetVerticalConstraint(_) => {
+            layout_ops::apply_node_extra(state, action);
+            Handled
+        }
         A::ToggleFontFamilyPicker => {
             let opening = !state.editor_ui.font_picker.open;
             let ui = &mut state.editor_ui;

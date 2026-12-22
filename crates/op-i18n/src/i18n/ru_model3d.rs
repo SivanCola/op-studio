@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Внутренний отступ",
         "layerMenu.flipHorizontal" => "Отразить по горизонтали",
         "layerMenu.flipVertical" => "Отразить по вертикали",
+        "text.decoration" => "Оформление текста",
+        "constraints.h" => "Привязка по горизонтали",
+        "constraints.v" => "Привязка по вертикали",
+        "constraints.left" => "Слева",
+        "constraints.right" => "Справа",
+        "constraints.leftRight" => "Слева и справа",
+        "constraints.center" => "По центру",
+        "constraints.scale" => "Масштаб",
+        "constraints.top" => "Сверху",
+        "constraints.bottom" => "Снизу",
+        "constraints.topBottom" => "Сверху и снизу",
         _ => return None,
     })
 }

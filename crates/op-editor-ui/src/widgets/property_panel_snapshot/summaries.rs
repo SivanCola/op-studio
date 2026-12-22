@@ -142,6 +142,8 @@ pub struct TextSummary {
     pub align: TextAlignValue,
     pub vertical_align: TextVerticalAlignValue,
     pub growth: TextGrowthValue,
+    pub underline: bool,
+    pub strikethrough: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

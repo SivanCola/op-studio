@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "İç boşluk",
         "layerMenu.flipHorizontal" => "Yatay çevir",
         "layerMenu.flipVertical" => "Dikey çevir",
+        "text.decoration" => "Metin süsleme",
+        "constraints.h" => "Yatay kısıtlama",
+        "constraints.v" => "Dikey kısıtlama",
+        "constraints.left" => "Sol",
+        "constraints.right" => "Sağ",
+        "constraints.leftRight" => "Sol ve sağ",
+        "constraints.center" => "Orta",
+        "constraints.scale" => "Ölçekle",
+        "constraints.top" => "Üst",
+        "constraints.bottom" => "Alt",
+        "constraints.topBottom" => "Üst ve alt",
         _ => return None,
     })
 }

@@ -340,6 +340,9 @@ pub enum PropertyPanelAction {
     SetTextAlign(TextAlignValue),
     SetTextVerticalAlign(TextVerticalAlignValue),
     SetTextGrowth(TextGrowthValue),
+    ToggleTextDecoration(op_editor_core::node_extras::TextDecoration),
+    SetHorizontalConstraint(jian_ops_schema::constraints::HConstraint),
+    SetVerticalConstraint(jian_ops_schema::constraints::VConstraint),
     ToggleFontFamilyPicker,
     /// User clicked a row in the font-family picker. The index is
     /// into `property_panel_typography::font_picker_entries(...)`

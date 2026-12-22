@@ -98,6 +98,7 @@ pub mod property_panel_code;
 pub mod property_panel_collab;
 pub mod property_panel_commit;
 pub mod property_panel_compositing;
+mod property_panel_constraints;
 pub mod property_panel_corner;
 pub mod property_panel_dispatch;
 pub mod property_panel_dispatch_support;
@@ -160,6 +161,7 @@ mod property_panel_test_support;
 #[cfg(test)]
 mod property_panel_tests;
 pub mod property_panel_text;
+mod property_panel_text_decoration;
 pub(crate) mod property_panel_text_input;
 #[cfg(test)]
 mod property_panel_text_tests;

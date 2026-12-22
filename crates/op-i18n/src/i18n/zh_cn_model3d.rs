@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "内边距",
         "layerMenu.flipHorizontal" => "水平翻转",
         "layerMenu.flipVertical" => "垂直翻转",
+        "text.decoration" => "文字装饰",
+        "constraints.h" => "水平约束",
+        "constraints.v" => "垂直约束",
+        "constraints.left" => "靠左",
+        "constraints.right" => "靠右",
+        "constraints.leftRight" => "左右拉伸",
+        "constraints.center" => "居中",
+        "constraints.scale" => "按比例缩放",
+        "constraints.top" => "靠上",
+        "constraints.bottom" => "靠下",
+        "constraints.topBottom" => "上下拉伸",
         _ => return None,
     })
 }

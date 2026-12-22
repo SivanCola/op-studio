@@ -81,6 +81,12 @@ pub fn paint_layer_section(
         y += INPUT_HEIGHT;
     }
 
+    if let Some(constraints) = snapshot.constraints {
+        use crate::widgets::property_panel_constraints as rows;
+        rows::paint_constraints(cx, theme, locale, constraints, touch_controls, x, y, width);
+        y += rows::constraints_height(touch_controls);
+    }
+
     y += 12.0;
     paint_section_divider(cx, theme, x, y, width);
     y + SECTION_GAP

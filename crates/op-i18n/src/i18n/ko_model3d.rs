@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "안쪽 여백",
         "layerMenu.flipHorizontal" => "좌우 뒤집기",
         "layerMenu.flipVertical" => "상하 뒤집기",
+        "text.decoration" => "글자 장식",
+        "constraints.h" => "가로 제약",
+        "constraints.v" => "세로 제약",
+        "constraints.left" => "왼쪽",
+        "constraints.right" => "오른쪽",
+        "constraints.leftRight" => "왼쪽과 오른쪽",
+        "constraints.center" => "가운데",
+        "constraints.scale" => "비율 조정",
+        "constraints.top" => "위",
+        "constraints.bottom" => "아래",
+        "constraints.topBottom" => "위와 아래",
         _ => return None,
     })
 }

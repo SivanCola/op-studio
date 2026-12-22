@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Espaçamento interno",
         "layerMenu.flipHorizontal" => "Virar na horizontal",
         "layerMenu.flipVertical" => "Virar na vertical",
+        "text.decoration" => "Decoração",
+        "constraints.h" => "Restrição horizontal",
+        "constraints.v" => "Restrição vertical",
+        "constraints.left" => "Esquerda",
+        "constraints.right" => "Direita",
+        "constraints.leftRight" => "Esquerda e direita",
+        "constraints.center" => "Centro",
+        "constraints.scale" => "Escalar",
+        "constraints.top" => "Topo",
+        "constraints.bottom" => "Base",
+        "constraints.topBottom" => "Topo e base",
         _ => return None,
     })
 }

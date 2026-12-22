@@ -165,6 +165,8 @@ pub(super) fn text_summary_of(node: &PenNode) -> Option<TextSummary> {
             TextAlignVertical::Middle => TextVerticalAlignValue::Middle,
             TextAlignVertical::Bottom => TextVerticalAlignValue::Bottom,
         },
+        underline: t.underline == Some(true),
+        strikethrough: t.strikethrough == Some(true),
         growth: match t.text_growth.as_ref().unwrap_or(&TextGrowth::FixedWidth) {
             TextGrowth::Auto => TextGrowthValue::Auto,
             TextGrowth::FixedWidth => TextGrowthValue::FixedWidth,

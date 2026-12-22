@@ -71,6 +71,9 @@ pub fn collab_gate_action(action: &PropertyPanelAction) -> op_editor_core::Colla
         A::SetTextAlign(_)
         | A::SetTextVerticalAlign(_)
         | A::SetTextGrowth(_)
+        | A::ToggleTextDecoration(_)
+        | A::SetHorizontalConstraint(_)
+        | A::SetVerticalConstraint(_)
         | A::SetFontFamilyIndex(_)
         | A::SetFontWeight(_) => G::Document(D::NodePropertyBatch),
 

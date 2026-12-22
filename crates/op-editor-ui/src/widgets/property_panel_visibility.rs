@@ -268,6 +268,8 @@ pub struct VisibleSections {
     pub path_fill_rule: Option<jian_ops_schema::node::path::PathFillRule>,
     pub polygon_sides: bool,
     pub ellipse_arc: bool,
+    /// Whether the Layer section ends in the two constraint rows.
+    pub constraints: bool,
     pub fill: bool,
     pub stroke: bool,
     /// Resolved stroke-width edit mode (UI pin or derived from values).
@@ -320,6 +322,7 @@ impl VisibleSections {
         path_fill_rule: None,
         polygon_sides: false,
         ellipse_arc: false,
+        constraints: false,
         fill: true,
         stroke: true,
         stroke_edit_mode: op_editor_core::PaddingEditMode::Individual,

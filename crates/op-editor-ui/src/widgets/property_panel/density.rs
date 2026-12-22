@@ -180,16 +180,20 @@ mod tests {
         } else {
             2.0
         };
+        let text_buttons = crate::widgets::property_panel_text::text_button_height;
+        let button_rows = if touch.visible_sections().text {
+            4.0
+        } else {
+            0.0
+        } + if touch.visible_sections().constraints {
+            2.0
+        } else {
+            0.0
+        };
         let expected_extra = (crate::widgets::property_panel_inputs::TOUCH_SIZE_CHECK_ROW_HEIGHT
             - crate::widgets::property_panel_inputs::SIZE_CHECK_ROW_HEIGHT)
             * size_rows
-            + if touch.visible_sections().text {
-                (crate::widgets::property_panel_text::text_button_height(true)
-                    - crate::widgets::property_panel_text::text_button_height(false))
-                    * 3.0
-            } else {
-                0.0
-            };
+            + (text_buttons(true) - text_buttons(false)) * button_rows;
         assert_close(touch_logical_height, desktop_height + expected_extra);
         let scrolled = touch.scrolled_rect(touch.logical_rect(touch_rect));
         assert_close(scrolled.origin.y, -50.0);

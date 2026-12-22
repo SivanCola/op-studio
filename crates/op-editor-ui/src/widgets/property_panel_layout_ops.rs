@@ -12,7 +12,8 @@ use jian_ops_schema::sizing::{SizingBehavior, SizingKeyword};
 use op_editor_core::{EditorState, PropertyFocus};
 
 use crate::widgets::property_panel::{
-    LayoutAlignValue, LayoutJustifyValue, TextAlignValue, TextGrowthValue, TextVerticalAlignValue,
+    LayoutAlignValue, LayoutJustifyValue, PropertyPanelAction, TextAlignValue, TextGrowthValue,
+    TextVerticalAlignValue,
 };
 
 /// Write the flex-layout mode onto the selected node.
@@ -138,6 +139,22 @@ pub fn set_selected_text_vertical_align(state: &mut EditorState, value: TextVert
         TextVerticalAlignValue::Bottom => "bottom",
     };
     set_selected_layout_keyword(state, "textAlignVertical", keyword);
+}
+
+/// Decoration and constraint buttons, which act on the selected layer.
+pub fn apply_node_extra(state: &mut EditorState, action: &PropertyPanelAction) {
+    match action {
+        PropertyPanelAction::ToggleTextDecoration(value) => {
+            state.toggle_selected_text_decoration(*value);
+        }
+        PropertyPanelAction::SetHorizontalConstraint(h) => {
+            state.set_selected_constraints(Some(*h), None);
+        }
+        PropertyPanelAction::SetVerticalConstraint(v) => {
+            state.set_selected_constraints(None, Some(*v));
+        }
+        _ => {}
+    }
 }
 
 pub fn set_selected_text_growth(state: &mut EditorState, value: TextGrowthValue) {

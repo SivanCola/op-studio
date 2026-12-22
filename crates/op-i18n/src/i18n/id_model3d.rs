@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Jarak dalam",
         "layerMenu.flipHorizontal" => "Balik horizontal",
         "layerMenu.flipVertical" => "Balik vertikal",
+        "text.decoration" => "Dekorasi teks",
+        "constraints.h" => "Batasan horizontal",
+        "constraints.v" => "Batasan vertikal",
+        "constraints.left" => "Kiri",
+        "constraints.right" => "Kanan",
+        "constraints.leftRight" => "Kiri dan kanan",
+        "constraints.center" => "Tengah",
+        "constraints.scale" => "Skala",
+        "constraints.top" => "Atas",
+        "constraints.bottom" => "Bawah",
+        "constraints.topBottom" => "Atas dan bawah",
         _ => return None,
     })
 }

@@ -113,7 +113,17 @@ pub fn layer_section_height(visible: VisibleSections) -> f32 {
     } else {
         0.0
     };
-    SECTION_HEADER_HEIGHT + INPUT_HEIGHT + extra_arc_row + extra_compositing_row + 12.0
+    let constraint_rows = if visible.constraints {
+        crate::widgets::property_panel_constraints::constraints_height(visible.touch_controls)
+    } else {
+        0.0
+    };
+    SECTION_HEADER_HEIGHT
+        + INPUT_HEIGHT
+        + extra_arc_row
+        + extra_compositing_row
+        + constraint_rows
+        + 12.0
 }
 
 /// Rects of every clickable button / checkbox in the panel —
@@ -427,6 +437,16 @@ pub fn action_button_rects_with_fill_picker(
             }
         }
         y += layer_section_height(visible);
+        if visible.constraints {
+            use crate::widgets::property_panel_constraints as rows;
+            let top = y - 12.0 - rows::constraints_height(visible.touch_controls);
+            out.extend(rows::constraint_action_rects(
+                x0,
+                top,
+                w,
+                visible.touch_controls,
+            ));
+        }
         y += SECTION_GAP;
     }
     if visible.fill {

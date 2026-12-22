@@ -92,6 +92,17 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "styles.padding" => "Lề trong",
         "layerMenu.flipHorizontal" => "Lật ngang",
         "layerMenu.flipVertical" => "Lật dọc",
+        "text.decoration" => "Trang trí chữ",
+        "constraints.h" => "Ràng buộc ngang",
+        "constraints.v" => "Ràng buộc dọc",
+        "constraints.left" => "Trái",
+        "constraints.right" => "Phải",
+        "constraints.leftRight" => "Trái và phải",
+        "constraints.center" => "Giữa",
+        "constraints.scale" => "Co giãn",
+        "constraints.top" => "Trên",
+        "constraints.bottom" => "Dưới",
+        "constraints.topBottom" => "Trên và dưới",
         _ => return None,
     })
 }
