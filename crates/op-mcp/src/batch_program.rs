@@ -56,7 +56,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use jian_ops_schema::node::PenNode;
-use op_editor_core::command_node::remap_subtree_ids_mapping;
+use op_editor_core::command_node::remap_subtree_ids_mapping_with_allocator;
 use op_editor_core::{EditorState, NodeId, PenNodeExt};
 use serde_json::{json, Value};
 
@@ -116,7 +116,7 @@ pub(crate) fn run_batch_design_program(
         current_line: 0,
         explicitly_sized_append_lines: explicitly_sized_append_lines(&lines),
         replaceable_empty_root_ids: Vec::new(),
-        id_high_water: 0,
+        id_high_water: 1,
         warnings: Vec::new(),
         best_effort: !transactional,
     };
@@ -343,15 +343,12 @@ impl ProgramCtx {
     /// the (authored → final) map. Authored ids are recorded into the
     /// alias table so slash paths keep resolving TS-style.
     pub(crate) fn remap(&mut self, nodes: &mut [PenNode]) -> Result<Vec<(String, String)>> {
-        let mut seed = self
-            .sim
-            .next_node_id_seed()
-            .ok_or(ProgramError::IdSpaceExhausted)?
-            .max(self.id_high_water);
+        let mut ids = (self.sim.document_ids(self.id_high_water))
+            .map_err(|_| ProgramError::IdSpaceExhausted)?;
         let mut taken = self.sim.collect_node_ids();
-        let map = remap_subtree_ids_mapping(nodes, &mut seed, &mut taken)
-            .ok_or(ProgramError::IdSpaceExhausted)?;
-        self.id_high_water = seed;
+        let map = remap_subtree_ids_mapping_with_allocator(nodes, &mut ids, &mut taken)
+            .map_err(|_| ProgramError::IdSpaceExhausted)?;
+        self.id_high_water = ids.next_counter();
         for (old, new) in &map {
             if !old.starts_with("__op_tmp_") {
                 self.alias.entry(old.clone()).or_insert_with(|| new.clone());

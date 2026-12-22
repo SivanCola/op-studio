@@ -179,7 +179,12 @@ impl DesktopApp {
             let Some(server) = self.mcp_server.as_mut() else {
                 return false;
             };
-            let outcome = server.pump(self.host.editor_state_mut());
+            let mut outcome = server.pump(&mut op_collab_host::SharedEditor {
+                runtime: &mut self.collab_runtime,
+                host: &mut self.host,
+            });
+            // Come back for a write that has to wait its turn.
+            outcome.repaint |= server.has_waiting_writes();
             let pending_design_md = server.take_pending_design_md_request();
             (outcome, pending_design_md)
         };

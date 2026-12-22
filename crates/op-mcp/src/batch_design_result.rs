@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::promote::PromoteNote;
-use op_editor_core::command_node::remap_subtree_ids_mapping;
+use op_editor_core::command_node::remap_subtree_ids_mapping_with_allocator;
 use op_editor_core::{EditorState, NodeId, PenNodeExt};
 use serde_json::{json, Value};
 
@@ -40,7 +40,6 @@ pub struct BatchDesign {
     pages: Vec<PageNodes>,
     active_page_id: String,
     existing_ids: HashSet<NodeId>,
-    id_seed: Option<u64>,
 }
 
 impl McpTool for BatchDesign {
@@ -107,7 +106,6 @@ pub fn batch_design_snapshot(state: &EditorState) -> BatchDesign {
         pages,
         active_page_id,
         existing_ids: state.collect_node_ids(),
-        id_seed: state.next_node_id_seed(),
     }
 }
 
@@ -138,10 +136,9 @@ impl BatchDesign {
                 }
             }
         }
-        let Some(seed0) = self.id_seed else {
+        let Ok(mut ids) = self.state.document_ids(1) else {
             return dispatch_batch_design(args, None); // id-space exhausted → flat path
         };
-        let mut seed = seed0;
         let mut taken = self.existing_ids.clone();
         // Assign unique ids to the forest IN PLACE (from the snapshot's
         // max-id+1, so free vs the snapshot), then emit them as AUTHORED ids
@@ -152,7 +149,8 @@ impl BatchDesign {
         // and the response is demoted to an error. Never silently-wrong ids.
         // (For the no-collision case the ids equal what `InsertSubtree`'s remap
         // would have produced, so the on-canvas result is unchanged.)
-        let Some(map) = remap_subtree_ids_mapping(&mut nodes, &mut seed, &mut taken) else {
+        let Ok(map) = remap_subtree_ids_mapping_with_allocator(&mut nodes, &mut ids, &mut taken)
+        else {
             return dispatch_batch_design(args, None);
         };
 

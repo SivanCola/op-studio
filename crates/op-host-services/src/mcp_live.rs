@@ -11,9 +11,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use jian_ops_schema::node::PenNode;
+use op_collab_host::{BackgroundEdit, BackgroundEditor};
 use op_editor_core::pen_node_ext::PenNodeExt;
 use op_editor_core::{
     CollabEditSource, CollabGateAction, CollabGatePolicy, EditorCommand, EditorState,
@@ -87,6 +88,8 @@ pub struct McpLiveServer {
     /// provider worker. Kept separate from `EditorState`: this route neither
     /// reads nor mutates the live document.
     pending_design_md: VecDeque<PendingDesignMdRequest>,
+    /// Writes that found the shared document busy; retried on every pump.
+    waiting: Vec<PendingWrite>,
 }
 
 struct ApplyAck {
@@ -218,6 +221,7 @@ impl McpLiveServer {
             client_identity,
             last_mcp_epoch: 0,
             pending_design_md: VecDeque::new(),
+            waiting: Vec::new(),
         })
     }
 
@@ -236,10 +240,15 @@ impl McpLiveServer {
         self.quit_flag.load(Ordering::Acquire)
     }
 
-    pub fn pump(&mut self, state: &mut EditorState) -> McpPumpOutcome {
+    pub fn pump(&mut self, editor: &mut impl BackgroundEditor) -> McpPumpOutcome {
         let mut outcome = McpPumpOutcome::default();
+        for write in std::mem::take(&mut self.waiting) {
+            self.apply_write(write, editor, &mut outcome);
+        }
         for _ in 0..UI_PUMP_REQUEST_BUDGET {
-            match self.req_rx.try_recv() {
+            let request = self.req_rx.try_recv();
+            let state = editor.state();
+            match request {
                 Ok(UiRequest::Snapshot { ack }) => {
                     // Narrowed clone: the MCP registry + applier never read
                     // `chat` / `codegen` / `theme_presets`, and those are the
@@ -261,40 +270,17 @@ impl McpLiveServer {
                     cmd,
                     ack,
                 }) => {
-                    if let Err(reason) = CollabGatePolicy::from(&state.editor_ui.collab)
-                        .check_command(&cmd, CollabEditSource::Mcp)
-                    {
-                        state.editor_ui.collab.set_notice(
-                            reason.notice_kind(),
-                            crate::design_agent_tools::reveal_now_millis(),
-                        );
-                        let _ = ack.send(ApplyAck { applied: false });
-                        outcome.repaint = true;
-                        continue;
-                    }
-                    let layout_dirty = command_invalidates_layout(&cmd);
-                    // Snapshot BEFORE apply, only for the one tool the canvas
-                    // radar-scan cares about — `design_agent_tools.rs`'s
-                    // `should_register_batch_reveals` gates the in-app
-                    // design-agent loop's reveal registration the exact same
-                    // way, for the exact same reason (every other write tool
-                    // is a targeted property tweak, not a "generation").
-                    let ids_before = (tool_name == "batch_design")
-                        .then(|| crate::design_agent_tools::collect_active_node_ids(state));
-                    let repair_scope = crate::mcp_serve::mobile_repair_scope(&tool_name, state);
-                    let applied = state.apply(cmd);
-                    if applied {
-                        let write_repairs =
-                            crate::mcp_serve::run_write_repairs_after_apply(state, &repair_scope);
-                        if let Some(ids_before) = ids_before {
-                            self.register_mcp_generation(&ids_before, state);
-                        }
-                        outcome.layout_dirty |= write_repairs;
-                    }
-                    let _ = ack.send(ApplyAck { applied });
-                    if applied {
-                        outcome.repaint = true;
-                        outcome.layout_dirty |= layout_dirty;
+                    let write = PendingWrite {
+                        tool_name,
+                        cmd,
+                        ack,
+                        since: Instant::now(),
+                    };
+                    // Behind an earlier one still waiting, so order is kept.
+                    if self.waiting.is_empty() {
+                        self.apply_write(write, editor, &mut outcome);
+                    } else {
+                        self.waiting.push(write);
                     }
                 }
                 Ok(UiRequest::ReplaceDocument {
@@ -498,11 +484,13 @@ mod doc_sync;
 /// apply its smaller body cap before reading a body.
 pub(crate) mod snapshot_ingest;
 mod ui_requests;
+mod write;
 
 use admission::*;
 use connection::*;
 use doc_sync::*;
 use ui_requests::*;
+use write::PendingWrite;
 
 #[cfg(test)]
 #[path = "mcp_live_tests.rs"]

@@ -3,6 +3,7 @@
 //! `mcp_live`, so `super::` paths resolve unchanged.
 
 use super::*;
+use op_editor_core::pen_node_ext::PenNodeExt;
 
 #[test]
 fn live_ping_response_carries_identity_mode_and_token() {
@@ -162,6 +163,7 @@ fn pump_yields_after_ui_request_budget() {
         client_identity: Arc::new(Mutex::new(None)),
         last_mcp_epoch: 0,
         pending_design_md: VecDeque::new(),
+        waiting: Vec::new(),
     };
     let mut state = EditorState::new();
     let mut acks = Vec::new();
@@ -206,6 +208,7 @@ fn pump_fulfills_screenshot_requests_off_the_live_state() {
         client_identity: Arc::new(Mutex::new(None)),
         last_mcp_epoch: 0,
         pending_design_md: VecDeque::new(),
+        waiting: Vec::new(),
     };
     let mut state = EditorState::new();
     assert!(state.apply(EditorCommand::InsertNode {
@@ -253,6 +256,7 @@ fn pump_marks_layout_dirty_only_for_layout_affecting_commands() {
         client_identity: Arc::new(Mutex::new(None)),
         last_mcp_epoch: 0,
         pending_design_md: VecDeque::new(),
+        waiting: Vec::new(),
     };
     let mut state = EditorState::new();
     state.selection.anchor = op_editor_core::NodeId::new("n1");
@@ -322,6 +326,7 @@ fn pump_flags_document_replaced_only_for_replace_document_requests() {
         client_identity: Arc::new(Mutex::new(None)),
         last_mcp_epoch: 0,
         pending_design_md: VecDeque::new(),
+        waiting: Vec::new(),
     };
     let mut state = EditorState::new();
     let replacement_doc = op_pen_loader::load_canonical(
@@ -396,12 +401,12 @@ fn set_active_collaboration(state: &mut EditorState, role: op_editor_core::Colla
 }
 
 #[test]
-fn pump_rejects_mcp_document_writes_during_active_collaboration() {
+fn pump_rejects_mcp_writes_of_a_read_only_member() {
     let (req_tx, req_rx) = mpsc::channel();
     let (stop_tx, _stop_rx) = mpsc::channel();
     let mut server = fresh_mcp_server(req_rx, stop_tx);
     let mut state = EditorState::new();
-    set_active_collaboration(&mut state, op_editor_core::CollabUiRole::Owner);
+    set_active_collaboration(&mut state, op_editor_core::CollabUiRole::Viewer);
     let before = state.doc.clone();
 
     let (ack_tx, ack_rx) = mpsc::sync_channel(1);
@@ -431,9 +436,65 @@ fn pump_rejects_mcp_document_writes_during_active_collaboration() {
     assert!(matches!(
         state.editor_ui.collab.notice.map(|notice| notice.kind),
         Some(op_editor_core::CollabNoticeKind::Reject(
-            op_editor_core::CollabRejectUiCode::Unsupported
+            op_editor_core::CollabRejectUiCode::ReadOnly
         ))
     ));
+}
+
+#[test]
+fn pump_shares_mcp_writes_and_reports_the_ones_a_session_cannot_carry() {
+    let (req_tx, req_rx) = mpsc::channel();
+    let (stop_tx, _stop_rx) = mpsc::channel();
+    let mut server = fresh_mcp_server(req_rx, stop_tx);
+    let mut host = op_collab_host::HeadlessCollabHost::with_editor_state(EditorState::new());
+    let (mut runtime, _lane) = op_collab_host::test_support::owner_session_on(&mut host);
+
+    let pages = host.editor_state().doc.pages.as_ref().map_or(0, Vec::len);
+    let mut write = |cmd: EditorCommand, tool: &str| {
+        let (ack_tx, ack_rx) = mpsc::sync_channel(1);
+        req_tx
+            .send(UiRequest::Apply {
+                tool_name: tool.to_string(),
+                cmd,
+                ack: ack_tx,
+            })
+            .expect("queue MCP write");
+        server.pump(&mut op_collab_host::SharedEditor {
+            runtime: &mut runtime,
+            host: &mut host,
+        });
+        ack_rx.try_recv().expect("apply ack").applied
+    };
+    // The fixture's send lane holds one commit, hence one accepted write.
+    assert!(write(
+        EditorCommand::InsertNode {
+            kind: "rect".to_string(),
+            name: "From MCP".to_string(),
+            x: 0,
+            y: 0,
+            width: 10,
+            height: 10,
+            fill_hex: None,
+            target_parent: op_editor_core::NodeId::NONE,
+            page_id: None,
+        },
+        "insert_node"
+    ));
+    assert!(!write(
+        EditorCommand::AddPage {
+            name: None,
+            children: None
+        },
+        "add_page"
+    ));
+    let shared = host.editor_state();
+    let node = shared
+        .active_children()
+        .iter()
+        .find(|node| node.base().name.as_deref() == Some("From MCP"))
+        .expect("the write is in the shared document");
+    assert!(node.base().id.starts_with("c_"), "{}", node.base().id);
+    assert_eq!(shared.doc.pages.as_ref().map_or(0, Vec::len), pages);
 }
 
 #[test]
@@ -491,6 +552,7 @@ fn fresh_mcp_server(req_rx: Receiver<UiRequest>, stop_tx: Sender<()>) -> McpLive
         client_identity: Arc::new(Mutex::new(None)),
         last_mcp_epoch: 0,
         pending_design_md: VecDeque::new(),
+        waiting: Vec::new(),
     }
 }
 
