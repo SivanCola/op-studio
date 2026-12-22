@@ -137,10 +137,12 @@ impl EditorState {
                     }
                     let base = node.base_mut();
                     if base.name.as_deref() != Some(draft.as_str()) {
-                        base.name = Some(draft);
+                        base.name = Some(draft.clone());
                         changed = true;
                     }
                 }
+                // A component is listed under its layer's name.
+                changed |= self.components.rename(&id, draft.trim());
             }
         }
         if changed {
