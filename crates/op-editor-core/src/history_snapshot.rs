@@ -184,27 +184,49 @@ impl jian_ops_schema::image_table::SaveImageOrder for SharedDoc {
 /// behind `Arc` instead of materializing a second owned document first.
 impl Serialize for SharedDoc {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let doc = &self.skeleton;
+        // Listed in full so a field added to the schema cannot be left out of
+        // saved files unnoticed.
+        let PenDocument {
+            version,
+            name,
+            themes,
+            variables,
+            pages,
+            children: _,
+            format_version,
+            responsive,
+            id,
+            app,
+            routes,
+            state,
+            lifecycle,
+            logic_modules,
+            design_md,
+            conversion,
+            motion,
+            comments,
+        } = &self.skeleton;
         let mut map = serializer.serialize_map(None)?;
-        map.serialize_entry("version", &doc.version)?;
-        serialize_option(&mut map, "name", &doc.name)?;
-        serialize_option(&mut map, "themes", &doc.themes)?;
-        serialize_option(&mut map, "variables", &doc.variables)?;
-        if doc.pages.is_some() {
+        map.serialize_entry("version", version)?;
+        serialize_option(&mut map, "name", name)?;
+        serialize_option(&mut map, "themes", themes)?;
+        serialize_option(&mut map, "variables", variables)?;
+        if pages.is_some() {
             map.serialize_entry("pages", &SharedPages(self))?;
         }
         map.serialize_entry("children", &SharedNodes(&self.root_children))?;
-        serialize_option(&mut map, "formatVersion", &doc.format_version)?;
-        serialize_option(&mut map, "responsive", &doc.responsive)?;
-        serialize_option(&mut map, "id", &doc.id)?;
-        serialize_option(&mut map, "app", &doc.app)?;
-        serialize_option(&mut map, "routes", &doc.routes)?;
-        serialize_option(&mut map, "state", &doc.state)?;
-        serialize_option(&mut map, "lifecycle", &doc.lifecycle)?;
-        serialize_option(&mut map, "logicModules", &doc.logic_modules)?;
-        serialize_option(&mut map, "designMd", &doc.design_md)?;
-        serialize_option(&mut map, "conversion", &doc.conversion)?;
-        serialize_option(&mut map, "comments", &doc.comments)?;
+        serialize_option(&mut map, "formatVersion", format_version)?;
+        serialize_option(&mut map, "responsive", responsive)?;
+        serialize_option(&mut map, "id", id)?;
+        serialize_option(&mut map, "app", app)?;
+        serialize_option(&mut map, "routes", routes)?;
+        serialize_option(&mut map, "state", state)?;
+        serialize_option(&mut map, "lifecycle", lifecycle)?;
+        serialize_option(&mut map, "logicModules", logic_modules)?;
+        serialize_option(&mut map, "designMd", design_md)?;
+        serialize_option(&mut map, "conversion", conversion)?;
+        serialize_option(&mut map, "motion", motion)?;
+        serialize_option(&mut map, "comments", comments)?;
         map.end()
     }
 }

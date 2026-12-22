@@ -186,7 +186,8 @@ mod tests {
               }],
               "children":[{"type":"rectangle","id":"root"}],
               "formatVersion":"1.0",
-              "responsive":true
+              "responsive":true,
+              "motion":"reduced"
             }"##,
         );
         let state = EditorState::from_document(document.clone());
@@ -206,6 +207,7 @@ mod tests {
         let shared: Value = serde_json::from_slice(&bytes).expect("shared JSON");
         let (owned, _) = stream(&document, 3);
         let owned: Value = serde_json::from_str(&owned).expect("owned JSON");
+        assert_eq!(shared["motion"], "reduced");
         assert_eq!(shared, owned);
     }
 
