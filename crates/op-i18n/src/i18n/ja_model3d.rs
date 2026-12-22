@@ -1,4 +1,4 @@
-//! 3D modelling panel text.
+//! 3D modelling panel text, and the newest editing controls.
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
@@ -68,6 +68,26 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "model3d.finish.satin" => "サテン",
         "model3d.finish.pearl" => "真珠",
         "model3d.finish.lace" => "レース",
+        "styles.title" => "スタイルを置換",
+        "styles.replace" => "置換",
+        "styles.pick" => "置換するスタイルを選択",
+        "styles.invalid" => "有効な値を入力してください",
+        "styles.count" => "{{count}} 個のレイヤーで使用",
+        "styles.newValue" => "新しい値",
+        "styles.filter" => "スタイルを検索",
+        "styles.none" => "置換できるスタイルがありません",
+        "styles.fill" => "塗り",
+        "styles.textColor" => "文字色",
+        "styles.stroke" => "線",
+        "styles.font" => "フォント",
+        "styles.fontSize" => "フォントサイズ",
+        "styles.fontWeight" => "フォントの太さ",
+        "styles.strokeWidth" => "線の太さ",
+        "styles.radius" => "角丸",
+        "styles.gap" => "間隔",
+        "styles.padding" => "パディング",
+        "layerMenu.flipHorizontal" => "左右反転",
+        "layerMenu.flipVertical" => "上下反転",
         _ => return None,
     })
 }

@@ -15,6 +15,10 @@ pub use dialog::{cursor_hint, hover, ime_anchor, input, key, paint, press, wheel
 pub(super) fn group_menu(state: &mut EditorState, id: String, anchor: [f32; 2]) {
     dialog::open(state, Panel::Menu(Some(Entry::Group(id))), anchor);
 }
+/// Open one of the dialogs over the editor.
+pub(super) fn open_dialog(state: &mut EditorState, panel: Panel, anchor: [f32; 2]) {
+    dialog::open(state, panel, anchor);
+}
 pub(super) fn page_menu(state: &mut EditorState, index: usize) {
     dialog::open(state, Panel::Transfer(index), [0., 0.]);
 }

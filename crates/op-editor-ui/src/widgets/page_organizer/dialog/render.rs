@@ -206,12 +206,20 @@ pub fn paint(
             1.6,
         );
     }
+    let replacing = matches!(dialog.panel, Panel::ReplaceStyles);
+    let name_label = match dialog.panel {
+        Panel::ReplaceStyles => "styles.newValue",
+        Panel::RenameAudio(..) => "common.rename",
+        _ => "pages.group",
+    };
     for (filtering, input, placeholder) in [
-        (false, &dialog.input, label("pages.group")),
+        (false, &dialog.input, label(name_label)),
         (
             true,
             &dialog.filter,
-            label(if view.pinned.is_some() {
+            label(if replacing {
+                "styles.filter"
+            } else if view.pinned.is_some() {
                 "pages.filterGroups"
             } else {
                 "pages.filter"
@@ -251,7 +259,9 @@ pub fn paint(
     if view.items.is_empty() && view.rows > 0 {
         text(
             backend,
-            label(if view.pinned.is_some() {
+            label(if replacing {
+                "styles.none"
+            } else if view.pinned.is_some() {
                 "pages.noGroups"
             } else {
                 "pages.noPages"
@@ -272,7 +282,7 @@ pub fn paint(
                 theme.border,
             );
         }
-        let checked = matches!(item.action,Action::Check(page) if dialog.checked.contains(&page));
+        let checked = matches!(item.action,Action::Check(page) | Action::Style(page) if dialog.checked.contains(&page));
         let enabled = item.action.enabled(state);
         if checked || (enabled && index == dialog.cursor) {
             backend.fill_round_rect(
@@ -315,6 +325,20 @@ pub fn paint(
             }
             indent = 47.;
         }
+        if let Action::Style(style) = item.action {
+            if let Some(color) = styles::swatch(dialog, style) {
+                let swatch = Rect::xywh(left + 20., row_top + 8., 16., 16.);
+                paint_kit_surface(
+                    backend,
+                    theme,
+                    swatch,
+                    4.,
+                    Some(color),
+                    Some((theme.border, 1.)),
+                );
+            }
+            indent = 47.;
+        }
         let color = if !enabled {
             muted.with_alpha(0.55)
         } else if matches!(item.action, Action::Open(Panel::Delete(_))) {
@@ -351,7 +375,9 @@ pub fn paint(
         let invalid_name =
             !view.valid && dialog.before_preedit.is_none() && matches!(dialog.panel, Panel::Create);
         let mut hint = String::new();
+        let mut bad_value = false;
         match &dialog.panel {
+            Panel::ReplaceStyles => (hint, bad_value) = styles::hint(state, dialog),
             Panel::Create | Panel::Append(_) => {
                 let creating = matches!(dialog.panel, Panel::Create);
                 let first = dialog.checked.iter().min().map_or(0, |index| index + 1);
@@ -387,7 +413,7 @@ pub fn paint(
                 left + 18.,
                 bottom - 62.,
                 12.,
-                if danger || invalid_name {
+                if danger || invalid_name || bad_value {
                     theme.destructive
                 } else {
                     muted

@@ -9,6 +9,9 @@ use jian_ops_schema::node::container::{ContainerProps, CornerRadius, Padding};
 use jian_ops_schema::node::{FontWeight, PenNode};
 use jian_ops_schema::style::{PenFill, PenStroke, StrokeThickness};
 
+mod usage;
+pub use usage::{parse_style_value, style_value_text, StyleUse};
+
 /// A rejected style-property replacement request.
 ///
 /// `Display` reproduces the previous ad-hoc `String` messages byte for byte,

@@ -37,6 +37,10 @@ pub enum Panel {
     Rename(String),
     Transfer(usize),
     Delete(String),
+    /// Name a recording: its node and track ids.
+    RenameAudio(String, String),
+    /// Replace a style everywhere the selection uses it.
+    ReplaceStyles,
 }
 #[derive(Clone, Debug)]
 pub struct PageDialog {
@@ -50,6 +54,8 @@ pub struct PageDialog {
     pub pointer: Option<[f32; 2]>,
     pub before_preedit: Option<TextInputState>,
     pub checked: HashSet<usize>,
+    /// What `Panel::ReplaceStyles` lists; `checked` holds the picked one.
+    pub styles: Vec<crate::StyleUse>,
     pub top: usize,
     pub cursor: usize,
     pub confirm: bool,
@@ -112,11 +118,22 @@ impl crate::EditorState {
 impl PageDialog {
     pub fn active_field(&self) -> Option<&TextInputState> {
         match self.panel {
-            Panel::Create | Panel::Transfer(_) if self.filtering => Some(&self.filter),
+            Panel::Create | Panel::Transfer(_) | Panel::ReplaceStyles if self.filtering => {
+                Some(&self.filter)
+            }
             Panel::Append(_) => Some(&self.filter),
-            Panel::Create | Panel::Rename(_) => Some(&self.input),
+            Panel::Create | Panel::Rename(_) | Panel::RenameAudio(..) | Panel::ReplaceStyles => {
+                Some(&self.input)
+            }
             _ => None,
         }
+    }
+    /// Whether the dialog lists rows to pick from under a filter.
+    pub fn picks_rows(&self) -> bool {
+        matches!(
+            self.panel,
+            Panel::Create | Panel::Append(_) | Panel::ReplaceStyles
+        )
     }
     pub fn cancel_preedit(&mut self) {
         if let Some(previous) = self.before_preedit.take() {

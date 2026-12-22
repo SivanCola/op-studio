@@ -56,6 +56,11 @@ pub enum LayerContextAction {
     DetachInstance,
     ToggleLock,
     ToggleVisibility,
+    FlipHorizontal,
+    FlipVertical,
+    /// Opens the dialog that replaces a style everywhere below the
+    /// selection.
+    ReplaceStyles,
     // Page-row actions
     RenamePage,
     DuplicatePage,
@@ -136,6 +141,24 @@ const LAYER_ROWS: &[Row] = &[
         icon: Icon::EyeOff,
         action: LayerContextAction::ToggleVisibility,
         label_key: "layerMenu.toggleVisibility",
+        destructive: false,
+    },
+    Row {
+        icon: Icon::DistributeH,
+        action: LayerContextAction::FlipHorizontal,
+        label_key: "layerMenu.flipHorizontal",
+        destructive: false,
+    },
+    Row {
+        icon: Icon::DistributeV,
+        action: LayerContextAction::FlipVertical,
+        label_key: "layerMenu.flipVertical",
+        destructive: false,
+    },
+    Row {
+        icon: Icon::Palette,
+        action: LayerContextAction::ReplaceStyles,
+        label_key: "styles.title",
         destructive: false,
     },
     Row {

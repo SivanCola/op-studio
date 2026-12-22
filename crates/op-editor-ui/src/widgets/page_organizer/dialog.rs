@@ -10,6 +10,7 @@ mod fields;
 use fields::{field_at, field_rect};
 pub use fields::{hover, ime_anchor};
 mod render;
+mod styles;
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -23,6 +24,7 @@ enum Action {
     Collapse(bool),
     Check(usize),
     New(usize),
+    Style(usize),
 }
 impl Action {
     fn enabled(&self, state: &EditorState) -> bool {
@@ -31,6 +33,7 @@ impl Action {
                 .page_groups
                 .iter()
                 .any(|group| state.page_nav.collapsed.contains(&group.id) != *close),
+            Self::Style(_) => true,
             _ => state.can_organize_pages(),
         }
     }
@@ -101,7 +104,8 @@ impl Buttons {
             Panel::Create => Some("pages.create"),
             Panel::Append(_) => Some("pages.append"),
             Panel::Delete(_) => Some("common.delete"),
-            Panel::Rename(_) => Some("common.save"),
+            Panel::Rename(_) | Panel::RenameAudio(..) => Some("common.save"),
+            Panel::ReplaceStyles => Some("styles.replace"),
             _ => None,
         }
         .map(|key| tr(state, key));
@@ -139,7 +143,8 @@ fn title(panel: &Panel) -> &'static str {
         Panel::Menu(_) => "pages.organize",
         Panel::Create => "pages.newGroup",
         Panel::Append(_) => "pages.append",
-        Panel::Rename(_) => "common.rename",
+        Panel::Rename(_) | Panel::RenameAudio(..) => "common.rename",
+        Panel::ReplaceStyles => "styles.title",
         Panel::Transfer(_) => "pages.moveToGroup",
         Panel::Delete(_) => "pages.deleteGroup",
     }
@@ -216,22 +221,22 @@ impl View {
         let menu = matches!(dialog.panel, Panel::Menu(_));
         let start = match dialog.panel {
             Panel::Menu(_) => 6.,
-            Panel::Create => 126.,
+            Panel::Create | Panel::ReplaceStyles => 126.,
             Panel::Append(_) => 88.,
             Panel::Transfer(_) if dialog.filtering => 88.,
             Panel::Transfer(_) => 46.,
-            Panel::Rename(_) => 84.,
+            Panel::Rename(_) | Panel::RenameAudio(..) => 84.,
             Panel::Delete(_) => 94.,
         };
         let footer = if menu {
             6.
-        } else if matches!(dialog.panel, Panel::Create | Panel::Append(_)) {
+        } else if dialog.picks_rows() {
             86.
         } else {
             62.
         };
         let limit = (((height - start - footer - 28.) / ROW) as usize).clamp(1, 10);
-        let rows = if matches!(dialog.panel, Panel::Create | Panel::Append(_)) {
+        let rows = if dialog.picks_rows() {
             limit.min(7)
         } else if matches!(dialog.panel, Panel::Transfer(_)) && dialog.filtering {
             limit
@@ -258,8 +263,11 @@ impl View {
             return transfer::view(state, dialog, index, width, height);
         }
         let mut items = items(state, dialog);
-        let choices = matches!(dialog.panel, Panel::Create | Panel::Append(_)).then(|| {
+        let choices = dialog.picks_rows().then(|| {
             dialog.filtered.get_or_init(|| {
+                if matches!(dialog.panel, Panel::ReplaceStyles) {
+                    return styles::matching(state, dialog);
+                }
                 let query = dialog.filter.text().trim().to_lowercase();
                 state
                     .page_blocks()
@@ -281,9 +289,12 @@ impl View {
                 .copied()
                 .skip(top)
                 .take(rows)
-                .map(|index| Item {
-                    label: format!("{:02}    {}", index + 1, page_name(state, index)),
-                    action: Action::Check(index),
+                .map(|index| match dialog.panel {
+                    Panel::ReplaceStyles => styles::item(state, dialog, index),
+                    _ => Item {
+                        label: format!("{:02}    {}", index + 1, page_name(state, index)),
+                        action: Action::Check(index),
+                    },
                 })
                 .collect();
         } else {
@@ -291,8 +302,9 @@ impl View {
         }
         let menu = matches!(dialog.panel, Panel::Menu(_));
         let valid = dialog.before_preedit.is_none()
-            && state.can_organize_pages()
+            && (styles::edits_design(&dialog.panel) || state.can_organize_pages())
             && match &dialog.panel {
+                Panel::ReplaceStyles | Panel::RenameAudio(..) => styles::valid(dialog),
                 Panel::Create => state.valid_group_name(dialog.input.text(), None),
                 Panel::Rename(id) => state.valid_group_name(dialog.input.text(), Some(id)),
                 Panel::Append(_) => !dialog.checked.is_empty(),
@@ -363,7 +375,10 @@ impl View {
     }
 }
 pub(super) fn open(state: &mut EditorState, panel: Panel, anchor: [f32; 2]) {
-    if !matches!(panel, Panel::Menu(None)) && !state.can_organize_pages() {
+    if !matches!(panel, Panel::Menu(None))
+        && !styles::edits_design(&panel)
+        && !state.can_organize_pages()
+    {
         return;
     }
     let name = match &panel {
@@ -375,11 +390,20 @@ pub(super) fn open(state: &mut EditorState, panel: Panel, anchor: [f32; 2]) {
             .page_group(id)
             .map(|group| group.name.clone())
             .unwrap_or_default(),
+        Panel::RenameAudio(node, track) => state
+            .audio_track(node, track)
+            .map(|track| track.name.clone())
+            .unwrap_or_default(),
         _ => String::new(),
     };
     let mut input = TextInputState::with_text(name);
     input.select_all();
-    let filtering = matches!(panel, Panel::Append(_))
+    let styles = if matches!(panel, Panel::ReplaceStyles) {
+        state.style_uses()
+    } else {
+        Vec::new()
+    };
+    let filtering = matches!(panel, Panel::Append(_) | Panel::ReplaceStyles)
         || (matches!(panel, Panel::Transfer(_))
             && state.page_groups.len() > transfer::SEARCH_THRESHOLD);
     crate::widgets::hover_clear_flow::clear_layer_panel_hover(state);
@@ -417,6 +441,7 @@ pub(super) fn open(state: &mut EditorState, panel: Panel, anchor: [f32; 2]) {
         pointer: None,
         before_preedit: None,
         checked: Default::default(),
+        styles,
         top: 0,
         cursor: usize::MAX,
         confirm: false,
@@ -427,6 +452,10 @@ fn activate(host: &mut impl EditorHostSurface, action: Action, height: f32) {
         return;
     }
     let state = host.host_editor_state_mut();
+    if let Action::Style(index) = action {
+        styles::pick(state.page_nav.dialog.as_mut().unwrap(), index);
+        return;
+    }
     if let Action::Check(index) = action {
         let dialog = state.page_nav.dialog.as_mut().unwrap();
         if !dialog.checked.remove(&index) {
@@ -457,13 +486,16 @@ fn activate(host: &mut impl EditorHostSurface, action: Action, height: f32) {
             state.page_nav.remember();
         }
         Action::Set(change) => finish(host, change),
-        Action::Check(_) => unreachable!(),
+        Action::Check(_) | Action::Style(_) => unreachable!(),
     }
 }
 fn submit(host: &mut impl EditorHostSurface) {
     let Some(dialog) = host.host_editor_state_mut().page_nav.dialog.take() else {
         return;
     };
+    if styles::edits_design(&dialog.panel) {
+        return styles::submit(host, *dialog);
+    }
     let pages = dialog.checked.into_iter().collect();
     let name = dialog.input.text().to_owned();
     let change = match dialog.panel {
@@ -507,7 +539,7 @@ fn stale(state: &mut EditorState, now_ms: u64) -> bool {
         .page_nav
         .dialog
         .as_ref()
-        .is_some_and(|dialog| !dialog.layout.matches(state))
+        .is_some_and(|dialog| !styles::edits_design(&dialog.panel) && !dialog.layout.matches(state))
     {
         state.page_nav.dialog = None;
         state.editor_ui.show_toast(
@@ -603,7 +635,7 @@ pub fn key(
                 activate(host, item.action.clone(), height);
             }
         }
-        "Tab" if matches!(dialog.panel, Panel::Create) => {
+        "Tab" if matches!(dialog.panel, Panel::Create | Panel::ReplaceStyles) => {
             dialog.keyboard_rows = false;
             dialog.filtering = !dialog.filtering;
             dialog.field().touch(now_ms);

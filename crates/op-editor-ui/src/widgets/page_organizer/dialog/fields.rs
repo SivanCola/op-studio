@@ -8,8 +8,11 @@ pub(super) fn field_rect(dialog: &PageDialog, rect: Rect, filtering: bool) -> Op
         return Some(rect);
     }
     let offset = match (&dialog.panel, filtering) {
-        (Panel::Create | Panel::Rename(_), false) => 45.,
-        (Panel::Create, true) => 86.,
+        (
+            Panel::Create | Panel::Rename(_) | Panel::RenameAudio(..) | Panel::ReplaceStyles,
+            false,
+        ) => 45.,
+        (Panel::Create | Panel::ReplaceStyles, true) => 86.,
         (Panel::Transfer(_), true) if dialog.filtering => 48.,
         (Panel::Append(_), true) => 48.,
         _ => return None,

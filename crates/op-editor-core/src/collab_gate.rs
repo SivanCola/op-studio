@@ -525,6 +525,19 @@ impl EditorCommand {
 }
 
 impl EditorState {
+    /// Whether this member may change the document like that right now;
+    /// shows them why when not.
+    pub fn allows_document_edit(&mut self, mutation: CollabDocumentMutation, now_ms: u64) -> bool {
+        let collab = &mut self.editor_ui.collab;
+        match collab.gate(CollabGateAction::Document(mutation), CollabEditSource::User) {
+            Ok(()) => true,
+            Err(reason) => {
+                collab.set_notice(reason.notice_kind(), now_ms);
+                false
+            }
+        }
+    }
+
     /// Apply a command only after the shared collaboration policy accepts it.
     ///
     /// Hosts should still wrap direct gesture mutators in the explicit

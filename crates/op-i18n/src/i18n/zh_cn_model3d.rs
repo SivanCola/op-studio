@@ -1,4 +1,4 @@
-//! 3D modelling panel text.
+//! 3D modelling panel text, and the newest editing controls.
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
@@ -68,6 +68,26 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "model3d.finish.satin" => "绸缎",
         "model3d.finish.pearl" => "珍珠",
         "model3d.finish.lace" => "蕾丝",
+        "styles.title" => "替换样式",
+        "styles.replace" => "替换",
+        "styles.pick" => "选择要替换的样式",
+        "styles.invalid" => "请输入有效的值",
+        "styles.count" => "{{count}} 个图层在使用",
+        "styles.newValue" => "新的值",
+        "styles.filter" => "搜索样式",
+        "styles.none" => "没有可替换的样式",
+        "styles.fill" => "填充",
+        "styles.textColor" => "文字颜色",
+        "styles.stroke" => "描边",
+        "styles.font" => "字体",
+        "styles.fontSize" => "字号",
+        "styles.fontWeight" => "字重",
+        "styles.strokeWidth" => "描边粗细",
+        "styles.radius" => "圆角",
+        "styles.gap" => "间距",
+        "styles.padding" => "内边距",
+        "layerMenu.flipHorizontal" => "水平翻转",
+        "layerMenu.flipVertical" => "垂直翻转",
         _ => return None,
     })
 }

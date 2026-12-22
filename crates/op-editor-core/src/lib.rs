@@ -390,7 +390,7 @@ pub use command::{
 };
 pub use command_node_attrs::{WidgetNumberField, WidgetTextField};
 pub use command_promote::PromoteResult;
-pub use command_style_replace::StyleReplaceError;
+pub use command_style_replace::{parse_style_value, style_value_text, StyleReplaceError, StyleUse};
 pub use component_browser_state::ComponentBrowserButton;
 pub use components::{Component, ComponentLibrary, ComponentOption};
 pub use compositing::{fill_blend_mode_at, node_blend_mode, node_mask_type};

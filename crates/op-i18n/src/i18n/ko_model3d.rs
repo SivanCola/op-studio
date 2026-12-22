@@ -1,4 +1,4 @@
-//! 3D modelling panel text.
+//! 3D modelling panel text, and the newest editing controls.
 
 pub fn lookup(key: &str) -> Option<&'static str> {
     Some(match key {
@@ -68,6 +68,26 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "model3d.finish.satin" => "새틴",
         "model3d.finish.pearl" => "진주",
         "model3d.finish.lace" => "레이스",
+        "styles.title" => "스타일 바꾸기",
+        "styles.replace" => "바꾸기",
+        "styles.pick" => "바꿀 스타일을 선택하세요",
+        "styles.invalid" => "올바른 값을 입력하세요",
+        "styles.count" => "레이어 {{count}}개에서 사용",
+        "styles.newValue" => "새 값",
+        "styles.filter" => "스타일 검색",
+        "styles.none" => "바꿀 스타일이 없습니다",
+        "styles.fill" => "채우기",
+        "styles.textColor" => "글자 색",
+        "styles.stroke" => "선",
+        "styles.font" => "글꼴",
+        "styles.fontSize" => "글꼴 크기",
+        "styles.fontWeight" => "글꼴 굵기",
+        "styles.strokeWidth" => "선 두께",
+        "styles.radius" => "모서리 반경",
+        "styles.gap" => "간격",
+        "styles.padding" => "안쪽 여백",
+        "layerMenu.flipHorizontal" => "좌우 뒤집기",
+        "layerMenu.flipVertical" => "상하 뒤집기",
         _ => return None,
     })
 }

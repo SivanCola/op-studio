@@ -49,7 +49,10 @@ impl WidgetHostNative {
                 Mutation::Unsupported(Unsupported::Components)
             }
             Action::ToggleLock
-            | Action::ToggleVisibility => Mutation::NodePropertyBatch,
+            | Action::ToggleVisibility
+            | Action::FlipHorizontal
+            | Action::FlipVertical
+            | Action::ReplaceStyles => Mutation::NodePropertyBatch,
             Action::RenamePage
             | Action::DuplicatePage
             | Action::MovePageUp
