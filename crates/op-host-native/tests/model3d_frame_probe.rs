@@ -111,8 +111,31 @@ fn orbit_and_part_rotation() {
         summarize(tag, times);
         let t = Instant::now();
         assert!(host.apply_release_with_viewport(1440., 900.));
-        renderer.paint_host_to_rgba8(&mut host).unwrap();
-        eprintln!("{tag}-release: {:?}", t.elapsed());
+        let commit = t.elapsed();
+        let layout_started = Instant::now();
+        let _ = host.layout_scene();
+        let layout = layout_started.elapsed();
+        let mut record = Duration::ZERO;
+        let pixels = renderer
+            .paint_to_rgba8(|backend| {
+                let r = Instant::now();
+                host.paint(backend, 1440., 900.);
+                record = r.elapsed();
+            })
+            .unwrap();
+        let total = t.elapsed();
+        eprintln!("{tag}-release: {total:?}");
+        eprintln!(
+            "{tag}-write: {commit:?} layout={layout:?} record={record:?} gpu={:?}",
+            total - commit - layout - record
+        );
+        if let Some(dir) = std::env::var_os("OP_PERF_FRAMES") {
+            std::fs::write(
+                std::path::PathBuf::from(dir).join(format!("{tag}-release.rgba")),
+                pixels,
+            )
+            .unwrap();
+        }
         assert_eq!(host.editor_state().history.past.len(), history + 1);
         assert_ne!(host.editor_state().stage_spec().unwrap(), model);
     }

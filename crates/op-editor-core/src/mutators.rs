@@ -49,6 +49,8 @@ impl EditorState {
     /// normalizes it away) falls back to `doc.children` instead of
     /// panicking on an out-of-bounds index.
     pub fn active_children_mut(&mut self) -> &mut Vec<PenNode> {
+        // Callers may mutate a node before publishing a new revision.
+        self.committed_pose = None;
         let idx = self.ui.active_page_index;
         match self.doc.pages.as_mut() {
             Some(pages) if !pages.is_empty() => {

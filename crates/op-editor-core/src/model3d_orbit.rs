@@ -101,6 +101,42 @@ impl EditorState {
         drag.current(self).then_some(&drag.model)
     }
 
+    fn committed_stage_pose(&self) -> Option<&crate::state::CommittedPose> {
+        self.committed_pose.as_deref().filter(|pose| {
+            pose.generation == self.document_generation()
+                && pose.revision == self.document_revision()
+                && pose.page == self.ui.active_page_index
+                && pose.id == self.selection.anchor
+        })
+    }
+
+    /// Prefer the live pointer pose. The final frame may reuse the exact
+    /// same geometry after mouse-up without comparing the encoded payload
+    /// separately for each panel, layout query and stage paint.
+    pub fn stage_pose(&self) -> Option<&Model3d> {
+        self.stage_preview().or_else(|| {
+            let pose = self.committed_stage_pose()?;
+            self.stage_node()?;
+            Some(&*pose.model)
+        })
+    }
+
+    /// A loader may patch the widget value in place only if its previous
+    /// build immediately preceded this pose-only document edit.
+    pub fn model_pose_since(&self, revision: u64) -> Option<(&str, &str)> {
+        let pose = self.committed_stage_pose()?;
+        if pose.previous != revision {
+            return None;
+        }
+        let raw = self
+            .stage_node()?
+            .base()
+            .explain
+            .as_deref()?
+            .strip_prefix(PREFIX)?;
+        Some((pose.id.as_str(), raw))
+    }
+
     /// Direct editor API calls keep their immediate document semantics.
     pub fn move_model_orbit(&mut self, x: f32, y: f32) -> bool {
         self.advance_orbit(x, y, false)
@@ -138,7 +174,18 @@ impl EditorState {
             return false;
         };
         if drag.pending && drag.current(self) && self.model_editable(&drag.id) {
+            let previous = drag.revision;
             drag.flush(self);
+            if previous != drag.revision {
+                self.committed_pose = Some(std::sync::Arc::new(crate::state::CommittedPose {
+                    id: drag.id,
+                    page: drag.page,
+                    generation: drag.generation,
+                    previous,
+                    revision: drag.revision,
+                    model: drag.model,
+                }));
+            }
         }
         true
     }

@@ -617,13 +617,12 @@ impl EditorState {
         }
     }
     pub fn stage_active(&self) -> bool {
-        self.stage_preview().is_some() || self.stage_spec().is_some()
+        self.stage_pose().is_some() || self.stage_node().and_then(Model3d::read).is_some()
     }
     pub fn stage_spec(&self) -> Option<Model3d> {
-        let node = self.stage_node()?;
-        self.stage_preview()
+        self.stage_pose()
             .cloned()
-            .or_else(|| Model3d::read(node))
+            .or_else(|| self.stage_node().and_then(Model3d::read))
     }
 
     fn stage_node(&self) -> Option<&PenNode> {

@@ -184,6 +184,14 @@ impl WidgetHost {
             // actually changed — most `editor_state_dirty` marks (hover, scroll,
             // selection, caret drafts, per-frame chat / codegen streaming) leave
             // them identical, and the scene carries no editor state.
+            if self.preview.is_none()
+                && self
+                    .scene_cache
+                    .reconcile_model_pose(&self.editor_state, &mut self.layout_scene)
+            {
+                self.editor_state_dirty = false;
+                return;
+            }
             if let Some(scene) = self.scene_cache.maybe_rebuild(&self.editor_state) {
                 self.layout_scene = scene;
                 if let Some(preview) = self.preview.as_mut() {

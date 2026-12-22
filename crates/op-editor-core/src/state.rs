@@ -50,6 +50,17 @@ use crate::ui_draft::UiDraftState;
 use crate::viewport::Viewport;
 use jian_ops_schema::node::PenNode;
 
+/// One decoded pose, owned by this document and outside undo history.
+#[derive(Debug)]
+pub(crate) struct CommittedPose {
+    pub id: crate::NodeId,
+    pub page: usize,
+    pub generation: u64,
+    pub previous: u64,
+    pub revision: u64,
+    pub model: Box<crate::model3d::Model3d>,
+}
+
 /// The editor's runtime state — the canonical document plus the
 /// editor-only state layered on top of it.
 #[derive(Debug, Clone)]
@@ -86,6 +97,7 @@ pub struct EditorState {
     /// Instance-write scopes use the delta to identify newly pushed
     /// snapshots even when the 100-entry deque evicts from the front.
     pub(crate) history_push_count: u64,
+    pub(crate) committed_pose: Option<std::sync::Arc<CommittedPose>>,
     /// Cross-action clipboard buffer. Copy / cut fill it; paste
     /// drains it (clones, so repeated paste works). Not part of the
     /// `.op` file — transient editor state.
@@ -158,6 +170,7 @@ impl EditorState {
             revision_counter: 0,
             document_generation: 0,
             history_push_count: 0,
+            committed_pose: None,
             clipboard: Vec::new(),
             ui: UiDraftState::new(),
             editor_ui: EditorUiState::new(),
@@ -282,6 +295,11 @@ impl EditorState {
             return false;
         }
         self.saved_revision = revision;
+        if self.committed_pose.as_ref().is_some_and(|p| {
+            p.generation != self.document_generation || p.revision != self.revision
+        }) {
+            self.committed_pose = None;
+        }
         self.editor_ui.document_dirty = self.is_dirty();
         true
     }

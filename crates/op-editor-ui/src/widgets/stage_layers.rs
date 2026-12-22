@@ -26,7 +26,7 @@ pub(super) fn selection(state: &EditorState) -> SelectionState {
     let mut selected = state.selection.clone();
     if selected.len() == 1 {
         if let Some(m) = state
-            .stage_preview()
+            .stage_pose()
             .map(std::borrow::Cow::Borrowed)
             .or_else(|| {
                 state

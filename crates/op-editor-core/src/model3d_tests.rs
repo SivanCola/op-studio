@@ -166,3 +166,38 @@ fn inline_model_still_writes_through_while_the_pointer_moves() {
     assert_eq!(Model3d::read(s.selected_node().unwrap()).unwrap().yaw, 20.);
     assert!(s.finish_model_orbit());
 }
+
+#[test]
+fn cached_pose_is_bound_to_one_page_revision_and_selection() {
+    let mut state = EditorState::starter();
+    let other = state.create_model_3d(Model3d::default(), (0., 0.)).unwrap();
+    let id = state
+        .create_model_3d(Model3d::default(), (400., 400.))
+        .unwrap();
+    let revision = state.document_revision();
+    assert!(state.begin_model_orbit(id.clone(), [0., 0.], None, 0.));
+    assert!(state.preview_model_orbit(20., 12.));
+    let expected = state.stage_preview().unwrap().clone();
+    assert!(state.finish_model_orbit());
+    assert!(state.stage_preview().is_none());
+    assert_eq!(state.stage_pose(), Some(&expected));
+    let (node, raw) = state.model_pose_since(revision).unwrap();
+    assert_eq!(node, id.as_str());
+    assert_eq!(serde_json::from_str::<Model3d>(raw).unwrap(), expected);
+    assert!(state.model_pose_since(state.document_revision()).is_none());
+    state.set_single_selection(other);
+    assert!(state.stage_pose().is_none());
+    assert_eq!(state.stage_spec(), Some(Model3d::default()));
+    state.set_single_selection(id);
+    let mut fork = state.clone();
+    let _ = fork.active_children_mut();
+    assert!(fork.stage_pose().is_none());
+    assert!(state.stage_pose().is_some());
+    assert!(state.undo());
+    assert!(state.stage_pose().is_none());
+    assert_eq!(state.stage_spec(), Some(Model3d::default()));
+    assert!(state.redo());
+    assert_eq!(state.stage_spec(), Some(expected));
+    state.mark_document_changed();
+    assert!(state.stage_pose().is_none());
+}

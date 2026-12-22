@@ -86,6 +86,58 @@ impl SceneBuildCache {
         Some(scene)
     }
 
+    /// A 3D pose is stored solely in the model widget's string. Updating
+    /// it cannot affect the rectangle's 2D layout. Decline if another edit
+    /// intervened, the scene inputs changed, or a component could mirror it.
+    pub fn reconcile_model_pose(
+        &mut self,
+        state: &op_editor_core::EditorState,
+        scene: &mut LayoutScene,
+    ) -> bool {
+        use jian_scene::layout_scene::SceneNode;
+        fn find_mut<'a>(nodes: &'a mut [SceneNode], id: &str) -> Option<&'a mut SceneNode> {
+            for node in nodes {
+                if node.id == id {
+                    return Some(node);
+                }
+                if let Some(found) = find_mut(&mut node.children, id) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        let Some(last) = &self.last else { return false };
+        let Some((id, raw)) = state.model_pose_since(last.document_revision) else {
+            return false;
+        };
+        if self.translation.is_some()
+            || state.editor_ui.workspace.visible
+            || scene.active_page_index != state.ui.active_page_index
+            || op_editor_core::ref_resolve::roots_have_refs(state.active_children())
+        {
+            return false;
+        }
+        let mut inputs = BuiltInputs::new(state);
+        inputs.document_revision = last.document_revision;
+        if &inputs != last {
+            return false;
+        }
+        let Some(value) = scene
+            .pages
+            .get_mut(scene.active_page_index)
+            .and_then(|page| find_mut(&mut page.children, id))
+            .and_then(|node| node.widget.as_mut())
+            .filter(|widget| widget.kind == "model3d")
+            .and_then(|widget| widget.value_str.as_mut())
+        else {
+            return false;
+        };
+        raw.clone_into(value);
+        inputs.document_revision = state.document_revision();
+        self.last = Some(inputs);
+        true
+    }
+
     /// Record only an uninterrupted sequence of single-node translations.
     /// All other edits, including undo and reparenting, require a full build.
     pub fn note_translation(&mut self, state: &op_editor_core::EditorState, previous: u64) {
@@ -307,6 +359,38 @@ mod tests {
         translate(&mut cache, &mut state);
         state.editor_ui.preserve_authored_geometry = !state.editor_ui.preserve_authored_geometry;
         assert_eq!(cache.reconcile_translation(&state, &mut scene), None);
+        assert!(cache.maybe_rebuild(&state).is_some());
+    }
+
+    #[test]
+    fn a_pose_patch_matches_a_full_build_and_preserves_other_boards() {
+        let mut state = state_with_rect(123.);
+        let id = state
+            .create_model_3d(op_editor_core::model3d::Model3d::default(), (400., 300.))
+            .unwrap();
+        let mut cache = SceneBuildCache::new();
+        let mut scene = cache.maybe_rebuild(&state).unwrap();
+        let untouched = scene.pages[0].children[1].id.as_ptr();
+        let move_view = |state: &mut EditorState| {
+            assert!(state.begin_model_orbit(id.clone(), [0., 0.], None, 0.));
+            assert!(state.preview_model_orbit(20., 8.));
+            assert!(state.finish_model_orbit());
+        };
+        move_view(&mut state);
+        assert!(cache.reconcile_model_pose(&state, &mut scene));
+        assert_eq!(untouched, scene.pages[0].children[1].id.as_ptr());
+        assert_eq!(
+            scene.pages,
+            crate::editor_state_to_active_page_layout_scene(&state).pages
+        );
+        assert!(cache.maybe_rebuild(&state).is_none());
+        move_view(&mut state);
+        state.editor_ui.preserve_authored_geometry = !state.editor_ui.preserve_authored_geometry;
+        assert!(!cache.reconcile_model_pose(&state, &mut scene));
+        scene = cache.maybe_rebuild(&state).unwrap();
+        move_view(&mut state);
+        move_view(&mut state);
+        assert!(!cache.reconcile_model_pose(&state, &mut scene));
         assert!(cache.maybe_rebuild(&state).is_some());
     }
 

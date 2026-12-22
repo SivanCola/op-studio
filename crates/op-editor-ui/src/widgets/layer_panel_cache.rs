@@ -223,11 +223,18 @@ pub(crate) fn resolve_owned(
     // Fast path: same owner AND same key → clone the Rc out (the borrow
     // is dropped before `build` could ever run).
     let hit = CACHE.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .and_then(|(slot_owner, slot_key, rows)| {
-                (*slot_owner == owner && *slot_key == key).then(|| rows.clone())
-            })
+        let mut slot = cell.borrow_mut();
+        let (slot_owner, slot_key, rows) = slot.as_mut()?;
+        if *slot_owner != owner {
+            return None;
+        }
+        // A committed pose does not rename, reorder, hide or lock parts.
+        // Keep all the other row inputs in the equality check below.
+        if slot_key.revision != key.revision && state.model_pose_since(slot_key.revision).is_some()
+        {
+            slot_key.revision = key.revision;
+        }
+        (*slot_key == key).then(|| rows.clone())
     });
     if let Some(rows) = hit {
         return rows;
@@ -245,4 +252,29 @@ pub(crate) fn resolve_owned(
 #[cfg(test)]
 pub(crate) fn layer_row_build_count() -> u64 {
     BUILD_COUNT.with(Cell::get)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widgets::LayerPanel;
+    use op_editor_core::model3d::Model3d;
+
+    #[test]
+    fn only_pose_changes_can_reuse_the_previous_3d_layer_rows() {
+        let mut state = EditorState::starter();
+        let id = state
+            .create_model_3d(Model3d::default(), (200., 200.))
+            .unwrap();
+        let owner = next_owner();
+        let before = LayerPanel::from_editor_owned(&state, owner);
+        assert!(state.begin_model_orbit(id, [0., 0.], None, 0.));
+        assert!(state.preview_model_orbit(30., 20.));
+        assert!(state.finish_model_orbit());
+        let after = LayerPanel::from_editor_owned(&state, owner);
+        assert!(Rc::ptr_eq(&before.items, &after.items));
+        state.mark_document_changed();
+        let edited = LayerPanel::from_editor_owned(&state, owner);
+        assert!(!Rc::ptr_eq(&edited.items, &after.items));
+    }
 }

@@ -51,6 +51,12 @@ impl WidgetHostNative {
             if let Some(root) = reconciled {
                 self.canvas_drop_index = None;
                 self.finish_drag_layer(root);
+            } else if self.preview.is_none()
+                && self
+                    .scene_cache
+                    .reconcile_model_pose(&self.editor_state, &mut self.layout_scene)
+            {
+                self.drop_pan_cache();
             } else if let Some(scene) = self.scene_cache.maybe_rebuild(&self.editor_state) {
                 self.canvas_drop_index = None;
                 self.layout_scene = scene;
