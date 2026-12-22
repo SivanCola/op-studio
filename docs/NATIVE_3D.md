@@ -178,6 +178,14 @@ The layout rectangle holds a versioned `op:3d ` JSON payload in `explain`.
 The native loader turns it into an in-memory model widget. Custom surfaces
 use zlib-compressed little-endian float32 triangle positions encoded as base64.
 The optional `ao1:` encoding appends three linear visibility bytes per triangle.
+The `vc1:` encoding stores a painted surface: shared vertices, each with a
+display color, a normal and ambient visibility. The color multiplies the part's
+`color`, so use white to show it unchanged. The authored normals replace
+`smooth`. Supply it to the surface tools as an object with `vertices`, `faces`
+and `colors` (RGB, 0–255), plus optional `normals`, `visibility` (0–1) and
+`strands`. Set `strands` for hair or fur: a strand keeps the light of the skin
+it grows from instead of turning dark at the silhouette. One part holds at most
+65,536 vertices. Builds without this encoding cannot open the document.
 The `sc1:` encoding stores a compressed sculpt recipe. The payload is limited
 to 24 MiB, 256 named parts, 65,536 triangles per custom surface and 1,200,000
 custom triangles per stage. Coordinates span −1000 to 1000.
