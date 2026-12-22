@@ -29,6 +29,8 @@ impl Serialize for Surface {
         }
     }
 }
+#[path = "model_painted.rs"]
+mod painted;
 #[path = "model_sculpt.rs"]
 mod sculpt;
 use sculpt::Sculpt;
@@ -38,6 +40,8 @@ type Triangle = [[f32; 3]; 3];
 enum Source {
     Packed(String),
     Faces(Vec<Triangle>),
+    // Before the sculpt recipe, whose fields are all optional.
+    Painted(painted::Painted),
     Sculpt(Sculpt),
 }
 thread_local! {static CACHE:RefCell<VecDeque<Surface>>=const{RefCell::new(VecDeque::new())};}
@@ -93,6 +97,11 @@ impl Surface {
                     STANDARD.encode(miniz_oxide::deflate::compress_to_vec_zlib(&raw, 4))
                 )
             }
+            Source::Painted(p) => format!(
+                "{}{}",
+                painted::PREFIX,
+                STANDARD.encode(miniz_oxide::deflate::compress_to_vec_zlib(&p.encode()?, 9))
+            ),
             Source::Faces(tris) => {
                 if tris.len() > 65_536 {
                     return Err("too many triangles");
@@ -110,6 +119,15 @@ impl Surface {
             CACHE.with(|c| c.borrow().iter().find(|s| s.payload() == packed).cloned())
         {
             return Ok(item);
+        }
+        if let Some(data) = packed.strip_prefix(painted::PREFIX) {
+            let data = STANDARD
+                .decode(data)
+                .map_err(|_| "invalid surface encoding")?;
+            let bytes =
+                miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&data, painted::LIMIT)
+                    .map_err(|_| "invalid or oversized surface")?;
+            return Self::remember(&packed, None, painted::decode(&bytes)?);
         }
         // v1 shades store three linear ambient-visibility bytes after each face.
         let sculpt = packed.starts_with("sc1:");
@@ -195,11 +213,19 @@ impl Surface {
         if shaded {
             mesh = mesh.with_occlusion(visibility)?;
         }
+        Self::remember(&packed, controls, mesh)
+    }
+
+    fn remember(
+        packed: &str,
+        sculpt: Option<(bool, f32, f32)>,
+        mesh: Mesh3d,
+    ) -> Result<Self, &'static str> {
         let item = Self {
-            packed: serde_json::value::to_raw_value(&packed)
+            packed: serde_json::value::to_raw_value(packed)
                 .map_err(|_| "invalid packed surface")?
                 .into(),
-            sculpt: controls,
+            sculpt,
             mesh,
         };
         CACHE.with(|c| {
