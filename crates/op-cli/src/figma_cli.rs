@@ -16,10 +16,17 @@ pub(super) fn map_import_figma(positionals: &[String], flags: &Flags) -> Result<
 }
 
 pub(super) fn figma_default_out_path(fig_path: &str) -> String {
-    fig_path
-        .strip_suffix(".fig")
-        .map(|base| format!("{base}.op"))
-        .unwrap_or_else(|| fig_path.to_string())
+    let base = fig_path.len().checked_sub(4).and_then(|end| {
+        if fig_path.get(end..)?.eq_ignore_ascii_case(".fig") {
+            fig_path.get(..end)
+        } else {
+            None
+        }
+    });
+    match base {
+        Some(base) => format!("{base}.op"),
+        None => format!("{fig_path}.op"),
+    }
 }
 
 pub(super) fn run_import_figma(fig_path: &str, out_path: &str) -> Result<String, CliError> {

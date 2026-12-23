@@ -328,8 +328,10 @@ mod tests {
         );
         assert_eq!(
             figma_default_out_path("/tmp/checkout.FIG"),
-            "/tmp/checkout.FIG"
+            "/tmp/checkout.op"
         );
+        assert_eq!(figma_default_out_path("Design.FIG"), "Design.op");
+        assert_eq!(figma_default_out_path("archive.zip"), "archive.zip.op");
     }
 
     #[test]
