@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/op-studio-packages",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "private": true,
   "description": "Web SDK workspace for OP Studio (the Rust product lives in ../crates). Hosts the wasm-backed op-studio-web-sdk viewer family plus the JS build glue that feeds the Rust web target.",
   "author": {

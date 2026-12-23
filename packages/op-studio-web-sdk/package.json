@@ -1,6 +1,6 @@
 {
   "name": "@zseven-w/op-studio-web-sdk",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Read-only OP Studio .op viewer SDK for the web (wasm-backed)",
   "license": "MIT",
   "type": "module",
