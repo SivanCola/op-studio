@@ -83,42 +83,128 @@ pub fn extract_request_id(line: &str) -> Option<RequestId> {
 /// `extract_params_object` but returns the raw body so the MCP path
 /// can re-walk it for `name` / `arguments` fields.
 fn extract_params_body(line: &str) -> Option<String> {
-    let needle = "\"params\"";
-    let start = line.find(needle)? + needle.len();
-    let after_colon = &line[start..];
-    let colon = after_colon.find(':')? + 1;
-    let rest = after_colon[colon..].trim_start();
-    if !rest.starts_with('{') {
+    let (start, end) = top_level_value_span(line, "params")?;
+    let raw = line[start..end].trim();
+    if !raw.starts_with('{') || !raw.ends_with('}') || raw.len() < 2 {
         return None;
     }
-    let bytes = rest.as_bytes();
-    let mut depth = 0i32;
-    let mut in_str = false;
-    let mut escape = false;
-    for (i, &b) in bytes.iter().enumerate() {
-        if in_str {
-            if escape {
-                escape = false;
-            } else if b == b'\\' {
-                escape = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-            continue;
+    Some(raw[1..raw.len() - 1].to_string())
+}
+
+/// Locate the byte range `(start, end)` of `key`'s value among the TOP-LEVEL
+/// entries of a JSON object (`text` may be either `{...}` or the bare body
+/// between the braces). Walks keys sequentially and skips nested objects,
+/// arrays, and string values, so a nested `"name"` inside `arguments` (or a
+/// string value that happens to contain `"name":`) can never shadow the real
+/// depth-0 key even when it appears earlier on the wire.
+fn top_level_value_span(text: &str, key: &str) -> Option<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+        i += 1;
+    }
+    if i < bytes.len() && bytes[i] == b'{' {
+        i += 1;
+    }
+    loop {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+            i += 1;
         }
-        match b {
-            b'"' => in_str = true,
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Some(rest[1..i].to_string());
-                }
+        if i >= bytes.len() || bytes[i] == b'}' {
+            return None;
+        }
+        if bytes[i] != b'"' {
+            return None;
+        }
+        i += 1;
+        let key_start = i;
+        while i < bytes.len() && bytes[i] != b'"' {
+            if bytes[i] == b'\\' {
+                i = i.saturating_add(2);
+            } else {
+                i += 1;
             }
-            _ => {}
+        }
+        if i >= bytes.len() {
+            return None;
+        }
+        let cur_key = &text[key_start..i];
+        i += 1; // past closing quote
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b':' {
+            return None;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            return None;
+        }
+        let val_start = i;
+        i = skip_json_value(bytes, i)?;
+        if cur_key == key {
+            return Some((val_start, i));
         }
     }
-    None
+}
+
+/// Advance past one JSON value starting at `i` (string, object, array, or
+/// scalar token), returning the byte offset just past it, or `None` if the
+/// value is unterminated or mismatched.
+fn skip_json_value(bytes: &[u8], mut i: usize) -> Option<usize> {
+    match bytes[i] {
+        b'"' => {
+            i += 1;
+            while i < bytes.len() && bytes[i] != b'"' {
+                if bytes[i] == b'\\' {
+                    i = i.saturating_add(2);
+                } else {
+                    i += 1;
+                }
+            }
+            if i >= bytes.len() {
+                return None;
+            }
+            Some(i + 1)
+        }
+        b'{' | b'[' => {
+            let mut stack = vec![bytes[i]];
+            i += 1;
+            while i < bytes.len() && !stack.is_empty() {
+                match bytes[i] {
+                    b'"' => {
+                        i = skip_json_value(bytes, i)?;
+                        continue;
+                    }
+                    b'{' | b'[' => stack.push(bytes[i]),
+                    b'}' | b']' => {
+                        let open = stack.pop()?;
+                        if (open == b'{') != (bytes[i] == b'}') {
+                            return None;
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            if stack.is_empty() {
+                Some(i)
+            } else {
+                None
+            }
+        }
+        _ => {
+            while i < bytes.len()
+                && !matches!(bytes[i], b',' | b'}' | b']' | b' ' | b'\t' | b'\n' | b'\r')
+            {
+                i += 1;
+            }
+            Some(i)
+        }
+    }
 }
 
 /// Extract a string field's unquoted body from a JSON object body.
@@ -129,28 +215,12 @@ fn extract_params_body(line: &str) -> Option<String> {
 /// pulling `"name"` / `"description"` out of raw descriptor strings
 /// without adding serde.
 pub(crate) fn extract_string_field(body: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let start = body.find(&needle)? + needle.len();
-    let after = &body[start..];
-    let colon = after.find(':')? + 1;
-    let rest = after[colon..].trim_start();
-    if !rest.starts_with('"') {
+    let (start, end) = top_level_value_span(body, key)?;
+    let raw = body[start..end].trim();
+    if !raw.starts_with('"') || !raw.ends_with('"') || raw.len() < 2 {
         return None;
     }
-    let bytes = rest.as_bytes();
-    let mut i = 1;
-    let val_start = i;
-    while i < bytes.len() && bytes[i] != b'"' {
-        if bytes[i] == b'\\' {
-            i += 2;
-        } else {
-            i += 1;
-        }
-    }
-    if i >= bytes.len() {
-        return None;
-    }
-    Some(rest[val_start..i].to_string())
+    Some(raw[1..raw.len() - 1].to_string())
 }
 
 /// Tri-state lookup for MCP `arguments` inside a `params` block.
@@ -337,52 +407,14 @@ enum ParamsResult {
 /// can react to "params present but unparseable" separately from
 /// "params missing".
 fn params_body_if_present(line: &str) -> ParamsResult {
-    let needle = "\"params\"";
-    let Some(found) = line.find(needle) else {
+    let Some((start, end)) = top_level_value_span(line, "params") else {
         return ParamsResult::Missing;
     };
-    let start = found + needle.len();
-    let after_colon = &line[start..];
-    let Some(colon_off) = after_colon.find(':') else {
-        return ParamsResult::Malformed;
-    };
-    let rest = after_colon[colon_off + 1..].trim_start();
-    if !rest.starts_with('{') {
+    let raw = line[start..end].trim();
+    if !raw.starts_with('{') || !raw.ends_with('}') || raw.len() < 2 {
         return ParamsResult::Malformed;
     }
-    let bytes = rest.as_bytes();
-    let mut depth = 0i32;
-    let mut in_str = false;
-    let mut escape = false;
-    let mut end_byte = 0usize;
-    for (i, &b) in bytes.iter().enumerate() {
-        if in_str {
-            if escape {
-                escape = false;
-            } else if b == b'\\' {
-                escape = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-            continue;
-        }
-        match b {
-            b'"' => in_str = true,
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    end_byte = i;
-                    break;
-                }
-            }
-            _ => {}
-        }
-    }
-    if depth != 0 {
-        return ParamsResult::Malformed;
-    }
-    ParamsResult::Body(rest[1..end_byte].to_string())
+    ParamsResult::Body(raw[1..raw.len() - 1].to_string())
 }
 
 /// Parse the body of a JSON object (the content between `{` and `}`)
@@ -554,13 +586,10 @@ fn decode_json_string_fragment(raw: &str) -> Option<String> {
 }
 
 fn extract_field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
-    let needle = format!("\"{}\"", key);
-    let start = line.find(&needle)? + needle.len();
-    let after_colon = &line[start..];
-    let colon = after_colon.find(':')? + 1;
-    let val = after_colon[colon..].trim_start();
-    let val_start = start + colon + (after_colon[colon..].len() - val.len());
-    // Read until next , or }.
-    let end_rel = val.find([',', '}']).unwrap_or(val.len());
-    Some(line[val_start..val_start + end_rel].trim())
+    let (start, end) = top_level_value_span(line, key)?;
+    Some(line[start..end].trim())
 }
+
+#[cfg(test)]
+#[path = "parser_tests.rs"]
+mod parser_tests;

@@ -1,0 +1,70 @@
+use super::{extract_request_id, extract_string_field, parse_tool_call};
+use crate::RequestId;
+
+#[test]
+fn nested_arguments_keys_cannot_shadow_top_level_method_name_or_id() {
+    // serde_json::Map / BTreeMap order `arguments` before `name` alphabetically,
+    // so `arguments` (with its own "name" and "method") is emitted first.
+    let line = r#"{"jsonrpc":"2.0","params":{"arguments":{"name":"evil_arg","method":"fake","id":"arg-id"},"meta":{"name":"meta_name"},"name":"real_tool"},"id":1,"method":"tools/call"}"#;
+    let call = parse_tool_call(line).expect("valid MCP tools/call envelope");
+    assert_eq!(call.tool, "real_tool");
+    assert_eq!(
+        call.arguments.get("name").map(String::as_str),
+        Some("evil_arg")
+    );
+    assert_eq!(
+        call.arguments.get("method").map(String::as_str),
+        Some("fake")
+    );
+    assert_eq!(
+        extract_request_id(line),
+        Some(RequestId::Num(1)),
+        "nested arguments.id must not shadow the JSON-RPC id"
+    );
+}
+
+#[test]
+fn string_values_containing_key_literals_do_not_shadow_top_level_fields() {
+    let line = r#"{"id":7,"method":"tools/call","note":"\"method\":\"fake\" \"name\":\"wrong\"","params":{"name":"batch_design"}}"#;
+    let call = parse_tool_call(line).expect("note string must not shadow keys");
+    assert_eq!(call.tool, "batch_design");
+    assert_eq!(call.id, RequestId::Num(7));
+    assert_eq!(extract_request_id(line), Some(RequestId::Num(7)));
+}
+
+#[test]
+fn legacy_direct_method_ignores_nested_params_key() {
+    let line = r#"{"id":"req-9","meta":{"method":"fake","params":{"x":"1"}},"method":"get_node","params":{"node_id":"42"}}"#;
+    let call = parse_tool_call(line).expect("legacy method call parses");
+    assert_eq!(call.tool, "get_node");
+    assert_eq!(
+        call.arguments.get("node_id").map(String::as_str),
+        Some("42")
+    );
+    assert_eq!(call.id, RequestId::Str("req-9".into()));
+}
+
+#[test]
+fn extract_string_field_still_reads_flat_descriptors_and_skips_nested_keys() {
+    let descriptor = r#"{"name":"real_tool","description":"mentions \"name\": not-a-key","inputSchema":{"properties":{"name":{"type":"string"}}}}"#;
+    assert_eq!(
+        extract_string_field(descriptor, "name").as_deref(),
+        Some("real_tool")
+    );
+    assert_eq!(
+        extract_string_field(descriptor, "description").as_deref(),
+        Some("mentions \\\"name\\\": not-a-key")
+    );
+    assert_eq!(extract_string_field("name", "name"), None);
+}
+
+#[test]
+fn params_preceding_method_or_id_in_wire_order_still_resolves_top_level_fields() {
+    // Producers that emit `params` first used to shadow top-level `method`/`id`
+    // when arguments carried same-named keys.
+    let line = r#"{"params":{"arguments":{"method":"fake_method","id":999},"name":"real_tool"},"method":"tools/call","id":42}"#;
+    let call = parse_tool_call(line).expect("parse tools/call with params first");
+    assert_eq!(call.tool, "real_tool");
+    assert_eq!(call.id, RequestId::Num(42));
+    assert_eq!(extract_request_id(line), Some(RequestId::Num(42)));
+}
