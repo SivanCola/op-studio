@@ -232,6 +232,7 @@ pub(super) fn serve_snapshot_ingest<S: std::io::Read + std::io::Write>(
             wake_ui,
             tool_name.to_string(),
             cmd.clone(),
+            None,
         ) {
             Ok(ack) => {
                 if ack.applied {

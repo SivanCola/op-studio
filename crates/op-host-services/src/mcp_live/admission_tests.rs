@@ -55,6 +55,7 @@ fn drive(request: &str, req_tx: &Sender<UiRequest>) -> String {
         &wake_ui,
         &client_identity,
         &current_path,
+        &AtomicU64::new(0),
     )
     .expect("a refused request is answered on the wire, never a server error");
     String::from_utf8_lossy(&stream.output).into_owned()

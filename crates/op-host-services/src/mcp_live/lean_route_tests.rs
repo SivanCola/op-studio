@@ -70,6 +70,7 @@ fn post(path: &str, body: &str) -> (String, Vec<&'static str>) {
         &wake_ui,
         &client_identity,
         &current_path,
+        &AtomicU64::new(0),
     )
     .expect("served");
     drop(req_tx);

@@ -8,6 +8,10 @@ use super::*;
 pub(super) struct PendingWrite {
     pub(super) tool_name: String,
     pub(super) cmd: EditorCommand,
+    /// Live-document epoch captured when the connection thread routed this
+    /// call. Checked here (not only at dequeue time) so a write retried from
+    /// `self.waiting` is also rejected if the document changed while it waited.
+    pub(super) expected_epoch: Option<u64>,
     pub(super) ack: SyncSender<ApplyAck>,
     pub(super) since: Instant,
 }
@@ -24,6 +28,17 @@ impl McpLiveServer {
         editor: &mut impl BackgroundEditor,
         outcome: &mut McpPumpOutcome,
     ) {
+        // Switching documents while this write waited makes its target stale.
+        if write
+            .expected_epoch
+            .is_some_and(|expected| self.document_epoch.load(Ordering::Acquire) != expected)
+        {
+            eprintln!(
+                "openpencil-desktop mcp: rejected stale live apply — document epoch changed since routing"
+            );
+            let _ = write.ack.send(ApplyAck { applied: false });
+            return;
+        }
         // The client gave up on this one; applying it now would surprise it.
         if write.since.elapsed() >= UI_ACK_TIMEOUT {
             return;

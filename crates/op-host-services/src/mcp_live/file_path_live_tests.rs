@@ -122,6 +122,7 @@ fn post_add_page(
         &wake_ui,
         &client_identity,
         &current_path,
+        &AtomicU64::new(0),
     )
     .expect("serve request");
     drop(req_tx);
@@ -220,4 +221,115 @@ fn set_current_path_updates_the_shared_live_path_slot() {
     assert_eq!(*server.current_path.lock().unwrap(), Some(path));
     server.set_current_path(None);
     assert!(server.current_path.lock().unwrap().is_none());
+}
+
+#[test]
+fn file_path_routing_epoch_rejects_apply_after_midflight_document_switch() {
+    let dir = temp_dir("toctou");
+    let primary = dir.join("a.op");
+    let doc_b_path = dir.join("b.op");
+    write_named_doc(&primary, "n1", "DocA");
+    write_named_doc(&doc_b_path, "n1", "DocB");
+
+    // Share the exact Arcs between `serve_connection` and the mock UI pump,
+    // mirroring McpLiveServer's shared current_path / document_epoch slots.
+    let shared_current_path = Arc::new(Mutex::new(Some(primary.clone())));
+    let shared_epoch = Arc::new(AtomicU64::new(100));
+    let ui_paths = Arc::clone(&shared_current_path);
+    let ui_epoch = Arc::clone(&shared_epoch);
+
+    let (req_tx, req_rx) = mpsc::channel::<UiRequest>();
+    let (observed_tx, observed_rx) = mpsc::channel::<Option<u64>>();
+    let ui = thread::spawn(move || {
+        let doc = jian_ops_schema::load_str(
+            r#"{"version":"1.0.0","children":[{"type":"rectangle","id":"n1","name":"LiveDocA","width":10,"height":10}]}"#,
+        )
+        .expect("doc a")
+        .value;
+        let mut state = EditorState::from_document(doc);
+        let mut seen_apply = false;
+        while let Ok(request) = req_rx.recv_timeout(Duration::from_secs(5)) {
+            match request {
+                UiRequest::Snapshot { ack } => {
+                    let _ = ack.send(state.clone());
+                    // User opens document B on the UI thread after Snapshot
+                    // was served but before Apply arrives on the pump.
+                    *ui_paths.lock().expect("path lock") = Some(doc_b_path.clone());
+                    ui_epoch.fetch_add(1, Ordering::AcqRel);
+                    state = EditorState::new();
+                }
+                UiRequest::Apply {
+                    expected_epoch,
+                    ack,
+                    ..
+                } => {
+                    seen_apply = true;
+                    let live_epoch = ui_epoch.load(Ordering::Acquire);
+                    let _ = observed_tx.send(expected_epoch);
+                    // Same gate as McpLiveServer::pump.
+                    let allowed = expected_epoch == Some(live_epoch);
+                    assert!(!allowed, "epoch changed so apply must not be allowed");
+                    let _ = ack.send(ApplyAck { applied: false });
+                }
+                _ => {}
+            }
+            if seen_apply {
+                break;
+            }
+        }
+    });
+
+    let admission = LiveAdmission::new("tok".to_string(), PORT);
+    let stateful_lock = Mutex::new(());
+    let quit_flag = AtomicBool::new(false);
+    let wake_ui: UiWake = Arc::new(|| {});
+    let client_identity = Mutex::new(None);
+    let body = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": "add_page",
+            "arguments": {
+                "name": "ShouldNotLand",
+                "filePath": primary.to_str().expect("utf-8 path"),
+            }
+        }
+    })
+    .to_string();
+    let request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut stream = MockStream {
+        input: Cursor::new(request.into_bytes()),
+        output: Vec::new(),
+    };
+    serve_connection(
+        &mut stream,
+        &req_tx,
+        &admission,
+        &stateful_lock,
+        &quit_flag,
+        &wake_ui,
+        &client_identity,
+        shared_current_path.as_ref(),
+        shared_epoch.as_ref(),
+    )
+    .expect("serve request");
+    ui.join().expect("ui thread");
+
+    let expected = observed_rx.try_recv().expect("observed apply epoch");
+    assert_eq!(
+        expected,
+        Some(100),
+        "serve_connection must pass the epoch captured at routing time"
+    );
+    let response = String::from_utf8_lossy(&stream.output);
+    assert!(
+        response.contains(r#""isError":true"#) || response.contains("isError\":true"),
+        "stale apply must surface a failure to the MCP client: {response}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

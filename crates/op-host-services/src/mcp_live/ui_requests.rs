@@ -38,12 +38,14 @@ pub(super) fn request_apply(
     wake_ui: &UiWake,
     tool_name: String,
     cmd: EditorCommand,
+    expected_epoch: Option<u64>,
 ) -> Result<ApplyAck, McpLiveError> {
     let (ack_tx, ack_rx) = mpsc::sync_channel(1);
     req_tx
         .send(UiRequest::Apply {
             tool_name,
             cmd,
+            expected_epoch,
             ack: ack_tx,
         })
         .map_err(|_| {
