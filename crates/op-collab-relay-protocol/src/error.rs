@@ -96,9 +96,9 @@ pub enum RelayProtocolError {
     NotYetValid,
     #[error("locator has expired")]
     Expired,
-    #[error("locator expiry is more than one hour in the future")]
+    #[error("locator expiry is too far in the future")]
     ExpiryTooFarFuture,
-    #[error("locator validity period exceeds one hour")]
+    #[error("locator validity period exceeds the protocol maximum")]
     ValidityWindowTooLong,
     #[error("locator signature verification failed")]
     SignatureVerificationFailed,

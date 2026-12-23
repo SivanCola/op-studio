@@ -10,7 +10,13 @@ pub const LOCATOR_PREFIX: &str = "opcl1_";
 pub const MAX_INVITE_CHARS: usize = 512;
 pub const MAX_EXPECTED_DISCOVERY_ID_BYTES: usize = 128;
 pub const MAX_LOCATOR_KEY_ID_BYTES: usize = 64;
-pub const MAX_PAIRING_LIFETIME_SECS: u64 = 60 * 60;
+/// Longest window a signed locator may declare: ten years, so a relay session,
+/// its reconnects and its invite never end because the locator lapsed.
+///
+/// The session bounds a locator instead. A route exists only while its owner is
+/// connected, every session signs a fresh random route id, and both sides still
+/// authenticate with a live account ticket.
+pub const MAX_PAIRING_LIFETIME_SECS: u64 = 10 * 365 * 24 * 60 * 60;
 pub const LOCATOR_CANONICAL_SIGNING_BYTES: usize = 268;
 pub const RELAY_LOCATOR_BINARY_BYTES: usize = 336;
 

@@ -19,9 +19,12 @@ pub const PAIRING_PUBLISH_CONTENT_TYPE: &str =
 pub const PAIRING_CLAIM_CONTENT_TYPE: &str = "application/vnd.openpencil.relay-pairing-claim-v1";
 pub const SEALED_INVITE_CONTENT_TYPE: &str = "application/vnd.openpencil.relay-sealed-invite-v1";
 
-/// Server-side ceiling for a stored code's lifetime. Mirrors the locator
-/// pairing window: a code must never outlive the invite it seals.
-pub const MAX_PAIRING_CODE_TTL_SECS: u32 = 3_600;
+/// Server-side ceiling for a stored short code: one day.
+///
+/// Much shorter than the invite it seals, because every live code holds server
+/// memory and a slot of its owner's quota. It limits only redeeming the code;
+/// a guest who already redeemed it keeps the invite and can always reconnect.
+pub const MAX_PAIRING_CODE_TTL_SECS: u32 = 24 * 60 * 60;
 
 const DEVICE_STATIC_OFFSET: usize = 1;
 const CODE_ID_OFFSET: usize = DEVICE_STATIC_OFFSET + 32;

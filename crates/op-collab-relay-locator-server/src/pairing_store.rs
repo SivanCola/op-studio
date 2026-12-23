@@ -18,7 +18,9 @@ use op_collab_relay_control_plane::{PairingCodeStore, PairingPutOutcome, Pairing
 use op_collab_relay_protocol::MAX_SEALED_INVITE_BYTES;
 
 pub(crate) const MAX_PAIRING_CODES: usize = 65_536;
-pub(crate) const MAX_PAIRING_CODES_PER_OWNER: usize = 32;
+/// Codes live for a day, so this is roughly how many sessions one device can
+/// publish per day.
+pub(crate) const MAX_PAIRING_CODES_PER_OWNER: usize = 128;
 pub(crate) const INITIAL_PAIRING_CODE_CLAIMS: u32 = 32;
 
 struct StoredCode {

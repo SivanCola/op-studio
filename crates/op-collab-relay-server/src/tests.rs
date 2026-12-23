@@ -265,7 +265,13 @@ fn make_valid_hello(role: RelayRole, route_seed: u8) -> RelayClientHello {
 
 fn make_too_far_future_hello(role: RelayRole, route_seed: u8) -> RelayClientHello {
     let now = unix_now();
-    make_hello(role, route_seed, now + 60, now + 3_660, now + 60)
+    make_hello(
+        role,
+        route_seed,
+        now + 60,
+        now + 60 + MAX_PAIRING_LIFETIME_SECS,
+        now + 60,
+    )
 }
 
 async fn connect(

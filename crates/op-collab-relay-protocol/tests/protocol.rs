@@ -154,14 +154,14 @@ fn locator_server_time_window_is_bounded() {
         NonZeroU64::new(1).unwrap(),
         OwnerNoiseStatic::new([2; 32]).unwrap(),
         ExpectedDiscoveryId::new("discover").unwrap(),
-        NOW - MAX_PAIRING_LIFETIME_SECS,
-        NOW + 1,
+        1,
+        MAX_PAIRING_LIFETIME_SECS + 2,
         LocatorKeyId::new("key").unwrap(),
     )
     .unwrap()
     .attach_signature(LocatorSignature::new([3; 64]).unwrap());
     assert!(matches!(
-        stale_long_window.verify(&RejectVerifier, NOW),
+        stale_long_window.verify(&RejectVerifier, MAX_PAIRING_LIFETIME_SECS + 1),
         Err(RelayProtocolError::ValidityWindowTooLong)
     ));
 }

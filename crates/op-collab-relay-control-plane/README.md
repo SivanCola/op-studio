@@ -9,7 +9,7 @@ The owner-side flow is deliberately split:
    bearer capability with the operating-system CSPRNG.
 2. Its fixed-size `OwnerPublishRequest` carries only the home region, public
    route metadata, owner Noise public key, stable relay discovery id, and a
-   requested lifetime of at most one hour. The capability is not encoded or
+   requested lifetime within the protocol maximum. The capability is not encoded or
    uploaded.
 3. The control plane verifies an opaque collaboration ticket with
    `op-auth-bridge`, passes only `VerifiedCollabClaims` into
@@ -31,7 +31,7 @@ choice when every authenticated account may host in one configured residency.
 
 A ticket must be current when a locator is issued, but locator expiry is not
 clamped to that ticket's shorter expiry. The signed locator may remain usable
-for the requested period (never more than one hour) so refreshed tickets can
+for the requested period (up to the protocol maximum) so refreshed tickets can
 reauthenticate and reconnect to the same invite. The relay still requires and
 verifies a current DH-bound ticket on every tunnel authentication; a locator
 signature never substitutes for ticket authorization.

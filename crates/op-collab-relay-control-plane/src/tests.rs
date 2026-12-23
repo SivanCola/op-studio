@@ -16,6 +16,7 @@ use op_auth_bridge::{
 use op_collab_relay_protocol::{
     ExpectedDiscoveryId, LocatorKeyId, LocatorSignature, OwnerNoiseStatic, RelayInviteV1,
     RelayLocatorVerifier, RelayProtocolError, RelayRegion, UnsignedRelayLocatorV1,
+    MAX_PAIRING_LIFETIME_SECS,
 };
 
 use crate::{
@@ -208,7 +209,8 @@ fn request_codec_rejects_bad_version_generation_and_lifetime() {
         Err(RelayLocatorIssueError::ZeroLifetime)
     );
     let mut long_lifetime = encoded;
-    long_lifetime[lifetime_offset..].copy_from_slice(&3_601_u32.to_be_bytes());
+    let over_limit = u32::try_from(MAX_PAIRING_LIFETIME_SECS + 1).expect("limit fits the wire");
+    long_lifetime[lifetime_offset..].copy_from_slice(&over_limit.to_be_bytes());
     assert!(matches!(
         OwnerPublishRequest::decode_binary(&long_lifetime),
         Err(RelayLocatorIssueError::LifetimeTooLong { .. })
@@ -216,19 +218,19 @@ fn request_codec_rejects_bad_version_generation_and_lifetime() {
 }
 
 #[test]
-fn requested_lifetime_is_nonzero_and_at_most_one_hour() {
+fn requested_lifetime_is_nonzero_and_at_most_the_protocol_maximum() {
     assert_eq!(
         RelayPublishLifetime::new(0),
         Err(RelayLocatorIssueError::ZeroLifetime)
     );
     assert_eq!(
-        RelayPublishLifetime::new(3_600)
-            .expect("one hour")
+        RelayPublishLifetime::new(MAX_PAIRING_LIFETIME_SECS)
+            .expect("maximum lifetime")
             .seconds(),
-        3_600
+        MAX_PAIRING_LIFETIME_SECS
     );
     assert!(matches!(
-        RelayPublishLifetime::new(3_601),
+        RelayPublishLifetime::new(MAX_PAIRING_LIFETIME_SECS + 1),
         Err(RelayLocatorIssueError::LifetimeTooLong { .. })
     ));
     assert!(matches!(
