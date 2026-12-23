@@ -41,6 +41,7 @@ fn drive(request: &str, req_tx: &Sender<UiRequest>) -> String {
     let quit_flag = AtomicBool::new(false);
     let wake_ui: UiWake = Arc::new(|| {});
     let client_identity = Mutex::new(None);
+    let current_path = Mutex::new(None);
     let mut stream = MockStream {
         input: std::io::Cursor::new(request.as_bytes().to_vec()),
         output: Vec::new(),
@@ -53,6 +54,7 @@ fn drive(request: &str, req_tx: &Sender<UiRequest>) -> String {
         &quit_flag,
         &wake_ui,
         &client_identity,
+        &current_path,
     )
     .expect("a refused request is answered on the wire, never a server error");
     String::from_utf8_lossy(&stream.output).into_owned()

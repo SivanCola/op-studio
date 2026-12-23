@@ -6,6 +6,7 @@
 use super::*;
 use crate::mcp_serve::tool_catalog::McpToolCatalog;
 use crate::mcp_serve::tool_profile::McpAccessProfile;
+use std::path::PathBuf;
 
 /// RAII decrement for the live-connection counter — see its use in the
 /// per-connection thread. `Drop` runs during normal exit AND panic unwind, so a
@@ -18,6 +19,7 @@ impl Drop for ConnGuard {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn server_loop(
     listener: TcpListener,
     req_tx: Sender<UiRequest>,
@@ -26,6 +28,7 @@ pub(super) fn server_loop(
     quit_flag: Arc<AtomicBool>,
     wake_ui: UiWake,
     client_identity: Arc<Mutex<Option<(String, String)>>>,
+    current_path: Arc<Mutex<Option<PathBuf>>>,
 ) {
     // Serializes only *stateful* requests so a concurrent multi-apply batch
     // can't interleave. Stateless probes (`ping`/`initialize`) bypass it, so
@@ -65,6 +68,7 @@ pub(super) fn server_loop(
                 let conns = Arc::clone(&conn_count);
                 let wake = Arc::clone(&wake_ui);
                 let identity = Arc::clone(&client_identity);
+                let current_path = Arc::clone(&current_path);
                 let spawned = thread::Builder::new()
                     .name("op-mcp-live-conn".into())
                     .stack_size(LIVE_CONN_STACK_SIZE)
@@ -85,6 +89,7 @@ pub(super) fn server_loop(
                             &quit,
                             &wake,
                             &identity,
+                            &current_path,
                         ) {
                             eprintln!("openpencil-desktop mcp: {e}");
                             let _ = crate::mcp_serve::write_mcp_http_response(
@@ -120,6 +125,7 @@ pub(super) fn serve_connection<S: std::io::Read + std::io::Write>(
     quit_flag: &AtomicBool,
     wake_ui: &UiWake,
     client_identity: &Mutex<Option<(String, String)>>,
+    current_path: &Mutex<Option<PathBuf>>,
 ) -> Result<(), McpLiveError> {
     // A refused body FRAMING (over a route's declared cap, or missing the
     // `Content-Length` a route requires) is a client fault detected before a
@@ -260,10 +266,17 @@ pub(super) fn serve_connection<S: std::io::Read + std::io::Write>(
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
     // File-backed path (`--file` arg): handle the whole read-modify-write
-    // while holding the lock.
-    if let Some(response) =
-        crate::mcp_serve::file_path::process_message_for_file_path_arg(None, &req.body, profile)?
-    {
+    // while holding the lock. `filePath` naming the live document falls
+    // through to the live UI state below via the `same_path` short-circuit.
+    let live_current_path = current_path
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone();
+    if let Some(response) = crate::mcp_serve::file_path::process_message_for_file_path_arg(
+        live_current_path.as_deref(),
+        &req.body,
+        profile,
+    )? {
         return write_json_rpc_response(stream, &response);
     }
     // `debug_screenshot` against the LIVE canvas: route through the
@@ -363,3 +376,7 @@ pub(super) fn process_lightweight_live_tool(
 #[cfg(test)]
 #[path = "lean_route_tests.rs"]
 mod lean_route_tests;
+
+#[cfg(test)]
+#[path = "file_path_live_tests.rs"]
+mod file_path_live_tests;

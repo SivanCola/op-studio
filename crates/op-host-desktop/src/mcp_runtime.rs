@@ -175,10 +175,12 @@ impl DesktopApp {
     }
 
     pub(crate) fn poll_mcp_server(&mut self) -> bool {
+        let current_path = self.current_path.clone();
         let (outcome, pending_design_md) = {
             let Some(server) = self.mcp_server.as_mut() else {
                 return false;
             };
+            server.set_current_path(current_path);
             let mut outcome = server.pump(&mut op_collab_host::SharedEditor {
                 runtime: &mut self.collab_runtime,
                 host: &mut self.host,

@@ -7,6 +7,7 @@
 
 use std::collections::{HashSet, VecDeque};
 use std::net::TcpListener;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError};
 use std::sync::{Arc, Mutex};
@@ -76,6 +77,10 @@ pub struct McpLiveServer {
     /// neutral colour, not the in-app persona pool — an external MCP
     /// client is not one of the app's own named agents.
     client_identity: Arc<Mutex<Option<(String, String)>>>,
+    /// Current on-disk path of the live UI document (if any). Shared with
+    /// connection threads so a `filePath` matching this path edits the live
+    /// state instead of retargeting to a detached disk copy.
+    current_path: Arc<Mutex<Option<PathBuf>>>,
     /// The last epoch this server minted for a `batch_design` write, or
     /// `0` before the first one. `pump`'s indicator hook reuses it
     /// (rather than starting a fresh epoch) while its reveal queue is
@@ -197,6 +202,8 @@ impl McpLiveServer {
         let wake_ui: UiWake = Arc::new(wake_ui);
         let client_identity = Arc::new(Mutex::new(None));
         let server_identity = Arc::clone(&client_identity);
+        let current_path = Arc::new(Mutex::new(None));
+        let server_current_path = Arc::clone(&current_path);
         thread::Builder::new()
             .name("op-mcp-live-http".into())
             .spawn(move || {
@@ -208,6 +215,7 @@ impl McpLiveServer {
                     server_quit,
                     wake_ui,
                     server_identity,
+                    server_current_path,
                 )
             })
             .map_err(|e| McpLiveError::Startup(format!("spawn MCP live server: {e}")))?;
@@ -219,6 +227,7 @@ impl McpLiveServer {
             req_rx,
             stop_tx,
             client_identity,
+            current_path,
             last_mcp_epoch: 0,
             pending_design_md: VecDeque::new(),
             waiting: Vec::new(),
@@ -227,6 +236,16 @@ impl McpLiveServer {
 
     pub fn port(&self) -> u16 {
         self.port
+    }
+
+    /// Publish the live document's current file path (called by the UI
+    /// thread whenever it pumps the server, so Open / Save As / New stay
+    /// reflected without blocking connection threads on UI round-trips).
+    pub fn set_current_path(&self, path: Option<PathBuf>) {
+        *self
+            .current_path
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = path;
     }
 
     /// Identity token to publish in the discovery file.
