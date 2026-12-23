@@ -15,6 +15,8 @@ const ZSTD_MAGIC: [u8; 4] = [0x28, 0xb5, 0x2f, 0xfd];
 
 /// Per-chunk decompressed ceiling — zip-bomb defence (1 GiB).
 const MAX_CHUNK_SIZE: usize = 1024 * 1024 * 1024;
+/// Aggregate decompressed ceiling across all container chunks (1 GiB).
+const MAX_TOTAL_DECOMPRESSED: usize = 1024 * 1024 * 1024;
 
 /// Result of splitting a `.fig` container.
 pub struct FigBinaryParts {
@@ -60,7 +62,8 @@ fn is_png(bytes: &[u8]) -> bool {
 }
 
 fn u32_le(b: &[u8], off: usize) -> Option<u32> {
-    b.get(off..off + 4)
+    let end = off.checked_add(4)?;
+    b.get(off..end)
         .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
@@ -111,6 +114,13 @@ fn zstd_decompress(bytes: &[u8]) -> Option<Vec<u8>> {
 /// Split a `.fig` file buffer into schema + data binary parts and
 /// extract embedded images.
 pub fn fig_to_binary_parts(file_buffer: &[u8]) -> Result<FigBinaryParts, ContainerError> {
+    fig_to_binary_parts_with_limit(file_buffer, MAX_TOTAL_DECOMPRESSED)
+}
+
+fn fig_to_binary_parts_with_limit(
+    file_buffer: &[u8],
+    max_total_decompressed: usize,
+) -> Result<FigBinaryParts, ContainerError> {
     let mut image_files: HashMap<String, Vec<u8>> = HashMap::new();
 
     // ZIP wrapper: anything not starting with the fig-kiwi magic.
@@ -142,18 +152,31 @@ pub fn fig_to_binary_parts(file_buffer: &[u8]) -> Result<FigBinaryParts, Contain
     // chunks until the buffer is exhausted.
     let mut start = 12usize;
     let mut parts: Vec<Vec<u8>> = Vec::new();
+    let mut total_decompressed: usize = 0;
     while start < canvas.len() {
         let chunk_size = match u32_le(&canvas, start) {
             Some(s) => s as usize,
             None => break,
         };
-        start += 4;
-        if chunk_size == 0 || start + chunk_size > canvas.len() {
+        start = match start.checked_add(4) {
+            Some(next) => next,
+            None => break,
+        };
+        let end = match start.checked_add(chunk_size) {
+            Some(end) if end <= canvas.len() => end,
+            _ => break,
+        };
+        if chunk_size == 0 {
             break;
         }
-        let raw_chunk = &canvas[start..start + chunk_size];
-        parts.push(decompress_chunk(raw_chunk));
-        start += chunk_size;
+        let raw_chunk = &canvas[start..end];
+        let part = decompress_chunk(raw_chunk);
+        total_decompressed = match total_decompressed.checked_add(part.len()) {
+            Some(total) if total <= max_total_decompressed => total,
+            _ => break,
+        };
+        parts.push(part);
+        start = end;
     }
 
     Ok(FigBinaryParts { parts, image_files })
@@ -244,6 +267,31 @@ mod tests {
             result.image_files.get("hash1").map(|v| v.as_slice()),
             Some(&b"\x89PNGdata"[..])
         );
+    }
+
+    #[test]
+    fn rejects_huge_chunk_length_without_overflow_or_panic() {
+        let mut fig = FIG_KIWI_MAGIC.to_vec();
+        fig.extend_from_slice(&[0; 4]);
+        // Declared chunk length near u32::MAX far exceeds the remaining bytes.
+        fig.extend_from_slice(&u32::MAX.to_le_bytes());
+        fig.extend_from_slice(b"tiny");
+        let result = fig_to_binary_parts(&fig).expect("parses cleanly");
+        assert!(result.parts.is_empty());
+    }
+
+    #[test]
+    fn enforces_total_decompressed_ceiling_across_chunks() {
+        let a = vec![b'a'; 64];
+        let b = vec![b'b'; 64];
+        let fig = make_fig_container(&[&a, &b]);
+        // Each chunk fits individually (64 bytes), but the two together
+        // exceed a 100-byte cumulative ceiling, so only the first is kept.
+        let result = fig_to_binary_parts_with_limit(&fig, 100).expect("parses");
+        assert_eq!(result.parts, vec![a]);
+        // A cumulative ceiling that fits both keeps both chunks.
+        let full = fig_to_binary_parts_with_limit(&fig, 128).expect("parses");
+        assert_eq!(full.parts.len(), 2);
     }
 
     /// Minimal multi-entry stored ZIP builder for tests.

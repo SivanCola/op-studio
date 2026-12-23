@@ -44,12 +44,13 @@ const MAX_TOTAL_SIZE: usize = 2 * 1024 * 1024 * 1024;
 const MAX_ENTRIES: usize = 10_000;
 
 fn u16_le(b: &[u8], off: usize) -> Option<u16> {
-    b.get(off..off + 2)
-        .map(|s| u16::from_le_bytes([s[0], s[1]]))
+    let end = off.checked_add(2)?;
+    b.get(off..end).map(|s| u16::from_le_bytes([s[0], s[1]]))
 }
 
 fn u32_le(b: &[u8], off: usize) -> Option<u32> {
-    b.get(off..off + 4)
+    let end = off.checked_add(4)?;
+    b.get(off..end)
         .map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
@@ -70,6 +71,14 @@ fn find_eocd(buf: &[u8]) -> Option<usize> {
 /// Parse a ZIP archive into its decompressed entries. Entry order
 /// follows the central directory.
 pub fn read_zip(buf: &[u8]) -> Result<Vec<ZipEntry>, ZipError> {
+    read_zip_with_limits(buf, MAX_ENTRY_SIZE, MAX_TOTAL_SIZE)
+}
+
+fn read_zip_with_limits(
+    buf: &[u8],
+    max_entry_size: usize,
+    max_total_size: usize,
+) -> Result<Vec<ZipEntry>, ZipError> {
     let eocd = find_eocd(buf).ok_or(ZipError::NotZip)?;
     let total_entries = u16_le(buf, eocd + 10).ok_or(ZipError::Truncated)? as usize;
     let cd_offset = u32_le(buf, eocd + 16).ok_or(ZipError::Truncated)? as usize;
@@ -77,36 +86,59 @@ pub fn read_zip(buf: &[u8]) -> Result<Vec<ZipEntry>, ZipError> {
         return Err(ZipError::TooLarge);
     }
 
-    let mut entries = Vec::with_capacity(total_entries);
+    let mut entries = Vec::with_capacity(total_entries.min(MAX_ENTRIES));
     let mut total_size = 0usize;
+    let mut actual_total_size = 0usize;
     let mut cursor = cd_offset;
     for _ in 0..total_entries {
         if u32_le(buf, cursor) != Some(CDFH_SIG) {
             break;
         }
-        let method = u16_le(buf, cursor + 10).ok_or(ZipError::Truncated)?;
-        let comp_size = u32_le(buf, cursor + 20).ok_or(ZipError::Truncated)? as usize;
-        let uncomp_size = u32_le(buf, cursor + 24).ok_or(ZipError::Truncated)? as usize;
-        let name_len = u16_le(buf, cursor + 28).ok_or(ZipError::Truncated)? as usize;
-        let extra_len = u16_le(buf, cursor + 30).ok_or(ZipError::Truncated)? as usize;
-        let comment_len = u16_le(buf, cursor + 32).ok_or(ZipError::Truncated)? as usize;
-        let local_off = u32_le(buf, cursor + 42).ok_or(ZipError::Truncated)? as usize;
+        let field_off = |off: usize| cursor.checked_add(off).ok_or(ZipError::Truncated);
+        let method = u16_le(buf, field_off(10)?).ok_or(ZipError::Truncated)?;
+        let comp_size = u32_le(buf, field_off(20)?).ok_or(ZipError::Truncated)? as usize;
+        let uncomp_size = u32_le(buf, field_off(24)?).ok_or(ZipError::Truncated)? as usize;
+        let name_len = u16_le(buf, field_off(28)?).ok_or(ZipError::Truncated)? as usize;
+        let extra_len = u16_le(buf, field_off(30)?).ok_or(ZipError::Truncated)? as usize;
+        let comment_len = u16_le(buf, field_off(32)?).ok_or(ZipError::Truncated)? as usize;
+        let local_off = u32_le(buf, field_off(42)?).ok_or(ZipError::Truncated)? as usize;
 
-        let name_bytes = buf
-            .get(cursor + 46..cursor + 46 + name_len)
+        let name_start = cursor.checked_add(46).ok_or(ZipError::Truncated)?;
+        let name_end = name_start
+            .checked_add(name_len)
             .ok_or(ZipError::Truncated)?;
+        let name_bytes = buf.get(name_start..name_end).ok_or(ZipError::Truncated)?;
         let name = String::from_utf8_lossy(name_bytes).into_owned();
 
         // Aggregate-size guard runs on the central-directory's declared
-        // size *before* the entry is decompressed.
-        total_size = total_size.saturating_add(uncomp_size);
-        if total_size > MAX_TOTAL_SIZE {
+        // size *before* the entry is decompressed, and again on the actual
+        // decompressed byte length below so forged headers cannot lie.
+        total_size = total_size
+            .checked_add(uncomp_size)
+            .ok_or(ZipError::TooLarge)?;
+        if total_size > max_total_size {
             return Err(ZipError::TooLarge);
         }
-        let data = read_entry_data(buf, local_off, method, comp_size, uncomp_size)?;
+        let data = read_entry_data(
+            buf,
+            local_off,
+            method,
+            comp_size,
+            uncomp_size,
+            max_entry_size,
+        )?;
+        actual_total_size = actual_total_size
+            .checked_add(data.len())
+            .ok_or(ZipError::TooLarge)?;
+        if actual_total_size > max_total_size {
+            return Err(ZipError::TooLarge);
+        }
         entries.push(ZipEntry { name, data });
 
-        cursor += 46 + name_len + extra_len + comment_len;
+        cursor = name_end
+            .checked_add(extra_len)
+            .and_then(|value| value.checked_add(comment_len))
+            .ok_or(ZipError::Truncated)?;
     }
     Ok(entries)
 }
@@ -120,34 +152,42 @@ fn read_entry_data(
     method: u16,
     comp_size: usize,
     uncomp_size: usize,
+    max_entry_size: usize,
 ) -> Result<Vec<u8>, ZipError> {
     if u32_le(buf, local_off) != Some(LFH_SIG) {
         return Err(ZipError::Truncated);
     }
-    let lfh_name_len = u16_le(buf, local_off + 26).ok_or(ZipError::Truncated)? as usize;
-    let lfh_extra_len = u16_le(buf, local_off + 28).ok_or(ZipError::Truncated)? as usize;
-    let data_start = local_off + 30 + lfh_name_len + lfh_extra_len;
-    let raw = buf
-        .get(data_start..data_start + comp_size)
+    let lfh_name_len = u16_le(buf, local_off.checked_add(26).ok_or(ZipError::Truncated)?)
+        .ok_or(ZipError::Truncated)? as usize;
+    let lfh_extra_len = u16_le(buf, local_off.checked_add(28).ok_or(ZipError::Truncated)?)
+        .ok_or(ZipError::Truncated)? as usize;
+    let data_start = local_off
+        .checked_add(30)
+        .and_then(|value| value.checked_add(lfh_name_len))
+        .and_then(|value| value.checked_add(lfh_extra_len))
         .ok_or(ZipError::Truncated)?;
+    let data_end = data_start
+        .checked_add(comp_size)
+        .ok_or(ZipError::Truncated)?;
+    let raw = buf.get(data_start..data_end).ok_or(ZipError::Truncated)?;
 
     match method {
         0 => {
-            if comp_size > MAX_ENTRY_SIZE {
+            if comp_size > max_entry_size {
                 return Err(ZipError::TooLarge);
             }
             Ok(raw.to_vec())
         }
         8 => {
-            if uncomp_size > MAX_ENTRY_SIZE {
+            if uncomp_size > max_entry_size {
                 return Err(ZipError::TooLarge);
             }
-            let mut out = Vec::with_capacity(uncomp_size.min(MAX_ENTRY_SIZE));
+            let mut out = Vec::with_capacity(uncomp_size.min(max_entry_size).min(8 * 1024 * 1024));
             flate2::read::DeflateDecoder::new(raw)
-                .take(MAX_ENTRY_SIZE as u64 + 1)
+                .take(max_entry_size as u64 + 1)
                 .read_to_end(&mut out)
                 .map_err(|e| ZipError::Inflate(e.to_string()))?;
-            if out.len() > MAX_ENTRY_SIZE {
+            if out.len() > max_entry_size {
                 return Err(ZipError::TooLarge);
             }
             Ok(out)
@@ -267,6 +307,101 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].name, "images/abc");
         assert_eq!(entries[0].data, payload);
+    }
+
+    #[test]
+    fn checks_actual_inflated_total_size_against_forged_small_headers() {
+        // Two deflate entries, each 64 uncompressed bytes, with central
+        // directory `uncomp_size` fields forged down to 1 byte so the header
+        // pre-check sees a total of 2 bytes while actual output is 128 bytes.
+        let part_a = vec![b'a'; 64];
+        let part_b = vec![b'b'; 64];
+        let mut buf = Vec::new();
+        let mut central = Vec::new();
+        let name_a = b"a.bin";
+        let comp_a = deflate_bytes(&part_a);
+        let name_b = b"b.bin";
+        let comp_b = deflate_bytes(&part_b);
+        for (name, raw, comp) in [
+            (name_a.as_slice(), part_a.as_slice(), comp_a.as_slice()),
+            (name_b.as_slice(), part_b.as_slice(), comp_b.as_slice()),
+        ] {
+            let local_off = buf.len() as u32;
+            push_local_entry(&mut buf, name, comp, raw.len() as u32, true);
+            push_central_entry(
+                &mut central,
+                name,
+                comp,
+                1, // forged uncomp_size: 1 byte instead of 64
+                local_off,
+                true,
+            );
+        }
+        let cd_off = buf.len() as u32;
+        let cd_size = central.len() as u32;
+        buf.extend_from_slice(&central);
+        push_eocd(&mut buf, cd_off, cd_size, 2);
+
+        // Declared total (1 + 1 = 2) fits under limit 100, actual 128 does not.
+        assert!(matches!(
+            read_zip_with_limits(&buf, 1024, 100),
+            Err(ZipError::TooLarge)
+        ));
+        // With an adequate actual-total budget both entries decode fully.
+        let entries = read_zip_with_limits(&buf, 1024, 1024).expect("fits actual limit");
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].data, part_a);
+        assert_eq!(entries[1].data, part_b);
+    }
+
+    fn deflate_bytes(data: &[u8]) -> Vec<u8> {
+        let mut enc =
+            flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(data).unwrap();
+        enc.finish().unwrap()
+    }
+
+    fn push_local_entry(out: &mut Vec<u8>, name: &[u8], comp: &[u8], uncomp: u32, deflate: bool) {
+        out.extend_from_slice(&LFH_SIG.to_le_bytes());
+        out.extend_from_slice(&[20, 0, 0, 0]);
+        out.extend_from_slice(&(if deflate { 8u16 } else { 0u16 }).to_le_bytes());
+        out.extend_from_slice(&[0; 8]);
+        out.extend_from_slice(&(comp.len() as u32).to_le_bytes());
+        out.extend_from_slice(&uncomp.to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&[0, 0]);
+        out.extend_from_slice(name);
+        out.extend_from_slice(comp);
+    }
+
+    fn push_central_entry(
+        out: &mut Vec<u8>,
+        name: &[u8],
+        comp: &[u8],
+        uncomp: u32,
+        local_off: u32,
+        deflate: bool,
+    ) {
+        out.extend_from_slice(&CDFH_SIG.to_le_bytes());
+        out.extend_from_slice(&[20, 0, 20, 0, 0, 0]);
+        out.extend_from_slice(&(if deflate { 8u16 } else { 0u16 }).to_le_bytes());
+        out.extend_from_slice(&[0; 8]);
+        out.extend_from_slice(&(comp.len() as u32).to_le_bytes());
+        out.extend_from_slice(&uncomp.to_le_bytes());
+        out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+        out.extend_from_slice(&[0; 12]);
+        out.extend_from_slice(&local_off.to_le_bytes());
+        out.extend_from_slice(name);
+    }
+
+    fn push_eocd(out: &mut Vec<u8>, cd_off: u32, cd_size: u32, count: u16) {
+        out.extend_from_slice(&EOCD_SIG.to_le_bytes());
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&cd_off.to_le_bytes());
+        out.extend_from_slice(&[0, 0]);
     }
 
     #[test]
