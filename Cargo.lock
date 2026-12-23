@@ -4572,6 +4572,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "op-board-renderer"
+version = "0.10.1"
+dependencies = [
+ "base64 0.22.1",
+ "jian-ops-schema",
+ "jian-text",
+ "op-editor-core",
+ "op-editor-ui",
+ "op-pen-loader",
+ "op-render-export",
+ "op-util",
+ "serde",
+ "serde_json",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "op-brand"
 version = "0.10.1"
 dependencies = [

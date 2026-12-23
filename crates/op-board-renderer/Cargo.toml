@@ -1,0 +1,22 @@
+[package]
+name = "op-board-renderer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Renders the boards of one untrusted .op document to images, headless and offline"
+
+# The community render worker of op-hub runs this binary in a sandbox. It
+# opens no network connection and reads nothing but its input document.
+[dependencies]
+base64 = "0.22"
+jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
+jian-text = { path = "../../vendor/jian/crates/jian-text", default-features = false }
+op-editor-core = { path = "../op-editor-core" }
+op-editor-ui = { path = "../op-editor-ui" }
+op-pen-loader = { path = "../op-pen-loader" }
+op-render-export = { path = "../op-render-export", default-features = false, features = ["pure-rust-export"] }
+op-util = { path = "../op-util" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
