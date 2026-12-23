@@ -343,7 +343,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "fileMenu.yesterday" => "gestern",
         "fileMenu.daysAgo" => "vor {{count}}d",
         "unsaved.title" => "Ungespeicherte Änderungen",
-        "unsaved.message" => "Änderungen an „{{name}}\" speichern?",
+        "unsaved.message" => "Änderungen an „{{name}}“ speichern?",
         "unsaved.dontSave" => "Nicht speichern",
         "code.reactTailwind" => "React + Tailwind",
         "code.htmlCss" => "HTML + CSS",

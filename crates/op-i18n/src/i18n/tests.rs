@@ -154,3 +154,85 @@ fn russian_git_other_forms_are_safe_for_few_and_one_ending_counts() {
         );
     }
 }
+
+fn numeric_tokens(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(|token| {
+            token
+                .chars()
+                .filter(|ch| ch.is_ascii_digit())
+                .collect::<String>()
+        })
+        .filter(|digits| !digits.is_empty())
+        .collect()
+}
+
+#[test]
+fn git_one_plural_templates_render_actual_non_one_counts() {
+    const ONE_KEYS: [&str; 7] = [
+        "git.conflict.nonOp.unresolvedHeading_one",
+        "git.history.autosaveGroup_one",
+        "git.history.diff.framesChanged_one",
+        "git.history.diff.nodesAdded_one",
+        "git.history.diff.nodesRemoved_one",
+        "git.history.diff.nodesModified_one",
+        "git.push.tooltip_one",
+    ];
+
+    for (locale, count) in [
+        (Locale::Ru, 21_i64),
+        (Locale::Fr, 0_i64),
+        (Locale::Pt, 0_i64),
+        (Locale::Hi, 0_i64),
+    ] {
+        assert_eq!(plural_category(locale, count), PluralCategory::One);
+        let count_text = count.to_string();
+        for key in ONE_KEYS {
+            let rendered = translate_with(locale, key, &[("count", count_text.as_str())]);
+            assert_eq!(
+                numeric_tokens(&rendered),
+                vec![count_text.clone()],
+                "expected `{rendered}` for {locale:?} `{key}` to show count {count}, not a literal 1"
+            );
+        }
+    }
+
+    // Callers that pass count=1 keep the exact singular rendering they had before.
+    assert_eq!(
+        translate_with(
+            Locale::EnUs,
+            "git.history.autosaveGroup_one",
+            &[("count", "1")]
+        ),
+        "1 autosave"
+    );
+    assert_eq!(
+        translate_with(Locale::Fr, "git.push.tooltip_one", &[("count", "1")]),
+        "Pousser 1 commit vers origin"
+    );
+}
+
+#[test]
+fn locale_quality_typos_and_simplified_leaks_stay_fixed() {
+    assert_eq!(translate(Locale::ZhTw, "ai.work.prepare"), "準備修改");
+    assert_eq!(
+        translate(Locale::ZhTw, "ai.work.prepareDetail"),
+        "正在理解你想改哪些內容…"
+    );
+    assert_eq!(translate(Locale::ZhTw, "ai.work.layout"), "檢查排版");
+    assert_eq!(
+        translate(Locale::ZhTw, "home.connect.guide"),
+        "先選擇 AI 服務，再填入密鑰並儲存；也可以先用範例。"
+    );
+    assert_eq!(
+        translate(Locale::Ru, "video.posterThisImage"),
+        "постер — это изображение"
+    );
+    assert_eq!(
+        interpolate(
+            translate(Locale::De, "unsaved.message"),
+            &[("name", "test.op")]
+        ),
+        "Änderungen an „test.op“ speichern?"
+    );
+}

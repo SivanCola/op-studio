@@ -234,7 +234,7 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "chat.mcpRequired" => "Для {cli} нужно включить интеграцию OP Studio MCP в настройках",
         "video.title" => "Видео",
         "video.url" => "URL видео",
-        "video.posterThisImage" => "постер — это это изображение",
+        "video.posterThisImage" => "постер — это изображение",
         "video.autoplay" => "Автовоспроизведение",
         "video.loop" => "Повтор",
         "video.muted" => "Без звука",
