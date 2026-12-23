@@ -136,3 +136,58 @@ fn css_variables_keep_valid_color_length_font_and_var_tokens() {
         assert!(css.contains(expected), "missing {expected}: {css}");
     }
 }
+
+#[test]
+fn css_values_preserve_cjk_font_names_calc_operators_and_unicode_axes() {
+    let mut cjk_theme = BTreeMap::new();
+    cjk_theme.insert("主题".to_string(), "深色".to_string());
+    let doc = doc_with_variables(vec![
+        ("font-cjk", string_var("思源黑体, sans-serif")),
+        ("size-calc", string_var("calc(2 * 8px + 10% / 2)")),
+        (
+            "themed-gap",
+            VariableDefinition {
+                kind: VariableKind::String,
+                value: VariableValue::Themed(vec![ThemedValue {
+                    value: VariableScalar::Str("calc(4 * 2px)".into()),
+                    theme: Some(cjk_theme),
+                }]),
+            },
+        ),
+    ]);
+    let css = CssVariables.generate(&doc);
+    for expected in [
+        "--font-cjk: 思源黑体, sans-serif;",
+        "--size-calc: calc(2 * 8px + 10% / 2);",
+        ":root[data-主题=\"深色\"]",
+        "--themed-gap: calc(4 * 2px);",
+    ] {
+        assert!(css.contains(expected), "missing {expected}: {css}");
+    }
+}
+
+#[test]
+fn css_values_block_comments_url_and_javascript_vectors() {
+    let doc = doc_with_variables(vec![(
+        "evil",
+        string_var("red; } a { x: url(javascript:alert(1)) /* */ URL( https://evil )"),
+    )]);
+    for output in [
+        Html.generate(&doc),
+        Vue.generate(&doc),
+        Svelte.generate(&doc),
+    ] {
+        let css = style_inner(&output).to_ascii_lowercase();
+        assert!(!css.contains("url("), "url( vector survived: {css}");
+        assert!(!css.contains("javascript:"), "javascript: survived: {css}");
+        assert!(!css.contains("</style><"), "style breakout survived: {css}");
+        let declaration = css
+            .lines()
+            .find(|line| line.contains("--evil:"))
+            .expect("declaration kept");
+        assert!(
+            !declaration.contains("/*") && !declaration.contains("*/"),
+            "comment delimiter survived on declaration: {declaration}"
+        );
+    }
+}

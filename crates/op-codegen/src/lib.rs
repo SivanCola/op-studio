@@ -421,28 +421,61 @@ fn scalar_to_css(s: &VariableScalar) -> String {
     }
 }
 
-/// Strip characters that could close a CSS declaration or the enclosing
-/// `<style>` element (`;`, braces, `<`, `>`, quotes, backslashes) from an
-/// untrusted string value such as a keyframe fill, stroke colour, or CSS
-/// custom-property value. Keeps colour, length, `var()`, and font tokens.
+/// Sanitize an untrusted CSS value (variable string, keyframe fill, etc.)
+/// against declaration and `<style>` breakout. Preserves valid Unicode (such
+/// as CJK font names like `思源黑体`) and CSS math operators (`*`, `+`, `/` in
+/// `calc(...)`); blocks markup/declaration breakout characters (`<`, `>`,
+/// `;`, `{`, `}`, quotes, backtick, backslash, control chars) plus comment
+/// delimiters (`/*`, `*/`) and `url(` / `javascript:` injection vectors.
 pub(crate) fn sanitize_css_value(value: &str) -> String {
-    value
+    let mut filtered: String = value
         .chars()
         .filter(|ch| {
-            ch.is_ascii_alphanumeric()
-                || matches!(
-                    ch,
-                    '#' | '(' | ')' | ',' | '.' | '%' | '-' | '_' | '+' | ' ' | '/'
-                )
+            !ch.is_control() && !matches!(ch, '<' | '>' | ';' | '{' | '}' | '"' | '\'' | '`' | '\\')
         })
-        .collect()
+        .collect();
+    loop {
+        let next = filtered.replace("/*", "").replace("*/", "");
+        if next == filtered {
+            break;
+        }
+        filtered = next;
+    }
+    let filtered = remove_ascii_case_insensitive(&filtered, "url(");
+    remove_ascii_case_insensitive(&filtered, "javascript:")
 }
 
-/// Restrict a theme axis key in `data-<axis>` to attribute-name ident chars.
+/// Remove every case-insensitive occurrence of an ASCII `pattern`. ASCII
+/// bytes never appear inside multi-byte UTF-8 sequences, so byte-level
+/// removal at whole-pattern boundaries keeps the result valid UTF-8.
+fn remove_ascii_case_insensitive(input: &str, pattern: &str) -> String {
+    let bytes = input.as_bytes();
+    let pat = pattern.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes.len() - i >= pat.len() && bytes[i..i + pat.len()].eq_ignore_ascii_case(pat) {
+            i += pat.len();
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_default()
+}
+
+/// Restrict a theme axis key in `data-<axis>` to CSS ident characters while
+/// preserving valid Unicode axis names (e.g. CJK) and dropping every selector
+/// or `<style>` breakout character (all ASCII structural punctuation and
+/// quotes/backslashes are excluded from the ASCII branch).
 fn theme_axis_ident(axis: &str) -> String {
     let ident: String = axis
         .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .filter(|c| {
+            c.is_alphanumeric()
+                || matches!(c, '-' | '_')
+                || (!c.is_ascii() && !c.is_control() && !c.is_whitespace())
+        })
         .collect();
     if ident.is_empty() {
         "axis".to_string()
