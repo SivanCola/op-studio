@@ -146,11 +146,31 @@ pub fn get_with_status(url: &str, on_response: Rc<dyn Fn(u16, String)>) -> bool 
     xhr.send().is_ok()
 }
 
-/// Issue one async JSON `POST`. `on_response` (when given) receives the
-/// response body on completion — including error/empty bodies, so an
-/// in-flight latch held by the caller is always released. Returns `false`
-/// when the request could not start (the callback will then never fire).
+/// Issue one async JSON `POST` without a client-side timeout cutoff. Use this
+/// for potentially long daemon jobs (motion/PDF/raster exports, file writes)
+/// that legitimately exceed the live-sync poll budget. Returns `false` when
+/// the request could not start (the callback will then never fire).
 pub fn post_json(url: &str, body: &str, on_response: Option<Rc<dyn Fn(String)>>) -> bool {
+    post_json_optional_timeout(url, body, on_response, None)
+}
+
+/// Issue one async JSON `POST` bounded by `timeout_ms`. Live-sync pushes use
+/// this so `loadend` fires on timeout and releases their `push_busy` latch.
+pub fn post_json_with_timeout(
+    url: &str,
+    body: &str,
+    on_response: Option<Rc<dyn Fn(String)>>,
+    timeout_ms: u32,
+) -> bool {
+    post_json_optional_timeout(url, body, on_response, Some(timeout_ms))
+}
+
+fn post_json_optional_timeout(
+    url: &str,
+    body: &str,
+    on_response: Option<Rc<dyn Fn(String)>>,
+    timeout_ms: Option<u32>,
+) -> bool {
     let Ok(xhr) = web_sys::XmlHttpRequest::new() else {
         return false;
     };
@@ -161,7 +181,9 @@ pub fn post_json(url: &str, body: &str, on_response: Option<Rc<dyn Fn(String)>>)
         return false;
     }
     attach_daemon_headers(&xhr, url);
-    xhr.set_timeout(DAEMON_FETCH_TIMEOUT_MS);
+    if let Some(timeout_ms) = timeout_ms {
+        xhr.set_timeout(timeout_ms);
+    }
     let _ = xhr.set_request_header("Content-Type", "application/json");
     if let Some(on_response) = on_response {
         let xhr_for_load = xhr.clone();

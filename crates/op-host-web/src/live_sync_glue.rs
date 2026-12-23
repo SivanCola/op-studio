@@ -625,10 +625,11 @@ fn push_document_if_changed<C: RepaintContext + 'static>(
         // best-effort (TS catch{} parity) — the next local edit re-flags
         // needs_push and retries.
     });
-    if !live_sync::post_json(
+    if !live_sync::post_json_with_timeout(
         &format!("{base}/api/mcp/document"),
         &body,
         Some(on_response),
+        live_sync::DAEMON_FETCH_TIMEOUT_MS,
     ) {
         sync.borrow_mut().push_busy = false;
     }
@@ -665,7 +666,12 @@ fn push_selection_if_changed<C: RepaintContext + 'static>(
         return;
     };
     *last_selection_key = Some(key);
-    let _ = live_sync::post_json(&format!("{base}/api/mcp/selection"), &body, None);
+    let _ = live_sync::post_json_with_timeout(
+        &format!("{base}/api/mcp/selection"),
+        &body,
+        None,
+        live_sync::DAEMON_FETCH_TIMEOUT_MS,
+    );
 }
 
 #[cfg(test)]

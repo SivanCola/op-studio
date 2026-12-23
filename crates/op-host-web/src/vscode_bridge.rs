@@ -588,7 +588,12 @@ fn open_push_attempt(
                     release_push_busy(&sync);
                 })
             };
-            if !live_sync::post_json(&doc_url, &push_body, Some(on_resp)) {
+            if !live_sync::post_json_with_timeout(
+                &doc_url,
+                &push_body,
+                Some(on_resp),
+                live_sync::DAEMON_FETCH_TIMEOUT_MS,
+            ) {
                 release_push_busy(&sync);
             }
         })
@@ -659,7 +664,12 @@ fn snapshot_push_attempt(
             release_push_busy(&sync);
         })
     };
-    if !live_sync::post_json(&doc_url, &push_body, Some(on_resp)) {
+    if !live_sync::post_json_with_timeout(
+        &doc_url,
+        &push_body,
+        Some(on_resp),
+        live_sync::DAEMON_FETCH_TIMEOUT_MS,
+    ) {
         release_push_busy(&sync);
     }
 }
@@ -733,7 +743,12 @@ fn use_local_push_attempt(
             release_push_busy(&sync);
         })
     };
-    if !live_sync::post_json(&doc_url, &push_body, Some(on_resp)) {
+    if !live_sync::post_json_with_timeout(
+        &doc_url,
+        &push_body,
+        Some(on_resp),
+        live_sync::DAEMON_FETCH_TIMEOUT_MS,
+    ) {
         release_push_busy(&sync);
     }
 }
