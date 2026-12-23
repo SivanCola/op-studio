@@ -623,3 +623,70 @@ Style: clean modern blue";
         "prompt context does not match TS template byte-exactly"
     );
 }
+
+// ── Budget timeout without a Tokio timer driver ──────────────────────────
+
+struct PermanentlyStalledLlm;
+
+impl crate::types::LlmClient for PermanentlyStalledLlm {
+    fn call(
+        &self,
+        _req: crate::types::CallRequest,
+    ) -> futures::stream::BoxStream<'static, Result<crate::types::LlmChunk, crate::types::LlmError>>
+    {
+        Box::pin(futures::stream::pending())
+    }
+}
+
+fn run_stalled_with_timeout<F>(drive: F, budget_ms: u64) -> DesignSystem
+where
+    F: FnOnce() -> DesignSystem + Send + 'static,
+{
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(drive());
+    });
+    rx.recv_timeout(std::time::Duration::from_secs(5 + budget_ms / 1000))
+        .expect("stalled stream must return DEFAULT within budget, never hang")
+}
+
+#[test]
+fn stalled_stream_under_futures_block_on_returns_default_within_budget() {
+    let ds = run_stalled_with_timeout(
+        || {
+            futures::executor::block_on(crate::design_system::generate_design_system_with_budget(
+                "design a landing page",
+                &PermanentlyStalledLlm,
+                None,
+                None,
+                &crate::types::AbortFlag::new(),
+                std::time::Duration::from_millis(120),
+            ))
+        },
+        120,
+    );
+    assert_eq!(ds.palette, default_design_system().palette);
+    assert_eq!(ds.aesthetic, default_design_system().aesthetic);
+}
+
+#[test]
+fn stalled_stream_under_timerless_tokio_runtime_returns_default_within_budget() {
+    let ds = run_stalled_with_timeout(
+        || {
+            let rt = tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("timerless runtime builds");
+            rt.block_on(crate::design_system::generate_design_system_with_budget(
+                "design a landing page",
+                &PermanentlyStalledLlm,
+                None,
+                None,
+                &crate::types::AbortFlag::new(),
+                std::time::Duration::from_millis(120),
+            ))
+        },
+        120,
+    );
+    assert_eq!(ds.palette, default_design_system().palette);
+    assert_eq!(ds.aesthetic, default_design_system().aesthetic);
+}

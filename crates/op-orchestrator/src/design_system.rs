@@ -419,26 +419,31 @@ pub(crate) async fn generate_design_system_with_budget(
         if remaining.is_zero() {
             return default_design_system().clone();
         }
-        let item = if use_tokio_timer {
+        let polled = if use_tokio_timer {
             // `tokio::time::sleep` constructs its `Sleep` synchronously and
             // panics when called under `futures::executor::block_on` or inside
             // a Tokio runtime built without `enable_time()`. Catch that at
             // construction (before `stream.next()` is ever polled) and fall
-            // back to direct polling with wall-clock checks between chunks.
+            // back to a runtime-independent `std::thread` deadline race so a
+            // completely stalled stream cannot hang forever.
             match std::panic::catch_unwind(|| tokio::time::sleep(remaining)) {
                 Ok(timer) => {
                     tokio::select! {
-                        item = stream.next() => item,
-                        _ = timer => return default_design_system().clone(),
+                        item = stream.next() => NextPoll::Item(item),
+                        _ = timer => NextPoll::Deadline,
                     }
                 }
                 Err(_) => {
                     use_tokio_timer = false;
-                    stream.next().await
+                    next_with_thread_timeout(stream.next(), remaining).await
                 }
             }
         } else {
-            stream.next().await
+            next_with_thread_timeout(stream.next(), remaining).await
+        };
+        let item = match polled {
+            NextPoll::Deadline => return default_design_system().clone(),
+            NextPoll::Item(item) => item,
         };
         match item {
             Some(Ok(LlmChunk::Text(t))) => text.push_str(&t),
@@ -452,6 +457,38 @@ pub(crate) async fn generate_design_system_with_budget(
 
     // Parse and return; falls back to DEFAULT on failure.
     parse_design_system(&text)
+}
+
+enum NextPoll<T> {
+    Item(T),
+    Deadline,
+}
+
+/// Race one `stream.next()` poll against a wall-clock deadline driven by a
+/// plain OS thread (`recv_timeout` + `futures` oneshot), independent of any
+/// Tokio time driver. The timer thread is cancelled and joined on the chunk
+/// branch so non-stalled streams never leak sleeping threads.
+async fn next_with_thread_timeout<F>(fut: F, timeout: std::time::Duration) -> NextPoll<F::Output>
+where
+    F: std::future::Future,
+{
+    let (timeout_tx, timeout_rx) = futures::channel::oneshot::channel::<()>();
+    let (cancel_tx, cancel_rx) = std::sync::mpsc::channel::<()>();
+    let handle = std::thread::spawn(move || {
+        if matches!(
+            cancel_rx.recv_timeout(timeout),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+        ) {
+            let _ = timeout_tx.send(());
+        }
+    });
+    let polled = tokio::select! {
+        item = fut => NextPoll::Item(item),
+        _ = timeout_rx => NextPoll::Deadline,
+    };
+    drop(cancel_tx);
+    let _ = handle.join();
+    polled
 }
 
 // ── B1: design_system_to_seed_commands (port of TS L134-156) ─────────────────
