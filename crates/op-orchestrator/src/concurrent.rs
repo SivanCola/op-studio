@@ -600,6 +600,7 @@ pub(crate) async fn run_screen_groups_concurrent(
                     agent_indicator_epoch,
                     &mut per_subtask,
                     on_progress,
+                    abort,
                 ) {
                     Some(true) => {
                         consecutive_provider_limit_failures += 1;
@@ -637,6 +638,7 @@ pub(crate) async fn run_screen_groups_concurrent(
             agent_indicator_epoch,
             &mut per_subtask,
             on_progress,
+            abort,
         );
     }
 

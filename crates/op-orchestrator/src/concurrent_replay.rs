@@ -168,6 +168,7 @@ pub(super) fn apply_worker_event(
     agent_indicator_epoch: Option<u64>,
     per_subtask: &mut [Option<(SubtaskOutcome, bool)>],
     on_progress: &mut dyn FnMut(Progress),
+    abort: &AbortFlag,
 ) -> Option<bool> {
     let emit = |group_idx: usize, event: Progress, on_progress: &mut dyn FnMut(Progress)| {
         let group = groups
@@ -211,14 +212,23 @@ pub(super) fn apply_worker_event(
                 .map(NodeId::new)
                 .unwrap_or(NodeId::NONE);
             let roots_before = crate::types::child_ids_under(sink.state(), &parent_id);
-            let committed = commands.is_some_and(|commands| {
-                apply_command_with_reveal(
-                    sink,
-                    EditorCommand::Batch { commands },
-                    agent_indicator_epoch,
-                    reveal_now_millis(),
-                )
-            });
+            // Re-check abort at the actual live-document replay boundary:
+            // cancellation can arrive after staging finished.
+            let cancelled = abort.is_set();
+            let committed = !cancelled
+                && commands.is_some_and(|commands| {
+                    apply_command_with_reveal(
+                        sink,
+                        EditorCommand::Batch { commands },
+                        agent_indicator_epoch,
+                        reveal_now_millis(),
+                    )
+                });
+            if cancelled {
+                outcome.node_count = 0;
+                outcome.error = Some("aborted".into());
+                outcome.inserted_root_ids.clear();
+            }
             if committed {
                 // The real sink remaps staging ids as other screens commit.
                 // Salvage runs on this real document, so preserve its actual
@@ -228,7 +238,7 @@ pub(super) fn apply_worker_event(
                     .filter(|id| !roots_before.contains(id))
                     .collect();
             }
-            if !was_zero && !committed {
+            if !was_zero && !committed && !cancelled {
                 outcome.node_count = 0;
                 outcome.error = Some("atomic replay rejected".into());
                 outcome.inserted_root_ids.clear();

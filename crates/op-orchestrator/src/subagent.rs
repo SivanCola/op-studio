@@ -23,6 +23,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod empty_controls;
 #[path = "subagent_spacing.rs"]
 mod spacing;
+#[path = "subagent_commit.rs"]
+mod subagent_commit;
 
 /// 执行一个 subtask。总是返回 [`SubtaskOutcome`];调用方据
 /// `node_count` 决定继续/停止。
@@ -464,48 +466,19 @@ pub(crate) async fn run_subtask_with_reveal_at_and_outcomes(
             state.entry(k).or_insert(v);
         }
     }
-    let has_state =
-        matches!(&merge_state, EditorCommand::MergeAppState { state, .. } if !state.is_empty());
-    if has_state {
-        apply_command_with_reveal(sink, merge_state, indicator_epoch, reveal_started_ms);
-    }
-
-    // Apply InsertSubtree via the root-id-returning path so we capture
-    // the post-remap ids for Component 11 (append-mode cleanup scoping).
-    let parent_id = match &subtask.parent_frame_id {
-        Some(id) => NodeId::new(id.clone()),
-        None => NodeId::NONE,
-    };
-    let Some(inserted_root_ids) = apply_insert_subtree_with_reveal(
+    // Commit at the live-document boundary; `commit_staged_subtask` checks
+    // `abort.is_set()` again right before MergeAppState and InsertSubtree.
+    let inserted_root_ids = match subagent_commit::commit_staged_subtask(
+        subtask,
         sink,
+        merge_state,
         nodes,
-        parent_id.clone(),
+        abort,
         indicator_epoch,
         reveal_started_ms,
-    ) else {
-        let state = sink.state();
-        let parent_status = if !parent_id.is_real() {
-            "page-root"
-        } else {
-            match op_editor_core::walkers::find_node(state.active_children(), &parent_id) {
-                None => "missing",
-                Some(node) if node.is_container() => "container",
-                Some(_) => "non-container",
-            }
-        };
-        let active_page = state
-            .doc
-            .pages
-            .as_ref()
-            .and_then(|pages| pages.get(state.ui.active_page_index))
-            .map(|page| format!("{} ({})", page.name, page.id))
-            .unwrap_or_else(|| "legacy page 0".into());
-        let error = format!(
-            "InsertSubtree rejected: parent_id={} status={parent_status} active_page={active_page}",
-            parent_id.as_str()
-        );
-        tracing::warn!(subtask = %subtask.id, error = %error, "subagent insert rejected");
-        return fail(error);
+    ) {
+        Ok(ids) => ids,
+        Err(error) => return fail(error),
     };
 
     let headline = inserted_root_ids.iter().find_map(|root_id| {

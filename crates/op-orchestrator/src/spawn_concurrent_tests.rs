@@ -364,3 +364,50 @@ fn run_spawned_agents_empty_specs_is_noop() {
         "no commands applied for empty specs"
     );
 }
+
+#[test]
+fn abort_after_staging_before_spawn_replay_commits_zero_commands() {
+    let mut buffer = BufferDocSink::new(op_editor_core::EditorState::new());
+    let node = serde_json::from_value(serde_json::json!({
+        "type": "frame",
+        "id": "staged-spawn-section",
+        "name": "Staged Spawn Section",
+        "width": 400,
+        "height": 120
+    }))
+    .expect("valid frame");
+    assert!(buffer.apply(EditorCommand::InsertSubtree {
+        nodes: vec![node],
+        parent_id: op_editor_core::NodeId::NONE,
+        page_id: None,
+    }));
+    assert_eq!(buffer.commands.len(), 1, "worker staging succeeded");
+
+    let abort = AbortFlag::new();
+    abort.set();
+    let mut sink = VecDocSink::new();
+    let results = replay_spawned_buffers(
+        vec![(
+            0,
+            buffer,
+            SubtaskOutcome {
+                id: "a".into(),
+                node_count: 1,
+                error: None,
+                inserted_root_ids: Vec::new(),
+                headline: None,
+                subtask: None,
+            },
+        )],
+        &mut sink,
+        None,
+        &abort,
+    );
+
+    assert!(sink.applied.is_empty(), "zero commands reach the live sink");
+    assert!(sink.state.active_children().is_empty());
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].node_count, 0);
+    assert_eq!(results[0].error.as_deref(), Some("aborted"));
+    assert!(results[0].inserted_root_ids.is_empty());
+}

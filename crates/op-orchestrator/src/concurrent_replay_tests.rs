@@ -112,6 +112,7 @@ fn rejected_atomic_batch_rolls_back_and_becomes_a_failed_outcome() {
         None,
         &mut outcomes,
         &mut |event| progress.push(event),
+        &AbortFlag::new(),
     );
 
     assert!(!futures::executor::block_on(ack_rx).expect("writer ack"));
@@ -134,4 +135,73 @@ fn rejected_atomic_batch_rolls_back_and_becomes_a_failed_outcome() {
             if id == "section" && error == "atomic replay rejected"
             )
     ));
+}
+
+#[test]
+fn abort_after_staging_before_replay_commits_zero_commands() {
+    let node = serde_json::from_value(serde_json::json!({
+        "type": "frame",
+        "id": "staged",
+        "name": "Staged",
+        "width": 390,
+        "height": 200
+    }))
+    .expect("valid frame");
+    let commands = vec![EditorCommand::InsertSubtree {
+        nodes: vec![node],
+        parent_id: NodeId::NONE,
+        page_id: None,
+    }];
+    let outcome = SubtaskOutcome {
+        id: "section".into(),
+        node_count: 1,
+        error: None,
+        inserted_root_ids: Vec::new(),
+        headline: None,
+        subtask: None,
+    };
+    let (ack_tx, ack_rx) = oneshot::channel();
+    let mut sink = VecDocSink::new();
+    let mut outcomes = vec![None];
+    let mut progress = Vec::new();
+    let plan = plan();
+    let abort = AbortFlag::new();
+    // Staging has produced its buffered commands; abort fires before replay.
+    abort.set();
+
+    apply_worker_event(
+        WorkerSignal::SubtaskSettled(Box::new(SubtaskReplay {
+            group_idx: 0,
+            plan_idx: 0,
+            outcome,
+            commands: Some(commands),
+            ack: ack_tx,
+        })),
+        &[ScreenGroup {
+            screen: "Screen".into(),
+            indices: vec![0],
+        }],
+        &[AgentIdentity {
+            name: "Nova".into(),
+            color: "#5B8DEF".into(),
+        }],
+        &plan,
+        &mut sink,
+        None,
+        &mut outcomes,
+        &mut |event| progress.push(event),
+        &abort,
+    );
+
+    assert!(!futures::executor::block_on(ack_rx).expect("writer ack"));
+    assert!(
+        sink.applied.is_empty(),
+        "zero commands committed to live sink"
+    );
+    assert!(sink.state.active_children().is_empty());
+    let (outcome, is_zero) = outcomes[0].as_ref().expect("settled outcome");
+    assert!(*is_zero);
+    assert_eq!(outcome.node_count, 0);
+    assert_eq!(outcome.error.as_deref(), Some("aborted"));
+    assert!(outcome.inserted_root_ids.is_empty());
 }

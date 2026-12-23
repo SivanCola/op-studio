@@ -255,24 +255,39 @@ pub async fn run_spawned_agents_concurrent(
     });
 
     // Drive ALL workers concurrently — LLM calls from different specs overlap.
-    let mut worker_results: Vec<(usize, BufferDocSink, SubtaskOutcome)> =
+    let worker_results: Vec<(usize, BufferDocSink, SubtaskOutcome)> =
         join_all(worker_futures).await;
 
     // Deterministic merge: replay each worker's buffered commands into the
     // real sink in spec order (ascending idx). Same reveal bookkeeping the
-    // orchestrator uses.
-    //
+    // orchestrator uses. Abort is checked right at this live replay boundary.
+    replay_spawned_buffers(worker_results, sink, host_epoch, abort)
+}
+
+fn replay_spawned_buffers(
+    mut worker_results: Vec<(usize, BufferDocSink, SubtaskOutcome)>,
+    sink: &mut dyn DocSink,
+    host_epoch: Option<u64>,
+    abort: &AbortFlag,
+) -> Vec<SpawnAgentResult> {
     // The per-worker `BufferDocSink` cannot mint post-remap ids (its state is a
-    // read-only snapshot), so each `SubtaskOutcome.inserted_root_ids` is empty.
-    // We capture the REAL post-remap root ids HERE — at the point the subtree
-    // lands in the live document — by routing each `InsertSubtree` through
-    // `insert_subtree_returning_root_ids` so the structured result the loop
-    // returns to the model names the nodes that actually exist.
+    // read-only snapshot), so capture the REAL post-remap root ids here via
+    // `insert_subtree_returning_root_ids` on the live sink.
     worker_results.sort_by_key(|(idx, _, _)| *idx);
     let mut results: Vec<SpawnAgentResult> = Vec::with_capacity(worker_results.len());
-    for (_, mut buffer, outcome) in worker_results {
+    for (_, mut buffer, mut outcome) in worker_results {
+        if abort.is_set() {
+            outcome.node_count = 0;
+            outcome.error = Some("aborted".into());
+            outcome.inserted_root_ids.clear();
+            results.push(outcome.into());
+            continue;
+        }
         let mut inserted_root_ids: Vec<String> = Vec::new();
         for cmd in buffer.commands.drain(..) {
+            if abort.is_set() {
+                break;
+            }
             match cmd {
                 EditorCommand::InsertSubtree {
                     nodes, parent_id, ..
