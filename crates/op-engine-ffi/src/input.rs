@@ -190,9 +190,7 @@ fn apply_tap(session: &mut Session, hit: Option<&str>, x: f32, y: f32) -> FfiRes
         return Ok(true);
     };
     if matches!(node.kind, op_editor_ui::layout_scene::NodeKind::Text)
-        && session
-            .state
-            .start_text_edit(op_editor_core::NodeId::new(hit))
+        && op_editor_core::NodeId::new_opt(hit).is_some_and(|id| session.state.start_text_edit(id))
     {
         session.rebuild_scene();
         session.selected = None;

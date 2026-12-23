@@ -40,7 +40,9 @@ pub unsafe extern "C" fn op_text_begin(
     unsafe {
         call_session(engine, |session| {
             let node_id = read_utf8(node_id_ptr, node_id_len, STRING_CAP, "node id")?;
-            let started = session.state.start_text_edit(NodeId::new(node_id.as_str()));
+            let node_id = NodeId::new_opt(node_id)
+                .ok_or_else(|| FfiError::new(OpStatus::InvalidArg, "node id must not be empty"))?;
+            let started = session.state.start_text_edit(node_id);
             if !started {
                 return Err(FfiError::new(
                     OpStatus::InvalidArg,
@@ -418,4 +420,50 @@ pub(crate) fn caret_rect(session: &mut Session) -> Option<(f32, f32, f32, f32)> 
     let h = layout.line_h * zoom;
     let w = (1.0 / zoom).max(1.0);
     Some((x, y, w, h))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::desc::{Callbacks, CreateOptions};
+    use crate::lifecycle::OpEngine;
+
+    const TEXT_DOC: &str = r#"{
+        "version": "1.0.0",
+        "children": [{
+            "type": "frame", "id": "f1", "width": 200, "height": 200,
+            "layout": "none",
+            "children": [{
+                "type": "text", "id": "t1", "content": "Hello",
+                "x": 10, "y": 10, "width": "fit_content", "height": "fit_content"
+            }]
+        }]
+    }"#;
+
+    #[test]
+    fn op_text_begin_rejects_empty_node_id_without_poisoning_engine() {
+        let mut engine = OpEngine::new(
+            Session::new(CreateOptions {
+                document: TEXT_DOC.to_string(),
+                width: 200.0,
+                height: 200.0,
+                dpr: 1.0,
+                callbacks: Callbacks::default(),
+                asset_base: None,
+                #[cfg(feature = "editor")]
+                editor_mode: false,
+                #[cfg(feature = "editor")]
+                documents_root: None,
+            })
+            .expect("session"),
+        );
+        let ptr = &mut engine as *mut OpEngine;
+        let status = unsafe { op_text_begin(ptr, b"".as_ptr(), 0) };
+        assert_eq!(status, OpStatus::InvalidArg);
+
+        // A subsequent valid call succeeds, proving the engine is not poisoned.
+        let next = unsafe { op_text_begin(ptr, b"t1".as_ptr(), 2) };
+        assert_eq!(next, OpStatus::Ok);
+        unsafe { op_text_end(ptr) };
+    }
 }

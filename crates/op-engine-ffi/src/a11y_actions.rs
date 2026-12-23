@@ -155,7 +155,7 @@ pub(crate) fn dispatch_mobile_action(
             session.a11y.focused_node = Some(schema_id.clone());
             session.selected = Some(schema_id.clone());
             if matches!(kind, NodeKind::Text)
-                && session.state.start_text_edit(NodeId::new(&schema_id))
+                && NodeId::new_opt(&schema_id).is_some_and(|id| session.state.start_text_edit(id))
             {
                 session.rebuild_scene();
                 session.focus_changed(true, 0, 0);
@@ -167,7 +167,7 @@ pub(crate) fn dispatch_mobile_action(
             let kind = find_node_kind(session, &schema_id)?;
             session.a11y.focused_node = Some(schema_id.clone());
             if matches!(kind, NodeKind::Text)
-                && session.state.start_text_edit(NodeId::new(&schema_id))
+                && NodeId::new_opt(&schema_id).is_some_and(|id| session.state.start_text_edit(id))
             {
                 session.rebuild_scene();
                 session.selected = None;
@@ -199,7 +199,8 @@ pub(crate) fn dispatch_mobile_action(
                 .map(|id| id.as_str() == schema_id.as_str())
                 .unwrap_or(false);
             if !editing_same {
-                let _ = session.state.start_text_edit(NodeId::new(&schema_id));
+                let _ =
+                    NodeId::new_opt(&schema_id).is_some_and(|id| session.state.start_text_edit(id));
             }
             let now_ms = session.now_ms;
             let len = session.state.ui.text_edit_input.text().len();
