@@ -142,18 +142,35 @@ impl GuestSessionCore {
         } else {
             GuestInstallReason::Snapshot
         };
-        let resume_verdict_pending = self.replay_pending_after_resume && !self.pending_replay_sent;
         let unresolved = self.pending.as_ref().filter(|_| accepted.is_none());
-        let (displayed, pending, pending_cancel) = if let Some(pending) = unresolved {
-            carry_pending_over_confirmed(
-                pending,
-                &confirmed,
-                &self.rebase_policy(),
-                resume_verdict_pending,
-            )?
+        let (displayed, pending, pending_cancel, already_satisfied) = if let Some(pending) =
+            unresolved
+        {
+            let carried = carry_pending_over_confirmed(pending, &confirmed, &self.rebase_policy())?;
+            (
+                carried.displayed,
+                carried.pending,
+                carried.cancel,
+                carried.already_satisfied,
+            )
         } else {
-            (confirmed.clone(), None, None)
+            (confirmed.clone(), None, None, false)
         };
+        if let Some(pending) = &pending {
+            // A snapshot that jumped over our own Commit (for example from a
+            // gap catch-up) may make the edit AlreadySatisfied without a Commit
+            // frame ever arriving for it. Only then replay the exact wire Submit
+            // once so the owner returns its cached verdict for that id; a plain
+            // rebased carry must instead wait for `StaleBase` or its verdict so
+            // no premature stale-base Submit races ahead of the host's resend.
+            if already_satisfied
+                && pending.status == PendingEditStatus::Submitted
+                && !self.replay_pending_after_resume
+            {
+                self.replay_pending_after_resume = true;
+                self.pending_replay_sent = false;
+            }
+        }
         let candidate = displayed.as_ref().clone();
         let post = GuestPostInstall {
             confirmed_document: confirmed,
@@ -273,18 +290,12 @@ impl GuestSessionCore {
                 )
             }
         } else if let Some(pending) = &self.pending {
-            let resume_verdict_pending =
-                self.replay_pending_after_resume && !self.pending_replay_sent;
-            let (displayed, pending, cancel) = carry_pending_over_confirmed(
-                pending,
-                &candidate_confirmed,
-                &self.rebase_policy(),
-                resume_verdict_pending,
-            )?
+            let carried =
+                carry_pending_over_confirmed(pending, &candidate_confirmed, &self.rebase_policy())?;
             (
-                displayed,
-                pending,
-                cancel,
+                carried.displayed,
+                carried.pending,
+                carried.cancel,
                 GuestInstallReason::RemoteCommit,
                 None,
             )
