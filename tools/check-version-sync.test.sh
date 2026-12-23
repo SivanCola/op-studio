@@ -133,6 +133,11 @@ jobs:
       OP_VERSION: ${{ needs.version.outputs.version }}
     steps:
       - run: echo build
+  web-docker-image:
+__WEB_IMAGE_NEEDS__
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo image
   web-docker:
 __WEB_NEEDS__
     runs-on: ubuntu-latest
@@ -175,8 +180,12 @@ SCRIPT
     fi
 
     awk -v dependency_mode="$dependency_mode" -v publish_version="$publish_version" '
-        $0 == "__WEB_NEEDS__" {
+        $0 == "__WEB_IMAGE_NEEDS__" {
             if (dependency_mode == "required") print "    needs: version"
+            next
+        }
+        $0 == "__WEB_NEEDS__" {
+            if (dependency_mode == "required") print "    needs: [version, web-docker-image]"
             next
         }
         $0 == "__SDK_NEEDS__" {
@@ -625,6 +634,8 @@ write_workflow_fixture "$repo" missing canonical
 run_guard "$repo"
 assert_status 1 'publish jobs without version dependency'
 assert_contains '.github/workflows/rust-release.yml:1:' \
+    'publish jobs without version dependency'
+assert_contains 'error: web-docker-image must depend on the version preflight job' \
     'publish jobs without version dependency'
 assert_contains 'error: web-docker must depend on the version preflight job' \
     'publish jobs without version dependency'

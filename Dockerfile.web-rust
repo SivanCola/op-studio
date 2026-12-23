@@ -10,6 +10,8 @@
 #
 # Build (self-contained, builds the wasm bundle in-image — the default):
 #   docker build -f Dockerfile.web-rust -t op-studio-web .
+#   Builds natively on linux/amd64 and linux/arm64; the release workflow builds
+#   each on its own runner and publishes one multi-platform tag.
 #
 # Build reusing a prebuilt bundle (the `op-web-bundle` artifact from the
 # `wasm-bundle-build.yml` CI job — skips the in-image wasm rebuild):
@@ -51,8 +53,7 @@ FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba
 #                   = copy   -> skip the build; the runtime stage COPYs a
 #                              prebuilt ./web-bundle from the build context.
 ARG WEB_BUNDLE_SOURCE=build
-ENV BINARYEN_VERSION=version_123 \
-    BINARYEN_SHA256=e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe
+ENV BINARYEN_VERSION=version_123
 
 # Port baked into the image's CMD; overridable at build + run time.
 ARG SERVE_PORT=3100
@@ -78,8 +79,15 @@ RUN sed -ri \
       libssl-dev \
       libfreetype-dev libfontconfig1-dev fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/* \
+    && case "$(dpkg --print-architecture)" in \
+      amd64) BINARYEN_ARCH=x86_64 \
+        BINARYEN_SHA256=e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe ;; \
+      arm64) BINARYEN_ARCH=aarch64 \
+        BINARYEN_SHA256=4b6bd61ba6cd3b18c993b4657d93426c782f9b91b74be0d38018cd8be1319376 ;; \
+      *) echo "no pinned Binaryen for $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
     && curl -fsSL --output /tmp/binaryen.tar.gz \
-      "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-x86_64-linux.tar.gz" \
+      "https://github.com/WebAssembly/binaryen/releases/download/${BINARYEN_VERSION}/binaryen-${BINARYEN_VERSION}-${BINARYEN_ARCH}-linux.tar.gz" \
     && printf '%s  %s\n' "$BINARYEN_SHA256" /tmp/binaryen.tar.gz | sha256sum -c - \
     && tar -xzf /tmp/binaryen.tar.gz -C /opt \
     && rm -f /tmp/binaryen.tar.gz \

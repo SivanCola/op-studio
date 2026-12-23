@@ -257,7 +257,7 @@ cargo run -p op-host-desktop
 
 | Образ | Содержит |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle и ресурсы wgpu |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle и ресурсы wgpu (`linux/amd64`, `linux/arm64`) |
 
 Веб-интерфейс показывает только встроенные профили агентов; инструменты Claude/Codex/OpenCode/Copilot CLI не входят в Docker-образы.
 

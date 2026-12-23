@@ -257,7 +257,7 @@ Các bản phát hành Rust có tag chỉ phát hành một image web host. Các
 
 | Image | Bao gồm |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle và tài nguyên wgpu |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle và tài nguyên wgpu (`linux/amd64`, `linux/arm64`) |
 
 Web UI chỉ hiển thị các built-in agent profiles; công cụ Claude/Codex/OpenCode/Copilot CLI không được đóng gói trong Docker images.
 

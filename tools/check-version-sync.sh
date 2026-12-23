@@ -641,8 +641,11 @@ require_workflow_job_regex version \
 require_workflow_job_regex build \
     '^[[:space:]]*needs:[[:space:]]*version[[:space:]]*$' \
     'build must depend on the version preflight job'
-require_workflow_job_regex web-docker \
+require_workflow_job_regex web-docker-image \
     '^[[:space:]]*needs:[[:space:]]*version[[:space:]]*$' \
+    'web-docker-image must depend on the version preflight job'
+require_workflow_job_regex web-docker \
+    '^[[:space:]]*needs:[[:space:]]*\[version,[[:space:]]*web-docker-image\][[:space:]]*$' \
     'web-docker must depend on the version preflight job'
 require_workflow_job_regex sdk-packages \
     '^[[:space:]]*needs:[[:space:]]*version[[:space:]]*$' \

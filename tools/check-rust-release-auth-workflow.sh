@@ -130,6 +130,7 @@ expected_permissions = {
   "ios-app-store" => {"contents" => "read"},
   "android-release" => {"contents" => "read"},
   "build" => {"contents" => "read"},
+  "web-docker-image" => {"contents" => "read", "packages" => "write"},
   "web-docker" => {"contents" => "read", "packages" => "write"},
   "sdk-packages" => {"contents" => "read"},
   "vsix" => {"contents" => "read"},
@@ -270,7 +271,7 @@ end
 end
 raise "release workflow must not install unverified Cargo CLIs directly" if File.read(ARGV.fetch(0)).include?("cargo install ")
 
-web_steps = jobs.fetch("web-docker").fetch("steps")
+web_steps = jobs.fetch("web-docker-image").fetch("steps")
 buildx = web_steps.find { |step| step["name"] == "Install digest-pinned Buildx" }
 raise "missing pinned Buildx setup" unless buildx
 buildx_run = buildx.fetch("run")
@@ -284,6 +285,12 @@ buildx_run = buildx.fetch("run")
 ].each { |fragment| raise "incomplete pinned Buildx setup: #{fragment}" unless buildx_run.include?(fragment.tr("\\", "")) }
 unless buildx_run.include?("moby/buildkit:v0.32.2@sha256:28a898719c18a33f4e8000685287fa36fd0dd9560c6440227d3a732d79bb41d8")
   raise "BuildKit image must be immutable"
+end
+unless jobs.fetch("web-docker-image").fetch("strategy").fetch("matrix").fetch("include") == [
+    {"arch" => "amd64", "runner" => "ubuntu-24.04"},
+    {"arch" => "arm64", "runner" => "ubuntu-24.04-arm"},
+  ]
+  raise "the web image must be built natively for amd64 and arm64"
 end
 bun_steps = jobs.values.flat_map { |job| job.fetch("steps", []) }.select do |step|
   step["name"] == "Install digest-pinned Bun"
@@ -411,7 +418,7 @@ unless android.fetch("uses") == "./.github/workflows/android-release.yml" &&
 end
 
 tag_only_condition = "startsWith(github.ref, 'refs/tags/v') && (github.event_name != 'workflow_dispatch' || inputs.ios_app_store_only == false)"
-%w[android-release web-docker sdk-packages vsix release-draft package-managers].each do |name|
+%w[android-release web-docker-image web-docker sdk-packages vsix release-draft package-managers].each do |name|
   unless jobs.fetch(name).fetch("if") == tag_only_condition
     raise "#{name} must stay disabled on a version-branch iOS-only dispatch"
   end
@@ -585,6 +592,8 @@ require_literal '--target "$release_target" --release --locked' "$release_builde
 
 bash "$pinned_tools_test"
 bash "$package_handoff" --self-test
+bash "$repo_root/tools/publish-web-image.sh" --self-test
+require_literal 'tools/publish-web-image.sh' "$workflow"
 require_count 2 'tools/pinned-release-tools.sh binaryen "$GITHUB_WORKSPACE"' "$workflow"
 require_literal 'tools/pinned-release-tools.sh appimage' "$workflow"
 require_literal 'tools/pinned-release-tools.sh buildx "$buildx"' "$workflow"
@@ -644,6 +653,7 @@ while IFS= read -r action; do
 done < <(sed -n 's/^[[:space:]]*uses: \([^ #]*\).*$/\1/p' "$version_sync_workflow")
 
 require_literal '48af8a397ebd60178778bf63611dbcebe5f5e7a9be90eb9147b24b9587455778' "$pinned_tools"
+require_literal '5d0cafd9d16afe1a0f0d9529885344ace2cc99efdd531b6c783c5455a6001569' "$pinned_tools"
 require_literal 'e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe' "$pinned_tools"
 require_literal 'ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0' "$pinned_tools"
 require_literal 'f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158' "$pinned_tools"
@@ -718,6 +728,7 @@ reject_literal 'cargo install wasm-bindgen-cli' "$dockerfile"
 require_literal 'FROM rust:1.94-bookworm@sha256:6ae102bdbf528294bc79ad6e1fae682f6f7c2a6e6621506ba959f9685b308a55 AS builder' "$dockerfile"
 require_literal 'FROM debian:bookworm-slim@sha256:abd67ffcfa541b485a3dff59865ab629aa048a6c613e639d36e7456b0b229241 AS runtime' "$dockerfile"
 require_literal 'BINARYEN_SHA256=e959f2170af4c20c552e9de3a0253704d6a9d2766e8fdb88e4d6ac4bae9388fe' "$dockerfile"
+require_literal 'BINARYEN_SHA256=4b6bd61ba6cd3b18c993b4657d93426c782f9b91b74be0d38018cd8be1319376' "$dockerfile"
 require_literal 'sha256sum -c -' "$dockerfile"
 reject_literal 'SKIA_BINARY_SHA256' "$dockerfile"
 reject_literal 'pinned-skia-binaries' "$dockerfile"
@@ -744,11 +755,11 @@ require_literal 'sha512-XSxMosEEDO6vLxELAHVkwmhC0qe0ijZni2jB9Rcs8kQsW4lhTDQ/wMzm
 require_literal '"ovsx": ["ovsx@1.1.1"' "$bun_lock"
 require_literal 'sha512-tklsCzvGVWKlM91Vc9U8tNnaQ+XacPJ12SWHjDaHGUJB49oMhoAULsJGeefhHebPvvckbcWbKqKIXODMZah5SA==' "$bun_lock"
 
-# Baseline 1417: raised from the current 1332-line workflow for pinned VC++
-# Redistributable staging, toolset gating, and conditional Scoop servicing.
+# Baseline 1469: raised from 1417 for the separate native amd64 / arm64 web image
+# builds that the published multi-platform tag joins.
 line_count=$(wc -l < "$workflow" | tr -d '[:space:]')
-[[ "$line_count" -le 1417 ]] || {
-    printf 'error: Rust release workflow exceeds its 1417-line baseline\n' >&2
+[[ "$line_count" -le 1469 ]] || {
+    printf 'error: Rust release workflow exceeds its 1469-line baseline\n' >&2
     exit 1
 }
 

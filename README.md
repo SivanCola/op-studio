@@ -360,7 +360,7 @@ Tagged Rust releases publish a single web-host image. The retired TypeScript ima
 
 | Image | Includes |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle, and wgpu assets |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle, and wgpu assets (`linux/amd64`, `linux/arm64`) |
 
 The web UI exposes built-in agent profiles only; Claude/Codex/OpenCode/Copilot CLI tooling is not bundled into Docker images.
 
@@ -372,6 +372,18 @@ docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}
 ```
 
 Then open `http://localhost:3100/`.
+
+**Use it from another device (LAN / Tailscale):**
+
+Publish the port on the host's private address instead, then open `http://<private-ip>:3100/` on the other device. Agents can use the same document at `http://<private-ip>:3100/mcp`.
+
+```bash
+docker run -d -p <private-ip>:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+```
+
+If Docker reports `cannot assign requested address` (OrbStack on macOS cannot bind the Mac's own IP), use `-p 3100:3100`, which listens on every interface.
+
+There is no login in this mode: anyone who can reach the port can read and edit the document, so keep it on a network you trust. To open it by host name (for example a Tailscale MagicDNS name) rather than IP address, add `-e OPENPENCIL_WEB_ALLOWED_ORIGINS=http://<host-name>:3100`.
 
 **Build locally:**
 

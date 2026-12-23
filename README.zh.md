@@ -327,7 +327,7 @@ cargo run --locked -p op-host-desktop --bin openpencil-desktop
 
 | 镜像 | 包含 |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host、wasm bundle 和 wgpu 资源 |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host、wasm bundle 和 wgpu 资源 (`linux/amd64`, `linux/arm64`) |
 
 Web UI 只暴露内置 agent profiles；Docker 镜像不再内置 Claude/Codex/OpenCode/Copilot CLI 工具。
 
@@ -339,6 +339,18 @@ docker run -d -p 127.0.0.1:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}
 ```
 
 然后打开 `http://localhost:3100/`。
+
+**从另一台设备访问（局域网 / Tailscale）：**
+
+改为在主机的内网地址上发布端口，然后在另一台设备上打开 `http://<内网 IP>:3100/`。Agent 可通过 `http://<内网 IP>:3100/mcp` 操作同一份文档。
+
+```bash
+docker run -d -p <内网 IP>:3100:3100 "ghcr.io/zseven-w/op-studio-web:v${VERSION}"
+```
+
+如果 Docker 报 `cannot assign requested address`（macOS 上的 OrbStack 无法绑定 Mac 自身的 IP），请改用 `-p 3100:3100`，它会监听所有网络接口。
+
+此模式没有登录：能访问该端口的人都可以读取和编辑文档，请只在可信网络中使用。如需用主机名（例如 Tailscale MagicDNS 名称）而不是 IP 打开，请加上 `-e OPENPENCIL_WEB_ALLOWED_ORIGINS=http://<主机名>:3100`。
 
 **本地构建：**
 

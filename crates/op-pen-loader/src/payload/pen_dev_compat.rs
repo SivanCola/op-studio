@@ -18,12 +18,17 @@
 //! - Image fill modes `contain` / `cover` / `fill` → `fit` / `fill` /
 //!   `stretch`, and a linear gradient's `rotation` → `.op` angle
 //!   `(360 - rotation) % 360`.
+//! - Node kinds only pen.dev has are handled in [`super::pen_dev_nodes`], and
+//!   variables in fields `.op` stores as literals in
+//!   [`super::pen_dev_literals`] (issue #362).
 //!
 //! Everything else pen.dev and `.op` share (icon nodes, string fills,
 //! `type: "gradient"`, `$ref` radii) is handled by the general legacy pass
 //! that runs right after this one. The mapping follows the converter the
 //! issue reporter verified against pen.dev's own PNG exports.
 
+use super::pen_dev_literals::Variables;
+use super::pen_dev_nodes;
 use serde_json::{json, Map, Value};
 
 /// A native pen.dev document: the legacy `2.x` product version as its only
@@ -45,9 +50,10 @@ pub(super) fn is_pen_dev_document(root: &Value) -> bool {
 /// Rewrite a native pen.dev document into `.op` shape in place. Returns
 /// whether anything changed.
 pub(super) fn convert_pen_dev_document(root: &mut Value) -> bool {
-    let mut changed = false;
+    let mut changed = pen_dev_nodes::resolve_variant_refs(root);
+    let variables = Variables::collect(root);
     let Value::Object(root) = root else {
-        return false;
+        return changed;
     };
     let mut stack: Vec<&mut Value> = Vec::new();
     let mut pages = None;
@@ -77,6 +83,8 @@ pub(super) fn convert_pen_dev_document(root: &mut Value) -> bool {
         let Value::Object(map) = node else {
             continue;
         };
+        changed |= pen_dev_nodes::convert_kind(map);
+        changed |= variables.inline_node(map);
         changed |= convert_node(map);
         if let Some(children) = map.get_mut("children").and_then(Value::as_array_mut) {
             stack.extend(children.iter_mut());
@@ -159,10 +167,6 @@ fn convert_node(map: &mut Map<String, Value>) -> bool {
                 changed = true;
             }
         }
-    }
-    if map.get("type").and_then(Value::as_str) == Some("text") && !map.contains_key("content") {
-        map.insert("content".to_string(), json!(""));
-        changed = true;
     }
     if let Some(clip) = map.remove("clip") {
         map.entry("clipContent").or_insert(clip);
@@ -292,13 +296,14 @@ fn convert_paint(paint: &mut Value) -> bool {
     let Value::Object(obj) = paint else {
         return false;
     };
+    let changed = pen_dev_nodes::convert_paint_kind(obj);
     match obj.get("type").and_then(Value::as_str) {
         Some("image") => {
             let mode = match obj.get("mode").and_then(Value::as_str) {
                 Some("contain") => "fit",
                 Some("cover") => "fill",
                 Some("fill") => "stretch",
-                _ => return false,
+                _ => return changed,
             };
             obj.insert("mode".to_string(), json!(mode));
             true
@@ -311,7 +316,7 @@ fn convert_paint(paint: &mut Value) -> bool {
             );
             true
         }
-        _ => false,
+        _ => changed,
     }
 }
 

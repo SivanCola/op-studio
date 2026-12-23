@@ -256,7 +256,7 @@ cargo run -p op-host-desktop
 
 | 映像檔 | 包含 |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host、wasm bundle 和 wgpu 資源 |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host、wasm bundle 和 wgpu 資源 (`linux/amd64`, `linux/arm64`) |
 
 Web UI 僅公開內建 agent profiles；Docker 映像檔不再內建 Claude/Codex/OpenCode/Copilot CLI 工具。
 

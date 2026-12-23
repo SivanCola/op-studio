@@ -258,7 +258,7 @@ Las releases Rust etiquetadas publican una única imagen de web host. Las imáge
 
 | Imagen | Incluye |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle y recursos de wgpu |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle y recursos de wgpu (`linux/amd64`, `linux/arm64`) |
 
 La UI web expone solo perfiles de agente integrados; las herramientas Claude/Codex/OpenCode/Copilot CLI no se incluyen en las imágenes Docker.
 

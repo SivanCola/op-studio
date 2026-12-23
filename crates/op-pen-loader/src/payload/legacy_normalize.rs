@@ -10,7 +10,9 @@
 pub(super) fn normalize_legacy_value(value: &mut serde_json::Value) -> bool {
     // Native pen.dev documents first: reorder + reshape into `.op` form so
     // the general repairs below see canonical field names (issue #272).
-    let mut changed = super::pen_dev_compat::is_pen_dev_document(value)
+    // Page nodes are lifted before that, so the reshape walks real pages.
+    let mut changed = super::pen_dev_pages::lift_page_nodes(value);
+    changed |= super::pen_dev_compat::is_pen_dev_document(value)
         && super::pen_dev_compat::convert_pen_dev_document(value);
     changed |= super::normalize_video_alias(value);
     let repair_legacy_figma_child_order = is_legacy_figma_child_order_candidate(value)

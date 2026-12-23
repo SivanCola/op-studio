@@ -257,7 +257,7 @@ Rust release ที่มี tag จะเผยแพร่ image แบบ web
 
 | Image | รวม |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle และ wgpu assets |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle และ wgpu assets (`linux/amd64`, `linux/arm64`) |
 
 Web UI แสดงเฉพาะ built-in agent profiles เท่านั้น เครื่องมือ Claude/Codex/OpenCode/Copilot CLI จะไม่ถูกบันเดิลใน Docker images
 

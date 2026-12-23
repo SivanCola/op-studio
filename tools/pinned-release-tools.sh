@@ -539,13 +539,23 @@ download_appimage_tools() {
 
 install_buildx() {
     local output=$1
-    local expected=48af8a397ebd60178778bf63611dbcebe5f5e7a9be90eb9147b24b9587455778
-    [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || {
-        printf 'error: the pinned Buildx asset is only for Linux x86_64\n' >&2
-        exit 1
-    }
+    local arch expected
+    case "$(uname -s)/$(uname -m)" in
+        Linux/x86_64)
+            arch=amd64
+            expected=48af8a397ebd60178778bf63611dbcebe5f5e7a9be90eb9147b24b9587455778
+            ;;
+        Linux/aarch64)
+            arch=arm64
+            expected=5d0cafd9d16afe1a0f0d9529885344ace2cc99efdd531b6c783c5455a6001569
+            ;;
+        *)
+            printf 'error: the pinned Buildx assets are only for Linux x86_64 and aarch64\n' >&2
+            exit 1
+            ;;
+    esac
     download_verified \
-        https://github.com/docker/buildx/releases/download/v0.36.1/buildx-v0.36.1.linux-amd64 \
+        "https://github.com/docker/buildx/releases/download/v0.36.1/buildx-v0.36.1.linux-$arch" \
         "$expected" "$output"
     chmod 0755 "$output"
     [[ $("$output" version) == "github.com/docker/buildx v0.36.1 "* ]] || {

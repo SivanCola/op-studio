@@ -258,7 +258,7 @@ Rilis Rust bertag menerbitkan satu image web host. Image TypeScript lama yang me
 
 | Image | Termasuk |
 | --- | --- |
-| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle, dan aset wgpu |
+| `ghcr.io/zseven-w/op-studio-web:vX.Y.Z` | Rust web host, wasm bundle, dan aset wgpu (`linux/amd64`, `linux/arm64`) |
 
 Web UI hanya menampilkan built-in agent profiles; alat Claude/Codex/OpenCode/Copilot CLI tidak dibundel ke dalam image Docker.
 
