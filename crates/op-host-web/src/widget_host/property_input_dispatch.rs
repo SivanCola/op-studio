@@ -35,4 +35,19 @@ impl WidgetHost {
             self.mark_dirty();
         }
     }
+
+    /// Commit every in-flight inline draft (layer/page rename, canvas text
+    /// edit, variable row/header edit, and property field focus) into the
+    /// document before a Save serializes its snapshot.
+    pub fn commit_pending_edits_for_save(&mut self) {
+        let now_ms = self.now_ms;
+        if let Some(rename) = self.editor_state.ui.layer_rename.as_mut() {
+            rename.input.commit_composition(now_ms);
+        }
+        let _ = self.editor_state.rename_commit();
+        let _ = self.editor_state.text_edit_commit_composition(now_ms);
+        let _ = self.editor_state.text_edit_commit();
+        self.commit_property_focus_if_any();
+        self.mark_dirty();
+    }
 }

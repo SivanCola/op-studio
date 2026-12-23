@@ -230,6 +230,10 @@ pub(super) fn new_document<C: RepaintContext + 'static>(inner: &InnerRc<C>) {
 /// common daemon path does not also build a pretty canonical download, and
 /// Save As does not build a daemon body it will never send.
 pub(super) fn save_document<C: RepaintContext + 'static>(inner: &InnerRc<C>, daemon_first: bool) {
+    {
+        let mut b = inner.borrow_mut();
+        b.host_mut().commit_pending_edits_for_save();
+    }
     if daemon_first {
         save_to_daemon(inner);
     } else {

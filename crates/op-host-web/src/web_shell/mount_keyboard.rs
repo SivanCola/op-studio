@@ -23,6 +23,12 @@ fn save_shortcut_route(embed: op_editor_core::EmbedHost) -> SaveShortcutRoute {
     }
 }
 
+fn queue_local_file_save(host: &mut crate::widget_host::WidgetHost) {
+    host.commit_pending_edits_for_save();
+    host.editor_state_mut().editor_ui.pending_file_action =
+        Some(op_editor_core::editor_ui_state::FileAction::Save);
+}
+
 pub(super) fn register_keyboard_listeners(
     inner: &Rc<RefCell<ShellInner>>,
     win_target: &web_sys::EventTarget,
@@ -202,11 +208,11 @@ pub(super) fn register_keyboard_listeners(
                 "s" | "S" if is_mod && !shift => {
                     match save_shortcut_route(b.host.editor_state().editor_ui.embed) {
                         SaveShortcutRoute::VsCodeParent => {
+                            b.host.commit_pending_edits_for_save();
                             crate::web_clipboard::post_save_to_parent();
                         }
                         SaveShortcutRoute::LocalFile => {
-                            b.host.editor_state_mut().editor_ui.pending_file_action =
-                                Some(op_editor_core::editor_ui_state::FileAction::Save);
+                            queue_local_file_save(&mut b.host);
                         }
                     }
                     consumed = true;
@@ -284,6 +290,71 @@ mod tests {
         assert_eq!(
             save_shortcut_route(op_editor_core::EmbedHost::None),
             SaveShortcutRoute::LocalFile
+        );
+    }
+
+    #[test]
+    fn local_save_shortcut_commits_active_layer_rename_before_queueing() {
+        use op_editor_core::pen_node_ext::PenNodeExt as _;
+        let mut host = crate::widget_host::WidgetHost::new();
+        let id = op_editor_core::NodeId::new("n10");
+        assert!(host.editor_state_mut().start_rename_layer(id.clone()));
+        assert!(host.editor_state_mut().rename_append("-Renamed"));
+
+        queue_local_file_save(&mut host);
+
+        assert!(
+            host.editor_state().ui.layer_rename.is_none(),
+            "layer rename session is committed and closed"
+        );
+        let node = op_editor_core::walkers::find_node(host.editor_state().active_children(), &id)
+            .expect("renamed node still present");
+        let renamed = node.base().name.clone().unwrap_or_default();
+        assert!(
+            renamed.ends_with("-Renamed"),
+            "typed rename draft landed in node name, got {renamed:?}"
+        );
+        assert_eq!(
+            host.editor_state().editor_ui.pending_file_action,
+            Some(op_editor_core::editor_ui_state::FileAction::Save)
+        );
+    }
+
+    #[test]
+    fn commit_pending_edits_for_save_closes_text_edit_and_variable_focus() {
+        let mut host = crate::widget_host::WidgetHost::new();
+        let doc = jian_ops_schema::load_str(
+            r#"{"version":"1.0.0","children":[
+              {"type":"text","id":"t1","name":"Title","x":0,"y":0,"width":100,"height":24,"content":"Hello"}
+            ]}"#,
+        )
+        .expect("fixture doc")
+        .value;
+        *host.editor_state_mut() = op_editor_core::EditorState::from_document(doc);
+        assert!(host
+            .editor_state_mut()
+            .start_text_edit(op_editor_core::NodeId::new("t1")));
+        assert!(host.editor_state_mut().text_edit_insert(" world", 100));
+
+        host.commit_pending_edits_for_save();
+
+        assert!(
+            host.editor_state().ui.text_editing.is_none(),
+            "inline text edit session is committed"
+        );
+        let node = op_editor_core::walkers::find_node(
+            host.editor_state().active_children(),
+            &op_editor_core::NodeId::new("t1"),
+        )
+        .expect("text node present");
+        let canonical = serde_json::to_value(node).expect("serialize node");
+        assert_eq!(
+            canonical.get("content").and_then(|v| v.as_str()),
+            Some("Hello world")
+        );
+        assert!(
+            host.editor_state().is_dirty(),
+            "committed edit marks document dirty"
         );
     }
 }
