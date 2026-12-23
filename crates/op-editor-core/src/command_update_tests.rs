@@ -189,3 +189,155 @@ fn patch_node_data_rejects_id_changes_and_preserves_matching_id() {
     assert_eq!(renamed.id_str(), "n1");
     assert_eq!(renamed.base().name.as_deref(), Some("Renamed"));
 }
+
+fn frame_with_children(id_str: &str, child_id: &str) -> PenNode {
+    serde_json::from_value(serde_json::json!({
+        "type": "frame",
+        "id": id_str,
+        "x": 0, "y": 0, "width": 100, "height": 100,
+        "children": [{
+            "type": "rectangle",
+            "id": child_id,
+            "x": 0, "y": 0, "width": 20, "height": 20
+        }]
+    }))
+    .expect("frame fixture")
+}
+
+#[test]
+fn patch_node_data_rejects_duplicate_descendant_ids() {
+    let mut s = state_with(vec![
+        frame_with_children("n1", "old-child"),
+        rect("outside", "Outside", 200.0, 0.0, 10.0, 10.0),
+    ]);
+    let before = serde_json::to_value(&s.doc).unwrap();
+
+    // Sibling duplicate inside the patched children array.
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [
+                {"type":"rectangle","id":"dup","x":0,"y":0,"width":10,"height":10},
+                {"type":"rectangle","id":"dup","x":20,"y":0,"width":10,"height":10}
+            ]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+
+    // Nested grandchild colliding with a higher descendant id.
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [{
+                "type":"frame","id":"branch","width":50,"height":50,
+                "children":[
+                    {"type":"rectangle","id":"branch","width":10,"height":10}
+                ]
+            }]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+
+    // Descendant colliding with the patched root's own id.
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [{"type":"rectangle","id":"n1","width":10,"height":10}]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+
+    assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
+    assert_eq!(s.find_duplicate_id(), None);
+}
+
+#[test]
+fn patch_node_data_rejects_empty_descendant_id() {
+    let mut s = state_with(vec![frame_with_children("n1", "old-child")]);
+    let before = serde_json::to_value(&s.doc).unwrap();
+
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [
+                {"type":"rectangle","id":"","width":10,"height":10}
+            ]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+
+    assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
+    assert_eq!(s.find_duplicate_id(), None);
+}
+
+#[test]
+fn patch_node_data_rejects_outside_id_collision_but_allows_own_subtree_ids() {
+    let mut s = state_with(vec![
+        frame_with_children("n1", "old-child"),
+        rect("n2", "Outside", 200.0, 0.0, 10.0, 10.0),
+    ]);
+    let before = serde_json::to_value(&s.doc).unwrap();
+
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [{
+                "type":"frame","id":"wrap","width":50,"height":50,
+                "children":[
+                    {"type":"rectangle","id":"n2","width":10,"height":10}
+                ]
+            }]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+    assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
+
+    // Keeping an existing descendant's id while introducing a fresh one is valid.
+    assert!(s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [
+                {"type":"rectangle","id":"old-child","width":30,"height":30},
+                {"type":"rectangle","id":"fresh-child","width":10,"height":10}
+            ]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+    assert_eq!(s.find_duplicate_id(), None);
+    assert!(find_node(s.active_children(), &id("fresh-child")).is_some());
+}
+
+#[test]
+fn patch_node_data_rejects_implicit_subtree_drop_without_explicit_children() {
+    let mut s = state_with(vec![frame_with_children("n1", "old-child")]);
+    let before = serde_json::to_value(&s.doc).unwrap();
+
+    // Changing kind to a non-container without `drop_children` semantics drops children.
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: r#"{"type":"icon_font","iconFontName":"star"}"#.into(),
+        page_id: None,
+    }));
+    // Explicit null children without clearing the container payload is fine
+    // (promotion replay uses it), whereas changing to a non-container kind
+    // whose schema drops an explicit non-empty `children` array is refused.
+    // Explicit `children` key on a kind whose schema discards children is refused.
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "type":"icon_font","iconFontName":"star",
+            "children":[{"type":"rectangle","id":"x","width":5,"height":5}]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+
+    assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
+    assert!(find_node(s.active_children(), &id("old-child")).is_some());
+}
