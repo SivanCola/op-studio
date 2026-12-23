@@ -29,7 +29,8 @@ crates/
 └── …                     op-mcp / op-ai / op-ai-skills / op-codegen / op-orchestrator / op-figma /
                           op-git / op-opmerge / op-pen-loader / op-design-lint / op-config-store /
                           op-process-io / op-acp / op-i18n / op-rpc-transport / op-smoke /
-                          op-host-services / op-host-web-server / op-html / op-auth-bridge / op-studio-web-sdk / op-render-export
+                          op-host-services / op-host-web-server / op-html / op-auth-bridge / op-studio-web-sdk / op-render-export /
+                          op-board-renderer (headless community renderer, `deploy/board-renderer/`)
 ```
 
 `op-util` is the workspace's single source for the collaboration namespace/id
