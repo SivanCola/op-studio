@@ -414,11 +414,10 @@ fn validate_payload(
     }
     validate_global_key_registry(&payload.regions, |region| &region.locator_keys)?;
     validate_global_key_registry(&payload.regions, |region| &region.relay_x25519_keys)?;
-    if require_current
-        && (payload.not_before_unix > now.saturating_add(MAX_CLOCK_SKEW_SECS)
-            || payload.not_after_unix <= now)
-    {
-        return Err(BootstrapError::Expired);
+    // `not_after_unix` is signed for wire compatibility but not enforced: the
+    // document is replaced by a higher generation, never by the clock.
+    if require_current && payload.not_before_unix > now.saturating_add(MAX_CLOCK_SKEW_SECS) {
+        return Err(BootstrapError::NotYetValid);
     }
     Ok(())
 }
@@ -738,13 +737,13 @@ struct BootstrapKey {
 enum BootstrapError {
     Cache,
     CachePersist,
-    Expired,
     InvalidBase64,
     InvalidEndpoint,
     InvalidPayload,
     InvalidResponse,
     InvalidRoot,
     InvalidSignature,
+    NotYetValid,
     ResponseTooLarge,
     Rollback,
     Transport,

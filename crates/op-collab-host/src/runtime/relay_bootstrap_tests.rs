@@ -406,13 +406,13 @@ fn payload_urls_are_canonical_and_unique_across_regions() {
 fn validity_and_generation_fail_closed() {
     let signing = SigningKey::from_bytes(&[7; 32]);
     let roots = roots(&signing, "test_root_1");
-    let mut expired = valid_payload();
-    expired.not_before_unix = NOW - 600;
-    expired.not_after_unix = NOW;
-    let body = signed_envelope(&signing, "test_root_1", &expired);
+    let mut future = valid_payload();
+    future.not_before_unix = NOW + MAX_CLOCK_SKEW_SECS + 1;
+    future.not_after_unix = future.not_before_unix + 600;
+    let body = signed_envelope(&signing, "test_root_1", &future);
     assert_eq!(
         verify_bootstrap(&body, &roots, NOW, false, true).unwrap_err(),
-        BootstrapError::Expired
+        BootstrapError::NotYetValid
     );
 
     let previous = verify_bootstrap(

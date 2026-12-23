@@ -31,7 +31,7 @@ fn go_signer_golden_envelope_verifies_byte_exactly() {
 }
 
 #[test]
-fn accepts_seven_and_ninety_days_with_exclusive_expiry() {
+fn signed_documents_stay_valid_past_their_deadline() {
     assert_eq!(MAX_VALIDITY_SECS, NINETY_DAYS);
     let signing = SigningKey::from_bytes(&[7; 32]);
     let roots = roots(&signing, "test_root_1");
@@ -40,13 +40,13 @@ fn accepts_seven_and_ninety_days_with_exclusive_expiry() {
         payload.not_before_unix = NOW;
         payload.not_after_unix = NOW + lifetime;
         let body = signed_envelope(&signing, "test_root_1", &payload);
-        for now in [NOW, payload.not_after_unix - 1] {
+        for now in [
+            NOW,
+            payload.not_after_unix,
+            payload.not_after_unix + 100 * NINETY_DAYS,
+        ] {
             assert!(verify_bootstrap(&body, &roots, now, false, true).is_ok());
         }
-        assert_eq!(
-            verify_bootstrap(&body, &roots, payload.not_after_unix, false, true).unwrap_err(),
-            BootstrapError::Expired
-        );
     }
 }
 
@@ -84,7 +84,7 @@ fn ninety_day_window_preserves_the_300_second_future_skew_limit() {
         let result = verify_bootstrap(&body, &roots(&signing, "test_root_1"), NOW, false, true);
         assert_eq!(result.is_ok(), accepted);
         if !accepted {
-            assert_eq!(result.unwrap_err(), BootstrapError::Expired);
+            assert_eq!(result.unwrap_err(), BootstrapError::NotYetValid);
         }
     }
 }
@@ -122,7 +122,7 @@ fn cached_provider(
 }
 
 #[test]
-fn expired_seven_and_ninety_day_caches_are_not_reused_on_304_or_outage() {
+fn lapsed_caches_are_reused_on_304_and_outage() {
     let signing = SigningKey::from_bytes(&[7; 32]);
     for lifetime in [SEVEN_DAYS, NINETY_DAYS] {
         let mut payload = valid_payload();
@@ -143,26 +143,17 @@ fn expired_seven_and_ninety_day_caches_are_not_reused_on_304_or_outage() {
                 .unwrap();
             }
         });
-        assert_eq!(
-            provider.load_inner(NOW).unwrap_err(),
-            BootstrapError::InvalidResponse
-        );
-        assert_eq!(
-            provider.load_inner(NOW).unwrap_err(),
-            BootstrapError::Transport
-        );
+        assert!(provider.load_inner(NOW).is_ok());
+        assert!(provider.load_inner(NOW).is_ok());
         server.join().unwrap();
-        // A failed request after the server disappears cannot revive the cache either.
-        assert_eq!(
-            provider.load_inner(NOW).unwrap_err(),
-            BootstrapError::Transport
-        );
+        // The verified document also outlives a hub that is gone entirely.
+        assert!(provider.load_inner(NOW).is_ok());
         std::fs::remove_dir_all(cache_root).unwrap();
     }
 }
 
 #[test]
-fn expired_seven_day_cache_still_rejects_rollback_and_same_generation_renewal() {
+fn lapsed_cache_still_rejects_rollback_and_same_generation_renewal() {
     let signing = SigningKey::from_bytes(&[7; 32]);
     let mut expired = valid_payload();
     expired.not_before_unix = NOW - SEVEN_DAYS;
