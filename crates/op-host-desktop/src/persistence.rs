@@ -369,6 +369,44 @@ fn export_editor_state_to_path(
 /// matching dialog flow. The returned [`ActionOutcome`] tells the
 /// runner which post-action bookkeeping to run — see its variant
 /// docs.
+/// Open a recent file whose path was already resolved by the caller.
+/// `DesktopApp::run_file_action` captures the path BEFORE draining background
+/// saves (a finishing Save As reorders `recent_files` via `touch_recent`), so
+/// a reordered list can never redirect the selection to another entry.
+pub(crate) fn open_recent_path(
+    host: &mut WidgetHostNative,
+    current_path: &mut Option<PathBuf>,
+    window: Option<&winit::window::Window>,
+    path: &std::path::Path,
+) -> ActionOutcome {
+    if !crate::persistence_replace_guard::confirm_replace(host, current_path, window) {
+        return ActionOutcome::Noop;
+    }
+    match load_into_host(host, path) {
+        Ok(Some(bound_path)) => {
+            fit_loaded_document(host, window);
+            crate::settings_io::touch_recent(host, &bound_path);
+            *current_path = Some(bound_path);
+            refresh_title(current_path, window);
+            ActionOutcome::Saved
+        }
+        Ok(None) => ActionOutcome::Noop,
+        Err(e) => {
+            // File missing / parse failure → tell the user and
+            // drop the stale entry from recents.
+            eprintln!("[open-recent] {e}; pruning {}", path.display());
+            show_error_dialog(host, ErrorKind::Open, Some(path), &e.to_string());
+            let path_s = path.to_string_lossy();
+            host.editor_state_mut()
+                .editor_ui
+                .recent_files
+                .retain(|r| r.path != path_s.as_ref());
+            host.mark_editor_state_dirty();
+            ActionOutcome::Noop
+        }
+    }
+}
+
 pub fn run_action(
     action: op_editor_core::editor_ui_state::FileAction,
     host: &mut WidgetHostNative,
@@ -534,35 +572,16 @@ pub fn run_action(
             ActionOutcome::Noop
         }
         FileAction::OpenRecent(i) => {
-            let Some(entry) = host.editor_state().editor_ui.recent_files.get(i).cloned() else {
+            let Some(path) = host
+                .editor_state()
+                .editor_ui
+                .recent_files
+                .get(i)
+                .map(|entry| PathBuf::from(&entry.path))
+            else {
                 return ActionOutcome::Noop;
             };
-            if !crate::persistence_replace_guard::confirm_replace(host, current_path, window) {
-                return ActionOutcome::Noop;
-            }
-            let path = std::path::PathBuf::from(&entry.path);
-            match load_into_host(host, &path) {
-                Ok(Some(bound_path)) => {
-                    fit_loaded_document(host, window);
-                    crate::settings_io::touch_recent(host, &bound_path);
-                    *current_path = Some(bound_path);
-                    refresh_title(current_path, window);
-                    ActionOutcome::Saved
-                }
-                Ok(None) => ActionOutcome::Noop,
-                Err(e) => {
-                    // File missing / parse failure → tell the user and
-                    // drop the stale entry from recents.
-                    eprintln!("[open-recent] {e}; pruning {}", entry.path);
-                    show_error_dialog(host, ErrorKind::Open, Some(&path), &e.to_string());
-                    host.editor_state_mut()
-                        .editor_ui
-                        .recent_files
-                        .retain(|r| r.path != entry.path);
-                    host.mark_editor_state_dirty();
-                    ActionOutcome::Noop
-                }
-            }
+            open_recent_path(host, current_path, window, &path)
         }
         FileAction::ClearRecent => {
             host.editor_state_mut().editor_ui.recent_files.clear();

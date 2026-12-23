@@ -595,14 +595,51 @@ impl WidgetHostNative {
         self.commit_variable_row_focus_if_any();
     }
 
-    /// Public proxy: commit every pending text-input draft — a
-    /// half-typed property-panel field or variable-row value — into
-    /// the document. The desktop binary calls this before a
-    /// reload-style git op (pull / branch switch / merge) so an
-    /// in-progress edit is captured by dirty-detection instead of
-    /// being silently dropped by the reload. `commit_property_focus_if_any`
+    /// Public proxy: commit every pending inline draft — layer/page rename,
+    /// canvas text edit, half-typed property-panel field or variable-row
+    /// value — into the document. The desktop binary calls this before
+    /// persistence, document-replace / reload, or template-save actions so
+    /// an in-progress edit is captured by dirty-detection and snapshots
+    /// instead of being silently dropped. `commit_property_focus_if_any`
     /// already chains the variable-row commit.
     pub fn commit_pending_input_pub(&mut self) {
+        let now_ms = self.now_ms;
+        if let Some(rename) = self.editor_state.ui.layer_rename.as_mut() {
+            rename.input.commit_composition(now_ms);
+        }
+        let rename_mutation =
+            self.editor_state
+                .ui
+                .layer_rename
+                .as_ref()
+                .map(|rename| match &rename.target {
+                    op_editor_core::ui_draft::LayerContextTarget::Layer(_) => {
+                        op_editor_core::CollabDocumentMutation::NodeProperty(
+                            op_editor_core::CollabNodeField::Name,
+                        )
+                    }
+                    op_editor_core::ui_draft::LayerContextTarget::Page(_) => {
+                        op_editor_core::CollabDocumentMutation::Unsupported(
+                            op_editor_core::CollabUnsupportedFeature::PageStructure,
+                        )
+                    }
+                });
+        let rename_closed = match rename_mutation {
+            Some(mutation) if !self.collab_allows_document_mutation(mutation) => {
+                self.editor_state.rename_cancel()
+            }
+            Some(_) => self.editor_state.rename_commit(),
+            None => false,
+        };
+        if rename_closed {
+            self.mark_dirty();
+        }
+        if self.editor_state.text_edit_commit_composition(now_ms) {
+            self.mark_dirty();
+        }
+        if self.editor_state.text_edit_commit() {
+            self.mark_dirty();
+        }
         self.commit_property_focus_if_any();
     }
 

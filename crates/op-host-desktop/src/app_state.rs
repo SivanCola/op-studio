@@ -474,13 +474,34 @@ impl DesktopApp {
         action: op_editor_core::editor_ui_state::FileAction,
     ) -> op_host_services::doc_io::ActionOutcome {
         use op_editor_core::editor_ui_state::FileAction;
+        if let FileAction::OpenRecent(index) = action {
+            // Capture the target recent path BEFORE draining background
+            // saves: a finishing Save As moves its own path to the front of
+            // `recent_files`, so resolving `index` after the drain could
+            // open a different file than the one the user chose.
+            let target = self
+                .host
+                .editor_state()
+                .editor_ui
+                .recent_files
+                .get(index)
+                .map(|entry| PathBuf::from(&entry.path));
+            let Some(target) = target else {
+                return op_host_services::doc_io::ActionOutcome::Noop;
+            };
+            if !crate::persistence_replace_guard::drain_before_replace_for_app(self) {
+                return op_host_services::doc_io::ActionOutcome::Noop;
+            }
+            return persistence::open_recent_path(
+                &mut self.host,
+                &mut self.current_path,
+                self.window.as_ref(),
+                &target,
+            );
+        }
         if matches!(
             action,
-            FileAction::New
-                | FileAction::Open
-                | FileAction::OpenRecent(_)
-                | FileAction::Save
-                | FileAction::SaveAs
+            FileAction::New | FileAction::Open | FileAction::Save | FileAction::SaveAs
         ) && !crate::persistence_replace_guard::drain_before_replace_for_app(self)
         {
             return op_host_services::doc_io::ActionOutcome::Noop;

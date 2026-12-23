@@ -57,8 +57,9 @@ pub(crate) fn confirm_external_open_for_app(
     })
 }
 
-/// Drain in-flight background saves (and commit pending text drafts) before
-/// a document replacement checks dirtiness or performs a synchronous save.
+/// Drain in-flight background saves (and commit pending inline drafts such
+/// as layer/page rename, text edit, and property inputs) before a document
+/// replacement checks dirtiness or performs a synchronous save.
 pub(crate) fn drain_before_replace_for_app(app: &mut crate::DesktopApp) -> bool {
     app.host.commit_pending_input_pub();
     if app.save_session.is_active() && !app.finish_background_saves() {
@@ -288,6 +289,7 @@ mod tests {
 mod app_replace_tests {
     use super::*;
     use crate::save_session::EnqueueOutcome;
+    use op_editor_core::pen_node_ext::PenNodeExt as _;
 
     fn temp_op_path(tag: &str) -> PathBuf {
         let nanos = std::time::SystemTime::now()
@@ -467,5 +469,198 @@ mod app_replace_tests {
         assert!(app.current_figma_import.is_none());
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn clean_fixture_state() -> EditorState {
+        let doc = jian_ops_schema::load_str(
+            r#"{"version":"1.0.0","children":[{"type":"rectangle","id":"n1","name":"Original","x":0,"y":0,"width":40,"height":40}]}"#,
+        )
+        .expect("fixture doc parses")
+        .value;
+        let mut state = EditorState::from_document(doc);
+        state.mark_saved_revision();
+        state
+    }
+
+    fn clean_host_with_fixture() -> WidgetHostNative {
+        let mut host = WidgetHostNative::new();
+        assert!(host.replace_editor_state(clean_fixture_state()));
+        assert!(!host.editor_state().is_dirty(), "fixture starts clean");
+        host
+    }
+
+    #[test]
+    fn dropped_import_while_layer_rename_active_prompts_and_keeps_rename() {
+        let mut app = crate::DesktopApp::new(None);
+        assert!(app.host.replace_editor_state(clean_fixture_state()));
+        let node_id = op_editor_core::NodeId::new("n1");
+        assert!(app
+            .host
+            .editor_state_mut()
+            .start_rename_layer(node_id.clone()));
+        assert!(app.host.editor_state_mut().rename_append(" Draft"));
+        assert!(
+            !app.host.editor_state().is_dirty(),
+            "uncommitted draft is not yet dirty"
+        );
+
+        let target = temp_op_path("rename-drop-target");
+        let mut prompted = false;
+        let outcome = confirm_external_open_for_app_with(&mut app, &target, |_, _| {
+            prompted = true;
+            Some(Choice::Cancel)
+        });
+
+        assert!(
+            prompted,
+            "active layer rename must make the document dirty and prompt"
+        );
+        assert_eq!(outcome, ExternalOpen::Keep);
+        assert!(app.host.editor_state().ui.layer_rename.is_none());
+        let node =
+            op_editor_core::walkers::find_node(app.host.editor_state().active_children(), &node_id)
+                .expect("renamed node present");
+        assert_eq!(node.base().name.as_deref(), Some("Original Draft"));
+        assert!(
+            app.host.editor_state().is_dirty(),
+            "committed rename is preserved"
+        );
+    }
+
+    #[test]
+    fn confirm_replace_commits_page_rename_before_dirty_check() {
+        let mut host = clean_host_with_fixture();
+        assert!(host
+            .editor_state_mut()
+            .add_page_with_name(Some("Second".into()))
+            .is_some());
+        assert!(host.editor_state_mut().start_rename_page(0));
+        assert!(host.editor_state_mut().rename_append("-Renamed"));
+        host.editor_state_mut().mark_saved_revision();
+
+        let mut path = Some(PathBuf::from("/tmp/current.op"));
+        let mut prompted = false;
+        let ok = confirm_replace_with(&mut host, &mut path, None, |_, _| {
+            prompted = true;
+            Some(Choice::Cancel)
+        });
+        assert!(!ok, "Cancel aborts replacement");
+        assert!(
+            prompted,
+            "uncommitted page rename prompts before replacement"
+        );
+        assert!(host.editor_state().ui.layer_rename.is_none());
+        let page_name = &host.editor_state().doc.pages.as_ref().unwrap()[0].name;
+        assert!(
+            page_name.contains("-Renamed"),
+            "page rename landed, got {page_name:?}"
+        );
+    }
+
+    #[test]
+    fn confirm_replace_closes_inline_text_edit_before_dirty_check() {
+        let doc = jian_ops_schema::load_str(
+            r#"{"version":"1.0.0","children":[{"type":"text","id":"t1","name":"Title","x":0,"y":0,"width":100,"height":24,"content":"Hello"}]}"#,
+        )
+        .expect("text fixture parses")
+        .value;
+        let mut state = EditorState::from_document(doc);
+        state.mark_saved_revision();
+        let mut host = WidgetHostNative::new();
+        assert!(host.replace_editor_state(state));
+        assert!(host
+            .editor_state_mut()
+            .start_text_edit(op_editor_core::NodeId::new("t1")));
+        assert!(host.editor_state_mut().text_edit_insert(" world", 10));
+        assert!(host.editor_state().is_dirty());
+
+        let mut path = Some(PathBuf::from("/tmp/current.op"));
+        let mut prompted = false;
+        let ok = confirm_replace_with(&mut host, &mut path, None, |_, _| {
+            prompted = true;
+            Some(Choice::Cancel)
+        });
+        assert!(!ok);
+        assert!(prompted, "dirty text edit prompts before replacement");
+        assert!(
+            host.editor_state().ui.text_editing.is_none(),
+            "text edit session closed"
+        );
+        let node = op_editor_core::walkers::find_node(
+            host.editor_state().active_children(),
+            &op_editor_core::NodeId::new("t1"),
+        )
+        .expect("text node present");
+        let canonical = serde_json::to_value(node).expect("serialize node");
+        assert_eq!(
+            canonical.get("content").and_then(|v| v.as_str()),
+            Some("Hello world")
+        );
+    }
+
+    #[test]
+    fn open_recent_captures_path_before_save_drain_reorders_recents() {
+        use op_host_services::doc_io::{save_to_path, ActionOutcome};
+
+        let path_a = temp_op_path("recent-reorder-a");
+        let path_b = temp_op_path("recent-reorder-b");
+
+        let mut state_a = clean_fixture_state();
+        state_a.doc.name = Some("DocA".into());
+        save_to_path(&state_a, &path_a).expect("save A");
+
+        let mut state_b = clean_fixture_state();
+        state_b.doc.name = Some("DocB".into());
+        save_to_path(&state_b, &path_b).expect("save B");
+
+        let mut app = crate::DesktopApp::new(None);
+        assert!(app.host.replace_editor_state(clean_fixture_state()));
+        {
+            let ui = &mut app.host.editor_state_mut().editor_ui;
+            ui.recent_files.clear();
+            // Recents end up [A, B] so index 0 is A before the drain.
+            ui.touch_recent_file(path_b.to_string_lossy().into_owned(), 10);
+            ui.touch_recent_file(path_a.to_string_lossy().into_owned(), 20);
+        }
+        assert_eq!(
+            app.host.editor_state().editor_ui.recent_files[0].path,
+            path_a.to_string_lossy()
+        );
+        app.host.editor_state_mut().mark_saved_revision();
+
+        // An in-flight background Save As to B completes during the Open
+        // Recent drain; its ack calls `touch_recent(B)`, moving B to index 0.
+        assert_eq!(
+            app.save_session.enqueue(
+                app.host.editor_state(),
+                app.host.document_epoch(),
+                path_b.clone(),
+                false,
+                None,
+            ),
+            EnqueueOutcome::Started
+        );
+        assert!(app.save_session.is_active());
+
+        let outcome =
+            app.run_file_action(op_editor_core::editor_ui_state::FileAction::OpenRecent(0));
+
+        assert_eq!(outcome, ActionOutcome::Saved);
+        assert!(!app.save_session.is_active(), "background save was drained");
+        assert_eq!(
+            app.current_path
+                .as_deref()
+                .and_then(|p| p.canonicalize().ok()),
+            path_a.canonicalize().ok(),
+            "must open A (captured before drain), not B (reordered to index 0)"
+        );
+        assert_eq!(
+            app.host.editor_state().doc.name.as_deref(),
+            Some("DocA"),
+            "loaded document is DocA"
+        );
+
+        let _ = std::fs::remove_file(&path_a);
+        let _ = std::fs::remove_file(&path_b);
     }
 }

@@ -361,7 +361,13 @@ mod tests {
         let future = animation_wake_instant(clock_start, now, 10_050);
         assert_eq!(future, clock_start + Duration::from_millis(10_050));
 
-        // Idle app with no animation deadline schedules plain Wait.
+        // Idle app with no animation deadline schedules plain Wait. Guard
+        // with the global indicator test lock so concurrent reveal/indicator
+        // tests cannot leave a deadline pending during this assertion.
+        let _guard = crate::agent_indicator_test_lock::LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        op_editor_core::agent_indicators::clear();
         let mut app = crate::DesktopApp::new(None);
         app.last_painted_page = Some(app.active_page_paint_identity());
         assert!(matches!(app.next_wake_control_flow(), ControlFlow::Wait));
