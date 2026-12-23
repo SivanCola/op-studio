@@ -1,4 +1,4 @@
-use super::super::scene;
+use super::super::{render_scene, scene};
 use super::{deform_shared, skin_all, Job};
 use jian_widgets::scene3d::{Mat4, Vec3, VertexWeights};
 use op_editor_core::model3d::Model3d;
@@ -29,6 +29,27 @@ fn an_unchanged_pose_is_reused_and_a_new_one_is_not() {
         moved.finish().map(|f| f.metallic),
         shiny.finish().map(|f| f.metallic)
     );
+}
+
+#[test]
+fn preview_reuses_weights_and_matches_export_at_each_pose() {
+    let mut spec = limb(true);
+    let first = render_scene(&spec, 1., 0.).objects.remove(0).mesh;
+    let (initial_weights, initial_pose) = first.joints().unwrap();
+    spec.parts[0].metallic = 0.9;
+    for t in [0.3, 0.8, 1.] {
+        let preview = render_scene(&spec, 1., t).objects.remove(0).mesh;
+        let (weights, pose) = preview.joints().unwrap();
+        assert_eq!(first.positions().as_ptr(), preview.positions().as_ptr());
+        assert_eq!(initial_weights.as_ptr(), weights.as_ptr());
+        assert_ne!(initial_pose, pose);
+        let expected = scene(&spec, 1., t).objects.remove(0).mesh;
+        assert!(expected.joints().is_none());
+        let posed = preview.skinned(weights, pose).unwrap();
+        assert_eq!(posed.positions(), expected.positions());
+        assert_eq!(posed.normals(), expected.normals());
+        assert_eq!(posed.finish(), expected.finish());
+    }
 }
 
 #[test]

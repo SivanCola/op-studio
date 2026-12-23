@@ -50,11 +50,19 @@ pub(super) fn scene(stage: &Stage, r: Rect, time: f32) -> Scene3d {
     }
     let mut scene = model3d::bind_scene(spec, r.size.x / r.size.y, time);
     if let (Some(p), Some(rig)) = (&stage.transport, &stage.spec.rig) {
-        super::super::model3d::rig_skin::apply_at(
+        use model3d::rig_skin::{self, Target};
+        // The pat tool displaces individual posed vertices after animation.
+        let target = if stage.pats.is_empty() {
+            Target::Viewport
+        } else {
+            Target::Geometry
+        };
+        rig_skin::apply_at(
             spec,
             &mut scene.objects,
             p.clip,
             cursor(rig, p, time),
+            target,
         );
     }
     scene

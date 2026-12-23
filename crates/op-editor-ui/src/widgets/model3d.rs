@@ -138,9 +138,20 @@ pub(crate) fn mesh(kind: Solid) -> Mesh3d {
         .clone()
 }
 
+/// Posed CPU geometry for export and tools that edit individual vertices.
 pub fn scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
+    posed_scene(spec, aspect, seconds, rig_skin::Target::Geometry)
+}
+
+/// A viewport scene with shared rest vertices and a per-instance joint palette.
+/// Use [scene] when the caller needs the deformed positions directly.
+pub fn render_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
+    posed_scene(spec, aspect, seconds, rig_skin::Target::Viewport)
+}
+
+fn posed_scene(spec: &Model3d, aspect: f32, seconds: f32, target: rig_skin::Target) -> Scene3d {
     let mut stage = bind_scene(spec, aspect, seconds);
-    rig_skin::apply(spec, &mut stage.objects, seconds);
+    rig_skin::apply(spec, &mut stage.objects, seconds, target);
     stage
 }
 pub(crate) fn bind_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
@@ -226,7 +237,7 @@ pub(super) fn paint(
     } else {
         0.
     };
-    let scene = scene(&spec, rect.size.x / rect.size.y, time);
+    let scene = render_scene(&spec, rect.size.x / rect.size.y, time);
     // Preserve normal 2D background fill, opacity, outline and clipping.
     canvas_viewport_overlay::paint_node_fill(cx, node, rect, zoom, node.fill);
     cx.backend.save();

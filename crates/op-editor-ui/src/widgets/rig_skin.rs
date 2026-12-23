@@ -5,6 +5,12 @@ use jian_widgets::scene3d::{Mat4, Mesh3d, Object3d};
 use op_editor_core::model3d::{Bone, Model3d, Palette, Rig, Skin, VertexWeights};
 use std::{cell::RefCell, collections::VecDeque, sync::Arc};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::widgets) enum Target {
+    Geometry,
+    Viewport,
+}
+
 struct Cached {
     mesh: Mesh3d,
     world: Mat4,
@@ -33,7 +39,7 @@ thread_local! {
 fn normals_key(mesh: &Mesh3d) -> Option<usize> {
     mesh.normals().map(|n| n.as_ptr() as usize)
 }
-fn weights(obj: &Object3d, skin: &Skin, rig: &Rig) -> Arc<[VertexWeights]> {
+fn weights(obj: &Object3d, skin: &Skin, rig: &Rig) -> (Arc<[VertexWeights]>, Mesh3d) {
     CACHE.with(|cell| {
         let mut q = cell.borrow_mut();
         if let Some(h) = q.iter().find(|h| {
@@ -42,7 +48,7 @@ fn weights(obj: &Object3d, skin: &Skin, rig: &Rig) -> Arc<[VertexWeights]> {
                 && h.binding == *skin
                 && h.bones == rig.bones
         }) {
-            return h.weights.clone();
+            return (h.weights.clone(), h.mesh.clone());
         }
         let values: Arc<[_]> = obj
             .mesh
@@ -55,26 +61,34 @@ fn weights(obj: &Object3d, skin: &Skin, rig: &Rig) -> Arc<[VertexWeights]> {
             let Some(old) = q.pop_front() else { break };
             total -= old.weights.len();
         }
+        // Validate once per binding. The viewport reuses this binding with
+        // the current material and updates just the matrices on each frame.
+        let mesh = obj
+            .mesh
+            .clone()
+            .bind_skin(values.clone(), rig.bones.len())
+            .unwrap_or_else(|_| obj.mesh.clone());
         q.push_back(Cached {
-            mesh: obj.mesh.clone(),
+            mesh: mesh.clone(),
             world: obj.transform,
             weights: values.clone(),
             bones: rig.bones.clone(),
             binding: skin.clone(),
             posed: None,
         });
-        values
+        (values, mesh)
     })
 }
-pub(super) fn apply(spec: &Model3d, objects: &mut [Object3d], time: f32) {
+pub(super) fn apply(spec: &Model3d, objects: &mut [Object3d], time: f32, target: Target) {
     let Some(rig) = &spec.rig else { return };
-    apply_at(spec, objects, rig.active, rig.clock(time));
+    apply_at(spec, objects, rig.active, rig.clock(time), target);
 }
 pub(in crate::widgets) fn apply_at(
     spec: &Model3d,
     objects: &mut [Object3d],
     clip: usize,
     time: f32,
+    target: Target,
 ) {
     let Some(rig) = &spec.rig else { return };
     let pose = rig.sample(clip, time);
@@ -84,7 +98,7 @@ pub(in crate::widgets) fn apply_at(
             if skin.rigid() {
                 obj.transform = pose.matrices[skin.bone] * obj.transform;
             } else {
-                jobs.extend(prepare(index, obj, skin, rig, &pose));
+                jobs.extend(prepare(index, obj, skin, rig, &pose, target));
             }
         }
     }
@@ -114,14 +128,22 @@ fn prepare(
     skin: &Skin,
     rig: &Rig,
     pose: &Palette,
+    target: Target,
 ) -> Option<Job> {
-    let weights = weights(obj, skin, rig);
+    let (weights, binding) = weights(obj, skin, rig);
     let inv = obj.transform.inverse();
     let palette: Vec<_> = pose
         .matrices
         .iter()
         .map(|&m| inv * m * obj.transform)
         .collect();
+    if target == Target::Viewport {
+        let mut preview = obj.mesh.clone();
+        if preview.reuse_skin(&binding).is_ok() && preview.pose_skin(&palette).is_ok() {
+            obj.mesh = preview;
+            return None;
+        }
+    }
     let reused = CACHE.with(|cell| {
         let cache = cell.borrow();
         let entry = cache.iter().find(|h| Arc::ptr_eq(&h.weights, &weights))?;
