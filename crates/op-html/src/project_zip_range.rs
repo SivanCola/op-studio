@@ -7,7 +7,7 @@ use crate::project::{
     strip_common_root_paths, virtual_resource_key, virtual_url, HtmlProjectError,
     MAX_PROJECT_FILES,
 };
-use crate::project_zip::{find_zip_eocd, read_u16, read_u32, MAX_ZIP_ENTRIES};
+use crate::project_zip::{find_zip_eocd, read_u16, read_u32, MAX_ZIP_ENTRIES, MAX_ZIP_ENTRY_BYTES};
 use crate::zip_encoding::{crc32, decode_zip_name};
 
 pub const HTML_ZIP_EOCD_MIN_BYTES: usize = 22;
@@ -365,6 +365,9 @@ pub fn decode_html_zip_entry(
             "compressed entry slice length does not match its directory metadata",
         ));
     }
+    if entry.uncompressed_size > MAX_ZIP_ENTRY_BYTES as u64 {
+        return Err(invalid_zip("entry uncompressed size exceeds limit"));
+    }
     let expected_len = usize::try_from(entry.uncompressed_size)
         .map_err(|_| invalid_zip("uncompressed entry is too large for this platform"))?;
     let mut decoded = Vec::new();
@@ -375,10 +378,7 @@ pub fn decode_html_zip_entry(
         HtmlZipCompressionMethod::Stored => decoded.extend_from_slice(compressed),
         HtmlZipCompressionMethod::Deflated => {
             let decoder = DeflateDecoder::new(Cursor::new(compressed));
-            let output_limit = entry
-                .uncompressed_size
-                .checked_add(1)
-                .ok_or_else(|| invalid_zip("uncompressed entry size overflows"))?;
+            let output_limit = expected_len as u64 + 1;
             let mut limited = decoder.take(output_limit);
             limited
                 .read_to_end(&mut decoded)
@@ -703,6 +703,42 @@ mod tests {
         wrong_name_len[8..10].copy_from_slice(&8u16.to_le_bytes());
         wrong_name_len[26..28].copy_from_slice(&1u16.to_le_bytes());
         assert!(html_zip_entry_data_range(&manifest, entry, &wrong_name_len).is_err());
+    }
+
+    #[test]
+    fn range_decode_caps_declared_reservations_and_stored_bytes() {
+        let payload = vec![b'a'; 1024];
+        let bytes = archive(&[
+            ("index.html", b"<p>ok</p>", CompressionMethod::Stored),
+            ("big.css", &payload, CompressionMethod::Deflated),
+        ]);
+        let (_, manifest) = parse(&bytes);
+        let entry = &manifest.entries[1];
+        let start = entry.local_header_offset as usize;
+        let header = &bytes[start..start + HTML_ZIP_LOCAL_HEADER_FIXED_BYTES];
+        let range = html_zip_entry_data_range(&manifest, entry, header).unwrap();
+        let compressed = &bytes[range.offset as usize..(range.offset + range.length) as usize];
+
+        for declared in [MAX_ZIP_ENTRY_BYTES as u64 + 1, u64::MAX] {
+            let mut forged = entry.clone();
+            forged.uncompressed_size = declared;
+            assert!(matches!(
+                decode_html_zip_entry(&forged, header, compressed),
+                Err(HtmlProjectError::InvalidZip(_))
+            ));
+        }
+
+        // A stored entry cannot smuggle bytes past the per-entry ceiling even
+        // if a caller constructs metadata directly.
+        let mut stored = entry.clone();
+        stored.compression_method = HtmlZipCompressionMethod::Stored;
+        assert!(decode_html_zip_entry(&stored, header, compressed).is_err());
+
+        // Legitimate entry within the ceiling still decodes intact.
+        assert_eq!(
+            decode_html_zip_entry(entry, header, compressed).unwrap(),
+            payload
+        );
     }
 
     fn locator_for(bytes: &[u8]) -> HtmlZipDirectoryLocator {

@@ -86,6 +86,7 @@ struct ZipImportSession {
     document_name: String,
     manifest: Option<op_html::HtmlZipRangeManifest>,
     loaded_entries: HashMap<usize, Vec<u8>>,
+    loaded_bytes: u64,
     is_active: IsActive,
     done: Option<ZipImportDone>,
 }
@@ -108,6 +109,7 @@ pub(super) fn start(file: web_sys::File, is_active: IsActive, done: ZipImportDon
         document_name,
         manifest: None,
         loaded_entries: HashMap::new(),
+        loaded_bytes: 0,
         is_active,
         done: Some(done),
     }));
@@ -208,6 +210,22 @@ fn load_entry(session: SessionRef, index: usize, done: EntryLoaded) {
         };
         (session.file.clone(), manifest, entry)
     };
+    // Refuse oversized entries before any local-header or payload range read.
+    if entry.uncompressed_size > op_html::MAX_ZIP_ENTRY_BYTES as u64
+        || entry.compressed_size > op_html::MAX_ZIP_ENTRY_BYTES as u64 + 1024 * 1024
+    {
+        done(Err(ZipImportError::Zip(
+            "ZIP entry exceeds the uncompressed size limit".to_string(),
+        )));
+        return;
+    }
+    let session_used = session.borrow().loaded_bytes;
+    if session_used >= op_html::MAX_ZIP_TOTAL_BYTES as u64 {
+        done(Err(ZipImportError::Zip(
+            "aggregate uncompressed size exceeds limit".to_string(),
+        )));
+        return;
+    }
 
     let session2 = session.clone();
     read_blob_range(
@@ -295,7 +313,25 @@ fn load_entry(session: SessionRef, index: usize, done: EntryLoaded) {
                                     return;
                                 }
                             };
-                            session4.borrow_mut().loaded_entries.insert(index, decoded);
+                            {
+                                let session = session4.borrow();
+                                let next_total =
+                                    session.loaded_bytes.checked_add(decoded.len() as u64);
+                                if next_total
+                                    .is_none_or(|total| total > op_html::MAX_ZIP_TOTAL_BYTES as u64)
+                                {
+                                    done(Err(ZipImportError::Zip(
+                                        "aggregate uncompressed size exceeds limit".to_string(),
+                                    )));
+                                    return;
+                                }
+                            }
+                            {
+                                let mut session = session4.borrow_mut();
+                                session.loaded_bytes =
+                                    session.loaded_bytes.saturating_add(decoded.len() as u64);
+                                session.loaded_entries.insert(index, decoded);
+                            }
                             done(Ok(()));
                         }),
                     );
@@ -410,5 +446,6 @@ fn abandon_if_stale(session: &SessionRef) -> bool {
     let mut session = session.borrow_mut();
     session.done.take();
     session.loaded_entries.clear();
+    session.loaded_bytes = 0;
     true
 }

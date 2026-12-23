@@ -48,6 +48,7 @@ pub use project_zip::{
     import_html_zip_document_with_transform, import_html_zip_reader,
     import_html_zip_reader_document, import_html_zip_reader_document_with_transform,
     import_html_zip_reader_with_transform, import_html_zip_with_transform, MAX_ZIP_ENTRIES,
+    MAX_ZIP_ENTRY_BYTES, MAX_ZIP_TOTAL_BYTES,
 };
 pub use project_zip_range::{
     decode_html_zip_entry, html_zip_entry_data_range, html_zip_local_header_length,

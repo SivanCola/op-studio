@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use zip::{CompressionMethod, ZipArchive};
 
@@ -15,9 +16,9 @@ use crate::{wrap_imported_document, HtmlDocumentResult, HtmlImportOptions, HtmlI
 
 pub const MAX_ZIP_ENTRIES: usize = 32_768;
 /// Per-entry decompressed ceiling — zip-bomb defence (64 MiB).
-pub(crate) const MAX_ZIP_ENTRY_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_ZIP_ENTRY_BYTES: usize = 64 * 1024 * 1024;
 /// Aggregate decompressed ceiling across extracted project files (512 MiB).
-pub(crate) const MAX_ZIP_TOTAL_BYTES: usize = 512 * 1024 * 1024;
+pub const MAX_ZIP_TOTAL_BYTES: usize = 512 * 1024 * 1024;
 pub(crate) const EOCD_MIN_BYTES: usize = 22;
 const MAX_ZIP_COMMENT_BYTES: usize = u16::MAX as usize;
 
@@ -151,10 +152,19 @@ pub fn import_html_zip_reader_with_transform<R: Read + Seek>(
         .map(|entry| (virtual_url(&entry.relative_path), entry.archive_index))
         .collect();
     let archive = RefCell::new(archive);
+    // Cumulative budget shared across lazy resource reads, seeded with the
+    // eagerly-read HTML entry so lazy fetches cannot inflate unboundedly.
+    let lazy_used = AtomicUsize::new(html_bytes.len());
     let fetcher = |requested: &str| {
         let key = virtual_resource_key(requested)?;
         let index = *resources.get(&key)?;
-        read_entry(&mut archive.borrow_mut(), index).ok()
+        read_entry_within_budget(
+            &mut archive.borrow_mut(),
+            index,
+            &lazy_used,
+            MAX_ZIP_TOTAL_BYTES,
+        )
+        .ok()
     };
     Ok(import_html_entry_with_fetcher(
         &html,
@@ -310,6 +320,31 @@ fn read_entry<R: Read + Seek>(
     index: usize,
 ) -> Result<Vec<u8>, HtmlProjectError> {
     read_entry_with_limit(archive, index, MAX_ZIP_ENTRY_BYTES)
+}
+
+/// Reads one entry capped by both the per-entry ceiling and the remaining
+/// cumulative budget, then atomically charges the budget on success.
+fn read_entry_within_budget<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    index: usize,
+    total_used: &AtomicUsize,
+    max_total_bytes: usize,
+) -> Result<Vec<u8>, HtmlProjectError> {
+    let used = total_used.load(Ordering::Relaxed);
+    let remaining = max_total_bytes.saturating_sub(used);
+    let bytes = read_entry_with_limit(archive, index, MAX_ZIP_ENTRY_BYTES.min(remaining))?;
+    total_used
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+            current
+                .checked_add(bytes.len())
+                .filter(|next| *next <= max_total_bytes)
+        })
+        .map_err(|_| {
+            HtmlProjectError::InvalidZip(format!(
+                "aggregate uncompressed size exceeds limit {max_total_bytes}"
+            ))
+        })?;
+    Ok(bytes)
 }
 
 fn read_entry_with_limit<R: Read + Seek>(
@@ -593,6 +628,26 @@ mod tests {
             Err(HtmlProjectError::InvalidZip(_))
         ));
         assert!(read_project_entries(&mut archive, &manifest.entries, 128).is_ok());
+    }
+
+    #[test]
+    fn lazy_reads_enforce_a_cumulative_byte_budget() {
+        let payload = vec![b'x'; 64];
+        let bytes = archive(&[
+            ("index.html", &[b'h'; 40], CompressionMethod::Stored),
+            ("a.css", &payload, CompressionMethod::Deflated),
+            ("b.css", &payload, CompressionMethod::Deflated),
+        ]);
+        let mut archive = open_archive(Cursor::new(bytes)).unwrap();
+        let used = AtomicUsize::new(40); // html entry already loaded
+        assert!(read_entry_within_budget(&mut archive, 1, &used, 160).is_ok());
+        assert_eq!(used.load(Ordering::Relaxed), 104);
+        // Entry 2 would bring cumulative bytes to 168 > 160 — refused.
+        assert!(read_entry_within_budget(&mut archive, 2, &used, 160).is_err());
+        assert_eq!(used.load(Ordering::Relaxed), 104);
+        // With headroom for both, the second entry loads normally.
+        assert!(read_entry_within_budget(&mut archive, 2, &used, 168).is_ok());
+        assert_eq!(used.load(Ordering::Relaxed), 168);
     }
 
     #[test]
