@@ -592,3 +592,18 @@ fn allocate_section_heights_still_sums_to_total_when_achievable() {
     assert_eq!(heights.iter().sum::<i64>(), 1000);
     assert!(heights.iter().all(|&h| h >= 80));
 }
+
+#[test]
+fn allocate_section_heights_handles_extreme_i64_totals_without_overflow_or_hang() {
+    for count in [2usize, 3, 7, 64] {
+        for total in [i64::MAX, i64::MAX - 1, i64::MAX / 2, 1_000_000_000_000_000] {
+            let heights = allocate_section_heights(total, count);
+            assert_eq!(heights.len(), count);
+            assert!(heights.iter().all(|&h| h >= 80), "min height respected");
+            let sum = heights.iter().sum::<i64>();
+            if count as i64 * 80 <= total {
+                assert_eq!(sum, total, "count={count} total={total} sum={sum}");
+            }
+        }
+    }
+}

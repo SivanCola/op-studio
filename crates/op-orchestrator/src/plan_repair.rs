@@ -138,7 +138,8 @@ pub(crate) fn make_safe_section_id(label: &str, index: usize) -> String {
 }
 
 /// Distributes `total_height` across `count` sections using a weighted
-/// allocation and a remainder fix-up loop identical to the TS implementation.
+/// allocation and quotient/remainder remainder fix-up (unit loops replaced
+/// with bounded arithmetic so extreme totals terminate immediately).
 ///
 /// Weights: first section 1.4×, last section (when count ≥ 3) 0.6×, others 1.0×.
 /// Minimum section height: 80 px.
@@ -177,33 +178,45 @@ pub(crate) fn allocate_section_heights(total_height: i64, count: usize) -> Vec<i
         })
         .collect();
 
-    // Add-up fix-up: distribute surplus by round-robin from the middle
-    let mut allocated: i64 = heights.iter().sum();
-    let mut idx = count / 2; // floor(count / 2) — matches TS Math.floor
-    while allocated < total_height {
-        heights[idx] += 1;
-        allocated += 1;
-        idx = (idx + 1) % count;
-    }
+    // Sum in i128 so extreme totals never saturate and hide the true delta.
+    let allocated: i128 = heights.iter().map(|&h| h as i128).sum();
 
-    // Subtract fix-up: trim from the end, respecting min_height. Stop when a
-    // full pass trims nothing (every section is already at min_height).
-    let mut idx = count - 1;
-    while allocated > total_height {
-        let mut trimmed = false;
-        for _ in 0..count {
-            if allocated <= total_height {
+    if allocated < total_height as i128 {
+        // Surplus fix-up: distribute `total_height - allocated` directly via
+        // quotient + remainder from the middle (same slots as unit-by-unit
+        // round-robin) so huge heights cannot loop billions of times.
+        let count_i64 = count as i64;
+        let delta = (total_height as i128 - allocated) as i64;
+        let base = delta / count_i64;
+        let rem = (delta % count_i64) as usize;
+        for h in &mut heights {
+            *h = h.saturating_add(base);
+        }
+        let start = count / 2;
+        for k in 0..rem {
+            let idx = (start + k) % count;
+            heights[idx] = heights[idx].saturating_add(1);
+        }
+    } else if allocated > total_height as i128 {
+        // Subtract fix-up: trim water-filling shares respecting `min_height`,
+        // stopping when every section is at `min_height` or excess reaches 0.
+        let mut excess = allocated - total_height as i128;
+        while excess > 0 {
+            let active: Vec<usize> = (0..count).filter(|&i| heights[i] > min_height).collect();
+            if active.is_empty() {
                 break;
             }
-            if heights[idx] > min_height {
-                heights[idx] -= 1;
-                allocated -= 1;
-                trimmed = true;
+            let share = excess / active.len() as i128;
+            let rem = excess % active.len() as i128;
+            for (k, &i) in active.iter().enumerate() {
+                if excess == 0 {
+                    break;
+                }
+                let want = share + if (k as i128) < rem { 1 } else { 0 };
+                let give = want.min((heights[i] - min_height) as i128) as i64;
+                heights[i] -= give;
+                excess -= give as i128;
             }
-            idx = if idx == 0 { count - 1 } else { idx - 1 };
-        }
-        if !trimmed {
-            break;
         }
     }
 

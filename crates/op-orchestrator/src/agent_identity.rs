@@ -84,22 +84,36 @@ pub fn assign_agent_identities_with_primary(
     }
     let mut out = vec![primary.clone()];
     let mut i: usize = 0;
-    // Safety valve: the pools are finite (12 names × 6 colours); stop after
-    // a full cycle so a pathological `count` can never loop forever.
+    // Phase 1: collect identities with distinct badge colours (up to the
+    // palette size or `count`), stopping as soon as colours are exhausted.
     let max_attempts = AGENT_NAMES.len() * AGENT_COLORS.len() + 1;
-    while out.len() < count && i < max_attempts {
+    while out.len() < count && out.len() < AGENT_COLORS.len() && i < max_attempts {
         let candidate = AgentIdentity {
             color: AGENT_COLORS[i % AGENT_COLORS.len()].to_string(),
             name: AGENT_NAMES[i % AGENT_NAMES.len()].to_string(),
         };
         i += 1;
         if out.iter().any(|existing| existing.color == candidate.color) {
-            continue; // keep every group's badge colour distinct
+            continue;
         }
         out.push(candidate);
     }
-    // Pools are finite: once every distinct colour has been used, cycle the
-    // palette anyway so callers always receive exactly `count` identities.
+    // Phase 2: once colours cycle, prefer unused names before repeating any
+    // name. Scanning one full name-pool window visits every pool name once.
+    let name_window_start = i;
+    while out.len() < count && i < name_window_start + AGENT_NAMES.len() {
+        let candidate = AgentIdentity {
+            color: AGENT_COLORS[i % AGENT_COLORS.len()].to_string(),
+            name: AGENT_NAMES[i % AGENT_NAMES.len()].to_string(),
+        };
+        i += 1;
+        if out.iter().any(|existing| existing.name == candidate.name) {
+            continue;
+        }
+        out.push(candidate);
+    }
+    // Pools are finite: once every name is used, cycle palette pairs anyway so
+    // callers always receive exactly `count` identities.
     while out.len() < count {
         let candidate = AgentIdentity {
             color: AGENT_COLORS[i % AGENT_COLORS.len()].to_string(),
@@ -214,6 +228,39 @@ mod tests {
         for i in 0..ids.len() {
             for j in (i + 1)..ids.len() {
                 assert_ne!(ids[i].color, ids[j].color);
+            }
+        }
+    }
+
+    #[test]
+    fn with_primary_prefers_unused_names_for_counts_up_to_twelve() {
+        let primaries = [
+            AgentIdentity {
+                color: "#FF6B6B".into(),
+                name: "Kiki".into(),
+            },
+            AgentIdentity {
+                color: "#FF8A5C".into(),
+                name: "Puck".into(),
+            },
+            AgentIdentity {
+                color: "#123456".into(),
+                name: "Custom".into(),
+            },
+        ];
+        for primary in primaries {
+            for count in 1..=12usize {
+                let ids = assign_agent_identities_with_primary(primary.clone(), count);
+                assert_eq!(ids.len(), count, "count={count}");
+                assert_eq!(ids[0], primary);
+                for i in 0..count {
+                    for j in (i + 1)..count {
+                        assert_ne!(
+                            ids[i].name, ids[j].name,
+                            "duplicate name at {i}/{j} for count={count}"
+                        );
+                    }
+                }
             }
         }
     }
