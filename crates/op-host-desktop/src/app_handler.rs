@@ -57,14 +57,11 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
         if self.timed_wake_needs_redraw(&cause) {
             if self.resume_time_needs_redraw() {
                 self.request_redraw(true);
-            } else {
-                // A timed wake with nothing to repaint must still RESET
-                // the control flow: leaving the elapsed `WaitUntil` in
-                // place made casement re-fire the timer immediately —
-                // an idle spin that burned ~40% of the main thread in
-                // CFRunLoop timer arming (measured via `sample`).
-                self.schedule_next_wake(event_loop);
             }
+            // Always reset the control flow after a timed wake: if RedrawRequested
+            // is suppressed or delayed, an elapsed `WaitUntil` would otherwise
+            // re-fire immediately and spin the loop.
+            self.schedule_next_wake(event_loop);
         }
         // A file drag owns the pointer, so the drop-target ring has to be
         // re-probed on each wake rather than driven by cursor events.

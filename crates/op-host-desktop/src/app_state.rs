@@ -149,6 +149,7 @@ impl DesktopApp {
             window: None,
             a11y: None,
             renderer: None,
+            pending_render_context_init: false,
             renderer_selection: op_host_native::RendererSelection::from_env(),
             host,
             viewport_width: INITIAL_VIEWPORT_W,
@@ -547,14 +548,9 @@ impl DesktopApp {
     }
 
     /// Unsaved-changes guard for documents handed in from outside the
-    /// window (second launch, Finder double-click).
-    fn confirm_external_open(&mut self, path: &std::path::Path) -> ExternalOpen {
-        crate::persistence_replace_guard::confirm_external_open(
-            &mut self.host,
-            &mut self.current_path,
-            self.window.as_ref(),
-            path,
-        )
+    /// window (drop, second launch, Finder double-click).
+    pub(crate) fn confirm_external_open(&mut self, path: &std::path::Path) -> ExternalOpen {
+        crate::persistence_replace_guard::confirm_external_open_for_app(self, path)
     }
 
     /// Bring the editor window to the foreground — used when a second launch

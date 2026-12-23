@@ -193,6 +193,10 @@ struct DesktopApp {
     a11y: Option<a11y::DesktopA11y>,
     /// Pure-Rust `wgpu` desktop renderer seam (`jian-gpu` + `jian-render`).
     renderer: Option<DesktopRenderer>,
+    /// Set while a surface-not-ready render-context init retry is armed, so
+    /// wake scheduling never drops back to `ControlFlow::Wait` before the
+    /// first successful init.
+    pending_render_context_init: bool,
     /// Active renderer selection captured at startup (`Wgpu`).
     renderer_selection: RendererSelection,
     host: WidgetHostNative,

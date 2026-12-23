@@ -24,8 +24,8 @@ use crate::asset_fetch_error::AssetFetchError;
 /// trickles through instead of opening a connection storm.
 const MAX_CONCURRENT_FETCHES: usize = 4;
 /// Largest remote image accepted (encoded bytes). The painter's byte
-/// cache is bounded by entry COUNT, so the per-entry cap bounds the
-/// worst-case memory.
+/// cache is bounded by total byte budget as well as entry count, and this
+/// cap also bounds per-fetch download memory.
 const MAX_REMOTE_IMAGE_BYTES: usize = 8 * 1024 * 1024;
 
 type Fetcher = Arc<dyn Fn(&str) -> Result<Vec<u8>, AssetFetchError> + Send + Sync>;
@@ -132,7 +132,7 @@ fn fetch_remote_image_blocking(url: &str) -> Result<Vec<u8>, AssetFetchError> {
             .user_agent(concat!("openpencil-desktop/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|e| AssetFetchError::HttpClient(e.to_string()))?;
-        let resp = client
+        let mut resp = client
             .get(url)
             .send()
             .await
@@ -151,20 +151,26 @@ fn fetch_remote_image_blocking(url: &str) -> Result<Vec<u8>, AssetFetchError> {
             .and_then(|v| v.to_str().ok())
             .map(|v| v.trim().to_ascii_lowercase().starts_with("image/"))
             .unwrap_or(false);
-        let bytes = resp
-            .bytes()
+        // Stream chunks into a bounded buffer so chunked / unlabelled bodies
+        // can never allocate an unbounded Vec before the size check runs.
+        let mut bytes = Vec::new();
+        while let Some(chunk) = resp
+            .chunk()
             .await
-            .map_err(|e| AssetFetchError::Request(e.to_string()))?;
+            .map_err(|e| AssetFetchError::Request(e.to_string()))?
+        {
+            if bytes.len().saturating_add(chunk.len()) > MAX_REMOTE_IMAGE_BYTES {
+                return Err(AssetFetchError::TooLarge);
+            }
+            bytes.extend_from_slice(&chunk);
+        }
         if bytes.is_empty() {
             return Err(AssetFetchError::EmptyBody);
-        }
-        if bytes.len() > MAX_REMOTE_IMAGE_BYTES {
-            return Err(AssetFetchError::TooLarge);
         }
         if !content_type_is_image && !looks_like_image(&bytes) {
             return Err(AssetFetchError::NotAnImage);
         }
-        Ok(bytes.to_vec())
+        Ok(bytes)
     })
 }
 
@@ -305,5 +311,94 @@ mod tests {
         assert!(looks_like_image(b"RIFF\x00\x00\x00\x00WEBPVP8 "));
         assert!(!looks_like_image(b"<html><body>nope</body></html>"));
         assert!(!looks_like_image(b""));
+    }
+
+    fn spawn_one_shot_server(
+        head: String,
+        piece: Vec<u8>,
+        repeat: usize,
+    ) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind loopback");
+        let addr = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let Ok((mut stream, _)) = listener.accept() else {
+                return;
+            };
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+            let mut read_buf = [0u8; 2048];
+            let mut request = Vec::new();
+            loop {
+                match stream.read(&mut read_buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        request.extend_from_slice(&read_buf[..n]);
+                        if request.windows(4).any(|w| w == b"\r\n\r\n") {
+                            break;
+                        }
+                    }
+                }
+            }
+            if stream.write_all(head.as_bytes()).is_err() {
+                return;
+            }
+            for _ in 0..repeat {
+                if stream.write_all(&piece).is_err() {
+                    // The client aborted once the cap was exceeded.
+                    break;
+                }
+            }
+        });
+        (format!("http://{addr}/image"), handle)
+    }
+
+    #[test]
+    fn chunked_body_without_content_length_stops_at_size_cap() {
+        let piece = vec![0u8; 256 * 1024];
+        let repeat = (MAX_REMOTE_IMAGE_BYTES / piece.len()) + 2;
+        let (url, server) = spawn_one_shot_server(
+            "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\n\r\n".to_string(),
+            piece,
+            repeat,
+        );
+        let result = fetch_remote_image_blocking(&url);
+        let _ = server.join();
+        assert!(
+            matches!(result, Err(AssetFetchError::TooLarge)),
+            "expected TooLarge, got {:?}",
+            result.as_ref().map(|bytes| bytes.len())
+        );
+    }
+
+    #[test]
+    fn oversized_content_length_is_rejected_before_reading_body() {
+        let (url, server) = spawn_one_shot_server(
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                MAX_REMOTE_IMAGE_BYTES + 1
+            ),
+            Vec::new(),
+            0,
+        );
+        let result = fetch_remote_image_blocking(&url);
+        let _ = server.join();
+        assert!(matches!(result, Err(AssetFetchError::TooLarge)));
+    }
+
+    #[test]
+    fn streamed_small_image_body_is_accepted_intact() {
+        let mut body = b"\x89PNG\r\n\x1a\n".to_vec();
+        body.extend_from_slice(&[0xABu8; 2048]);
+        let (url, server) = spawn_one_shot_server(
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            ),
+            body.clone(),
+            1,
+        );
+        let result = fetch_remote_image_blocking(&url);
+        let _ = server.join();
+        assert_eq!(result.expect("small PNG stream accepted"), body);
     }
 }

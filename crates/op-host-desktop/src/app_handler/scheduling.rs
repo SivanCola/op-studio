@@ -74,6 +74,7 @@ impl DesktopApp {
         // starts occluded during launch), or while a streaming/drag worker is
         // active, wake at ~30 fps to retry presentation or animate progress.
         if self.last_painted_page.is_none()
+            || self.pending_render_context_init
             || self.current_chat.is_some()
             || self.current_design.is_some()
             || self.current_codegen.is_some()
@@ -160,6 +161,7 @@ impl DesktopApp {
 
     pub(crate) fn resume_time_needs_redraw(&self) -> bool {
         self.last_painted_page.is_none()
+            || self.pending_render_context_init
             || self.current_chat.is_some()
             || self.current_design.is_some()
             || self.current_codegen.is_some()
@@ -187,6 +189,8 @@ impl DesktopApp {
             || self.image_panel.is_pending()
             || self.brand_jobs.is_pending()
             || self.site_imports.is_pending()
+            || self.remote_images.is_pending()
+            || op_editor_ui::widgets::canvas_viewport_image::has_pending_remote_image_requests()
             || self.collab_avatars.is_pending()
             || op_editor_ui::collab_avatar_runtime::has_pending_collab_avatar_requests()
             || self.image_decodes.is_pending()
@@ -219,6 +223,7 @@ impl DesktopApp {
 
     pub(super) fn try_init_render_context(&mut self, event_loop: &ActiveEventLoop) -> bool {
         if self.renderer.is_some() {
+            self.pending_render_context_init = false;
             return true;
         }
         let Some(window) = self.window.as_ref() else {
@@ -234,6 +239,7 @@ impl DesktopApp {
             Ok(renderer) => {
                 self.dpi = renderer.dpi();
                 self.renderer = Some(renderer);
+                self.pending_render_context_init = false;
                 true
             }
             Err(err) if render_surface_not_ready(&err) => {
@@ -259,7 +265,8 @@ impl DesktopApp {
         }
     }
 
-    pub(super) fn defer_render_context_init(&self, event_loop: &ActiveEventLoop) {
+    pub(super) fn defer_render_context_init(&mut self, event_loop: &ActiveEventLoop) {
+        self.pending_render_context_init = true;
         if let Some(window) = self.window.as_ref() {
             let _ = window.request_inner_size(winit::dpi::LogicalSize::new(
                 INITIAL_VIEWPORT_W as f64,
@@ -287,5 +294,25 @@ mod tests {
         assert!(!render_surface_not_ready(&DesktopSurfaceError::WgpuGpu(
             op_host_native::GpuError::SurfaceLost
         )));
+    }
+
+    #[test]
+    fn pending_render_context_init_keeps_timed_redraws_and_wake_armed() {
+        let _guard = crate::agent_indicator_test_lock::LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        op_editor_core::agent_indicators::clear();
+        let mut app = crate::DesktopApp::new(None);
+        app.last_painted_page = Some(app.active_page_paint_identity());
+        app.host.set_now_ms(0);
+        assert!(
+            !app.resume_time_needs_redraw(),
+            "baseline idle document should not need a timed redraw"
+        );
+
+        app.pending_render_context_init = true;
+        assert!(app.resume_time_needs_redraw());
+        app.pending_render_context_init = false;
+        assert!(!app.resume_time_needs_redraw());
     }
 }

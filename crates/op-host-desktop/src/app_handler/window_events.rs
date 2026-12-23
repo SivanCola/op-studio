@@ -166,14 +166,22 @@ impl DesktopApp {
         } else if op_host_services::doc_io::is_supported_html_import(&path) {
             let _ = self.begin_html_import(path);
         } else if op_host_services::doc_io::is_supported_document(&path) {
-            if persistence::open_path(
-                &mut self.host,
-                path,
-                &mut self.current_path,
-                self.window.as_ref(),
-            ) {
-                self.mark_document_saved();
-                self.request_redraw(true);
+            match self.confirm_external_open(&path) {
+                crate::persistence_replace_guard::ExternalOpen::AlreadyOpen => {
+                    self.request_redraw(true);
+                }
+                crate::persistence_replace_guard::ExternalOpen::Keep => {}
+                crate::persistence_replace_guard::ExternalOpen::Replace => {
+                    if persistence::open_path(
+                        &mut self.host,
+                        path,
+                        &mut self.current_path,
+                        self.window.as_ref(),
+                    ) {
+                        self.mark_document_saved();
+                        self.request_redraw(true);
+                    }
+                }
             }
         } else {
             eprintln!(

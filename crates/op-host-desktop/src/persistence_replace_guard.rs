@@ -45,15 +45,41 @@ pub(crate) enum ExternalOpen {
 
 /// Guard an externally requested open (second-launch forward, Finder
 /// double-click) the same way File ▸ Open is guarded.
-pub(crate) fn confirm_external_open(
-    host: &mut WidgetHostNative,
-    current_path: &mut Option<PathBuf>,
-    window: Option<&winit::window::Window>,
+/// App-level open guard: drains any in-flight background save before the
+/// dirty check or a synchronous Save so an older worker can never finish
+/// writing over the newer save after the document is replaced.
+pub(crate) fn confirm_external_open_for_app(
+    app: &mut crate::DesktopApp,
     target: &Path,
 ) -> ExternalOpen {
-    confirm_external_open_with(host, current_path, window, target, |title, body| {
+    confirm_external_open_for_app_with(app, target, |title, body| {
         ask_yes_no_cancel(title, body, rfd::MessageLevel::Warning)
     })
+}
+
+fn confirm_external_open_for_app_with(
+    app: &mut crate::DesktopApp,
+    target: &Path,
+    ask: impl FnOnce(&str, &str) -> Option<Choice>,
+) -> ExternalOpen {
+    if app
+        .current_path
+        .as_deref()
+        .is_some_and(|current| same_file(current, target))
+    {
+        return ExternalOpen::AlreadyOpen;
+    }
+    app.host.commit_pending_input_pub();
+    if app.save_session.is_active() && !app.finish_background_saves() {
+        return ExternalOpen::Keep;
+    }
+    confirm_external_open_with(
+        &mut app.host,
+        &mut app.current_path,
+        app.window.as_ref(),
+        target,
+        ask,
+    )
 }
 
 fn confirm_external_open_with(
@@ -197,5 +223,54 @@ mod tests {
             });
         assert_eq!(outcome, ExternalOpen::AlreadyOpen);
         assert!(host.editor_state().is_dirty());
+    }
+
+    #[test]
+    fn app_external_open_drains_background_saves_before_asking() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("op-guard-drain-{}-{nanos}.op", std::process::id()));
+        let mut app = crate::DesktopApp::new(None);
+        app.current_path = Some(path.clone());
+        app.host.editor_state_mut().doc.name = Some("saved-in-background".into());
+        app.host.editor_state_mut().mark_document_changed();
+        assert_eq!(
+            app.save_session.enqueue(
+                app.host.editor_state(),
+                app.host.document_epoch(),
+                path.clone(),
+                false,
+                None,
+            ),
+            crate::save_session::EnqueueOutcome::Started
+        );
+        assert!(app.save_session.is_active());
+
+        let target =
+            path.with_file_name(format!("op-guard-target-{}-{nanos}.op", std::process::id()));
+        // Document stays dirty from the drained edit's perspective only if a
+        // newer edit lands after the background snapshot; choose Don't Save
+        // via the closure seam so no native dialog opens.
+        app.host.editor_state_mut().doc.name = Some("edited-after-snapshot".into());
+        app.host.editor_state_mut().mark_document_changed();
+        let mut asked = false;
+        let outcome = confirm_external_open_for_app_with(&mut app, &target, |_, _| {
+            asked = true;
+            Some(Choice::No)
+        });
+
+        assert!(!app.save_session.is_active(), "background worker drained");
+        assert!(asked, "unsaved newer edit still prompts after draining");
+        assert_eq!(outcome, ExternalOpen::Replace);
+        let saved =
+            op_host_services::doc_io::load_editor_state(&path, op_editor_core::Locale::EnUs)
+                .expect("background save persisted the file");
+        assert_eq!(saved.doc.name.as_deref(), Some("saved-in-background"));
+
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&target);
     }
 }
