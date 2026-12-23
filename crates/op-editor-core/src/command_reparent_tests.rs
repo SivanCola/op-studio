@@ -192,3 +192,35 @@ fn copy_node_accepts_a_childless_rectangle_container() {
         children.len() == 1 && matches!(children[0], PenNode::Text(_))
     }));
 }
+
+#[test]
+fn copy_node_rejects_overrides_that_replace_remapped_children() {
+    let doc: jian_ops_schema::PenDocument = serde_json::from_value(json!({
+        "version": "1.0",
+        "children": [
+            {
+                "type": "frame", "id": "source", "width": 100, "height": 100,
+                "children": [{"type": "rectangle", "id": "source-child", "width": 10, "height": 10}]
+            },
+            {
+                "type": "frame", "id": "other", "width": 100, "height": 100,
+                "children": [{"type": "rectangle", "id": "other-child", "width": 10, "height": 10}]
+            }
+        ]
+    }))
+    .unwrap();
+    let mut state = crate::EditorState::from_document(doc);
+    let before = serde_json::to_value(&state.doc).unwrap();
+
+    assert!(!state.apply(EditorCommand::CopyNode {
+        node_id: id("source"),
+        target_parent: NodeId::NONE,
+        overrides_json: Some(
+            r#"{"children":[{"type":"rectangle","id":"other-child","width":5,"height":5}]}"#.into(),
+        ),
+        page_id: None,
+    }));
+
+    assert_eq!(serde_json::to_value(&state.doc).unwrap(), before);
+    assert_eq!(state.find_duplicate_id(), None);
+}

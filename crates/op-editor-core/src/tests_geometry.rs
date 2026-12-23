@@ -423,3 +423,25 @@ fn selection_bounds_unions_multiple_nodes() {
         }
     );
 }
+
+#[test]
+fn commit_property_edit_rejects_non_finite_coordinates_and_sizes() {
+    let mut s = state_with(vec![rect("n1", "A", 10.0, 20.0, 50.0, 60.0)]);
+    s.set_single_selection(NodeId::new("n1"));
+    let before = serde_json::to_value(s.selected_node().expect("selected node")).unwrap();
+
+    for focus in [
+        PropertyFocus::PositionX,
+        PropertyFocus::PositionY,
+        PropertyFocus::Rotation,
+        PropertyFocus::SizeW,
+        PropertyFocus::SizeH,
+    ] {
+        for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            assert!(!s.commit_property_edit(focus, value));
+        }
+    }
+
+    let after = serde_json::to_value(s.selected_node().expect("selected node")).unwrap();
+    assert_eq!(after, before);
+}

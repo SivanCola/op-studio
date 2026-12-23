@@ -163,3 +163,29 @@ fn patch_node_data_rebuilds_a_same_id_leaf_as_another_leaf_type() {
     assert!(canonical.get("content").is_none());
     assert!(canonical.get("fontSize").is_none());
 }
+
+#[test]
+fn patch_node_data_rejects_id_changes_and_preserves_matching_id() {
+    let mut s = state_with(vec![
+        rect("n1", "One", 0.0, 0.0, 10.0, 10.0),
+        rect("n2", "Two", 20.0, 20.0, 10.0, 10.0),
+    ]);
+    let before = serde_json::to_value(&s.doc).unwrap();
+
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: r#"{"id":"n2","name":"Hijacked"}"#.into(),
+        page_id: None,
+    }));
+    assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
+    assert_eq!(s.find_duplicate_id(), None);
+
+    assert!(s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: r#"{"id":"n1","name":"Renamed"}"#.into(),
+        page_id: None,
+    }));
+    let renamed = find_node(s.active_children(), &id("n1")).unwrap();
+    assert_eq!(renamed.id_str(), "n1");
+    assert_eq!(renamed.base().name.as_deref(), Some("Renamed"));
+}

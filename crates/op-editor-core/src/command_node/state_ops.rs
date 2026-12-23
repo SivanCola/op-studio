@@ -149,11 +149,20 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        let Ok(serde_json::Value::Object(patch)) =
+        let Ok(serde_json::Value::Object(mut patch)) =
             serde_json::from_str::<serde_json::Value>(patch_json)
         else {
             return false;
         };
+        if let Some(patched_id) = patch.get("id") {
+            // Node ids are immutable through PatchNodeData: a mismatched id
+            // would either collide with another node or leave slot and id
+            // out of sync.
+            if patched_id.as_str() != Some(node_id.as_str()) {
+                return false;
+            }
+            patch.remove("id");
+        }
         let Some(current) = walkers::find_node(self.active_children(), node_id) else {
             return false;
         };
@@ -169,7 +178,7 @@ impl EditorState {
         let Ok(replacement) = serde_json::from_value::<PenNode>(value) else {
             return false;
         };
-        if replacement.id_str().is_empty() {
+        if replacement.id_str() != node_id.as_str() {
             return false;
         }
         let mut slot = Some(replacement);

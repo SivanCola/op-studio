@@ -85,6 +85,11 @@ pub(super) fn apply_copy_overrides(node: &mut PenNode, overrides_json: Option<&s
     else {
         return false;
     };
+    // Overriding `children` would replace the freshly remapped subtree with
+    // caller-supplied ids that can collide with live document nodes.
+    if overrides.contains_key("children") {
+        return false;
+    }
     overrides.remove("id");
 
     let Ok(mut node_value) = serde_json::to_value(&*node) else {
