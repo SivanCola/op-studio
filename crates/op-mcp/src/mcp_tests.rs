@@ -458,3 +458,30 @@ fn run_stdio_with_applier_contains_a_panicking_tool_and_keeps_serving() {
         "{out}"
     );
 }
+
+#[test]
+fn run_stdio_with_applier_answers_truncated_line_with_recovered_id() {
+    use std::io::{BufReader, Cursor};
+    let r = ToolRegistry::default();
+    let truncated = b"{\"jsonrpc\":\"2.0\",\"id\":88,\"method\":\"tools/call\",\"params\":{\"name\":\"delete_selected\",\"arguments\":{,}}\n";
+    // Second line is valid JSON-RPC framing but truncated inside params.
+    let mut input = Vec::new();
+    input.extend_from_slice(b"{\"jsonrpc\":\"2.0\",\"id\":77,\"method\":\"tools/call\",\"params\":{\"name\":\"delete_sel\n");
+    input.extend_from_slice(truncated);
+    let mut reader = BufReader::new(Cursor::new(input));
+    let mut writer: Vec<u8> = Vec::new();
+    run_stdio_with_applier(&r, &mut reader, &mut writer, |_, _| {
+        panic!("malformed calls must never reach the applier")
+    })
+    .unwrap();
+    let out = String::from_utf8(writer).unwrap();
+    let lines: Vec<serde_json::Value> = out
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("each response line is valid JSON"))
+        .collect();
+    assert_eq!(lines.len(), 2, "both malformed lines get replies: {out}");
+    assert_eq!(lines[0]["id"], serde_json::json!(77));
+    assert_eq!(lines[0]["error"]["code"], serde_json::json!(-32_602));
+    assert_eq!(lines[1]["id"], serde_json::json!(88));
+    assert_eq!(lines[1]["error"]["code"], serde_json::json!(-32_602));
+}

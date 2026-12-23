@@ -95,3 +95,56 @@ fn genuinely_missing_legacy_params_still_means_empty_arguments() {
     assert_eq!(call.tool, "delete_selected");
     assert!(call.arguments.is_empty());
 }
+
+#[test]
+fn malformed_comma_only_arguments_body_is_rejected() {
+    for bad in [
+        r#"{"id":1,"method":"tools/call","params":{"name":"delete_selected","arguments":{,}}}"#,
+        r#"{"id":1,"method":"tools/call","params":{"name":"delete_selected","arguments":{,,"a":1}}}"#,
+        r#"{"id":1,"method":"delete_selected","params":{,}}"#,
+        r#"{"id":1,"method":"delete_selected","params":{"a":,}}"#,
+    ] {
+        assert!(parse_tool_call(bad).is_none(), "must reject {bad}");
+    }
+    // A genuinely empty arguments object is still accepted.
+    let ok = parse_tool_call(
+        r#"{"id":1,"method":"tools/call","params":{"name":"delete_selected","arguments":{}}}"#,
+    )
+    .expect("empty arguments object remains valid");
+    assert_eq!(ok.tool, "delete_selected");
+    assert!(ok.arguments.is_empty());
+}
+
+#[test]
+fn extract_request_id_recovers_id_before_later_truncation_only() {
+    for (line, expected) in [
+        (
+            r#"{"jsonrpc":"2.0","id":77,"method":"tools/call","params":{"name":"delete_sel"#,
+            Some(RequestId::Num(77)),
+        ),
+        (
+            r#"{"id":"req-trunc","method":"tools/call","params":{"arguments":{"x":1"#,
+            Some(RequestId::Str("req-trunc".into())),
+        ),
+        (
+            r#"{"id":"early","method":"tools/call","params":{"name":"t","arguments":"#,
+            Some(RequestId::Str("early".into())),
+        ),
+        // `id` itself is truncated or unterminated -> cannot recover.
+        (r#"{"id":"unterminated,"#, None),
+        (
+            r#"{"id":#, None),
+        (r#"{"id":"unterminated"#,
+            None,
+        ),
+        // `id` sits inside an unclosed nested object, never at depth 0 -> None.
+        (r#"{"params":{"arguments":{"id":99},"name":"foo"#, None),
+    ] {
+        assert_eq!(extract_request_id(line), expected, "line: {line}");
+    }
+    // Full tool parsing must STILL reject the truncated line.
+    assert!(parse_tool_call(
+        r#"{"jsonrpc":"2.0","id":77,"method":"tools/call","params":{"name":"delete_sel"#
+    )
+    .is_none());
+}
