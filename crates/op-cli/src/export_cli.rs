@@ -171,17 +171,41 @@ pub(crate) fn map_export(flags: &Flags) -> Result<Command, CliError> {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn run_export(
     port: u16,
     token: &str,
     item_id: Option<&str>,
+    selection: bool,
     output: &str,
     format: &str,
     scale: Option<&str>,
     motion: Option<&MotionExportFlags>,
 ) -> Result<String, CliError> {
+    let arguments = export_item_arguments(item_id, selection, format, scale, motion)?;
+    let response = post(
+        port,
+        token,
+        &tool_call_body("export_item", &Value::Object(arguments).to_string()),
+    )?;
+    write_export_response(&response, Path::new(output))
+}
+
+/// Build the `export_item` argument map. `selection` explicitly selects the
+/// Live Canvas selection target (the tool treats an omitted `itemId` as the
+/// current selection and also accepts `selection: true`); it must never fall
+/// back to an arbitrary `itemId`.
+pub(crate) fn export_item_arguments(
+    item_id: Option<&str>,
+    selection: bool,
+    format: &str,
+    scale: Option<&str>,
+    motion: Option<&MotionExportFlags>,
+) -> Result<serde_json::Map<String, Value>, CliError> {
     let mut arguments = serde_json::Map::new();
-    if let Some(item_id) = item_id {
+    if selection {
+        arguments.insert("selection".into(), Value::Bool(true));
+    } else if let Some(item_id) = item_id {
         arguments.insert("itemId".into(), Value::String(item_id.into()));
     }
     arguments.insert("format".into(), Value::String(format.into()));
@@ -194,12 +218,7 @@ pub(crate) fn run_export(
     if let Some(motion) = motion {
         arguments.extend(motion.arguments());
     }
-    let response = post(
-        port,
-        token,
-        &tool_call_body("export_item", &Value::Object(arguments).to_string()),
-    )?;
-    write_export_response(&response, Path::new(output))
+    Ok(arguments)
 }
 
 pub(crate) fn map_export_deck(flags: &Flags) -> Result<Command, CliError> {

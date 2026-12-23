@@ -395,3 +395,40 @@ fn lottie_export_uses_the_motion_flags_and_json_destination() {
     assert_eq!(motion.arguments()["fps"], serde_json::json!(24));
     assert_eq!(motion.arguments()["durationMs"], serde_json::json!(5000));
 }
+
+#[test]
+fn selection_flag_is_forwarded_into_export_item_tool_arguments() {
+    let parsed = parse_args(&args(&[
+        "export",
+        "--selection",
+        "--output",
+        "/tmp/sel.png",
+        "--format",
+        "png",
+    ]))
+    .expect("parse --selection export");
+    let Command::Export {
+        item_id,
+        selection,
+        format,
+        ..
+    } = parsed.command
+    else {
+        panic!("expected export command");
+    };
+    assert_eq!(item_id, None);
+    assert!(selection);
+
+    let map = export_cli::export_item_arguments(item_id.as_deref(), selection, &format, None, None)
+        .expect("build export arguments");
+    assert_eq!(map.get("selection"), Some(&serde_json::json!(true)));
+    assert!(
+        map.get("itemId").is_none(),
+        "selection export must omit itemId"
+    );
+    assert_eq!(map.get("format"), Some(&serde_json::json!("png")));
+
+    // Also explicit selection=true even if a caller passed a stale item id.
+    let map = export_cli::export_item_arguments(Some("stale"), true, "png", None, None).unwrap();
+    assert!(map.get("itemId").is_none());
+}

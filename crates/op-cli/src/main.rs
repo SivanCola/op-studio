@@ -162,7 +162,7 @@ fn run(args: &[String]) -> Result<String, CliError> {
         )?,
         Command::Export {
             item_id,
-            selection: _,
+            selection,
             output,
             format,
             scale,
@@ -171,6 +171,7 @@ fn run(args: &[String]) -> Result<String, CliError> {
             target_port,
             &target_token,
             item_id.as_deref(),
+            selection,
             &output,
             &format,
             scale.as_deref(),
