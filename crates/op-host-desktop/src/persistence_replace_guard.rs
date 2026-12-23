@@ -57,7 +57,17 @@ pub(crate) fn confirm_external_open_for_app(
     })
 }
 
-fn confirm_external_open_for_app_with(
+/// Drain in-flight background saves (and commit pending text drafts) before
+/// a document replacement checks dirtiness or performs a synchronous save.
+pub(crate) fn drain_before_replace_for_app(app: &mut crate::DesktopApp) -> bool {
+    app.host.commit_pending_input_pub();
+    if app.save_session.is_active() && !app.finish_background_saves() {
+        return false;
+    }
+    true
+}
+
+pub(crate) fn confirm_external_open_for_app_with(
     app: &mut crate::DesktopApp,
     target: &Path,
     ask: impl FnOnce(&str, &str) -> Option<Choice>,
@@ -69,8 +79,7 @@ fn confirm_external_open_for_app_with(
     {
         return ExternalOpen::AlreadyOpen;
     }
-    app.host.commit_pending_input_pub();
-    if app.save_session.is_active() && !app.finish_background_saves() {
+    if !drain_before_replace_for_app(app) {
         return ExternalOpen::Keep;
     }
     confirm_external_open_with(
@@ -272,5 +281,191 @@ mod tests {
 
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_file(&target);
+    }
+}
+
+#[cfg(test)]
+mod app_replace_tests {
+    use super::*;
+    use crate::save_session::EnqueueOutcome;
+
+    fn temp_op_path(tag: &str) -> PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        std::env::temp_dir().join(format!("op-guard-{tag}-{}-{nanos}.op", std::process::id()))
+    }
+
+    fn start_background_snapshot_save(app: &mut crate::DesktopApp, path: &Path) {
+        app.host.editor_state_mut().doc.name = Some("snapshot-name".into());
+        app.host.editor_state_mut().mark_document_changed();
+        assert_eq!(
+            app.save_session.enqueue(
+                app.host.editor_state(),
+                app.host.document_epoch(),
+                path.to_path_buf(),
+                false,
+                None,
+            ),
+            EnqueueOutcome::Started
+        );
+        assert!(app.save_session.is_active());
+    }
+
+    #[test]
+    fn ordinary_replace_drains_background_save_and_skips_prompt_when_clean_after_drain() {
+        let path = temp_op_path("clean-after-drain");
+        let mut app = crate::DesktopApp::new(None);
+        app.current_path = Some(path.clone());
+        start_background_snapshot_save(&mut app, &path);
+
+        let ok = drain_before_replace_for_app(&mut app)
+            && confirm_replace_with(
+                &mut app.host,
+                &mut app.current_path,
+                app.window.as_ref(),
+                |_, _| panic!("drained clean document must not prompt"),
+            );
+        assert!(ok);
+        assert!(!app.save_session.is_active(), "worker drained");
+        assert!(
+            !app.host.editor_state().is_dirty(),
+            "saved baseline advanced"
+        );
+        assert!(path.exists(), "snapshot written to disk");
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn ordinary_replace_yes_saves_newer_edits_after_drain_without_stale_overwrite() {
+        let path = temp_op_path("yes-after-drain");
+        let mut app = crate::DesktopApp::new(None);
+        app.current_path = Some(path.clone());
+        start_background_snapshot_save(&mut app, &path);
+        // A newer edit lands after the worker snapshot was taken.
+        app.host.editor_state_mut().doc.name = Some("newer-edit".into());
+        app.host.editor_state_mut().mark_document_changed();
+
+        let mut asked = false;
+        let ok = drain_before_replace_for_app(&mut app)
+            && confirm_replace_with(
+                &mut app.host,
+                &mut app.current_path,
+                app.window.as_ref(),
+                |_, _| {
+                    asked = true;
+                    Some(Choice::Yes)
+                },
+            );
+        assert!(ok);
+        assert!(asked, "still dirty after drain, so user chose Yes");
+        assert!(!app.save_session.is_active(), "no background worker left");
+
+        let saved =
+            op_host_services::doc_io::load_editor_state(&path, op_editor_core::Locale::EnUs)
+                .expect("synchronously saved file loads");
+        assert_eq!(saved.doc.name.as_deref(), Some("newer-edit"));
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn run_file_action_new_drains_background_save_before_confirm_replace() {
+        let path = temp_op_path("run-action-drain");
+        let mut app = crate::DesktopApp::new(None);
+        app.current_path = Some(path.clone());
+        start_background_snapshot_save(&mut app, &path);
+
+        // FileAction::New prompts if dirty; after the drain the saved baseline
+        // catches up so New proceeds without any native dialog and replaces.
+        let outcome = app.run_file_action(op_editor_core::editor_ui_state::FileAction::New);
+        assert_eq!(outcome, op_host_services::doc_io::ActionOutcome::Saved);
+        assert!(
+            !app.save_session.is_active(),
+            "worker drained by run_file_action"
+        );
+        assert_eq!(app.current_path, None);
+        assert!(path.exists(), "background save reached disk before New");
+
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn dropped_html_and_zip_imports_prompt_and_cancel_keeps_dirty_document() {
+        for extension in ["html", "zip"] {
+            let current = temp_op_path("drop-current");
+            let mut app = crate::DesktopApp::new(None);
+            app.current_path = Some(current.clone());
+            app.host.editor_state_mut().doc.name = Some("dirty-edit".into());
+            app.host.editor_state_mut().mark_document_changed();
+            let revision = app.host.editor_state().revision;
+
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos();
+            let drop_path = std::env::temp_dir().join(format!(
+                "op-drop-import-{}-{nanos}.{extension}",
+                std::process::id()
+            ));
+            let target = drop_path.clone();
+            let mut prompted = false;
+            let started = app.begin_html_import_with(drop_path, |app, target_arg| {
+                assert_eq!(target_arg, target.as_path());
+                confirm_external_open_for_app_with(app, target_arg, |_, _| {
+                    prompted = true;
+                    Some(Choice::Cancel)
+                })
+            });
+
+            assert!(!started, ".{extension} import aborted on Cancel");
+            assert!(prompted, "dirty document prompted for .{extension}");
+            assert!(
+                app.current_html_import.is_none(),
+                "no import session started"
+            );
+            assert_eq!(app.host.editor_state().revision, revision);
+            assert!(app.host.editor_state().is_dirty(), "edits preserved");
+            assert_eq!(app.current_path, Some(current));
+        }
+    }
+
+    #[test]
+    fn dropped_figma_import_prompts_before_spawning_worker() {
+        let dir = std::env::temp_dir().join(format!("op-fig-drop-guard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create temp dir");
+        // Unique file stem so no adjacent .op exists and prompt_output_mode
+        // picks CreateFixed without opening a native overwrite dialog.
+        let fig_path = dir.join("dropped-untitled-fixture.fig");
+        let mut app = crate::DesktopApp::new(None);
+        app.host.editor_state_mut().doc.name = Some("dirty-fig-target".into());
+        app.host.editor_state_mut().mark_document_changed();
+        let revision = app.host.editor_state().revision;
+
+        let mut prompted = false;
+        let started = app.begin_figma_import_with(fig_path, |app, target| {
+            confirm_external_open_for_app_with(app, target, |_, _| {
+                prompted = true;
+                Some(Choice::Cancel)
+            })
+        });
+        assert!(!started, "Cancel aborts the .fig import before spawn");
+        assert!(prompted, "dirty document prompted for .fig drop");
+        assert!(app.current_figma_import.is_none());
+        assert_eq!(app.host.editor_state().revision, revision);
+        assert!(app.host.editor_state().is_dirty());
+
+        // Don't Save consent allows the background import to start.
+        let started = app
+            .begin_figma_import_with(dir.join("dropped-untitled-fixture-2.fig"), |app, target| {
+                confirm_external_open_for_app_with(app, target, |_, _| Some(Choice::No))
+            });
+        assert!(started, "Don't Save proceeds with the import");
+        crate::figma_import_session::cancel(&mut app.host, &mut app.current_figma_import);
+        assert!(app.current_figma_import.is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

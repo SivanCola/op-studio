@@ -87,35 +87,25 @@ impl DesktopApp {
                 outcome == op_host_services::doc_io::ActionOutcome::Noop
             }
             A::New => {
-                if persistence::run_action(
-                    op_editor_core::editor_ui_state::FileAction::New,
-                    &mut self.host,
-                    &mut self.current_path,
-                    self.window.as_ref(),
-                ) == op_host_services::doc_io::ActionOutcome::Saved
+                if self.run_file_action(op_editor_core::editor_ui_state::FileAction::New)
+                    == op_host_services::doc_io::ActionOutcome::Saved
                 {
                     self.mark_document_saved();
                 }
                 true
             }
             A::Open => {
-                let ok = persistence::handle_open(
-                    &mut self.host,
-                    &mut self.current_path,
-                    self.window.as_ref(),
-                );
+                let ok = self.run_file_action(op_editor_core::editor_ui_state::FileAction::Open)
+                    == op_host_services::doc_io::ActionOutcome::Saved;
                 if ok {
                     self.mark_document_saved();
                 }
                 ok
             }
             A::OpenRecent(i) => {
-                let opened = persistence::run_action(
-                    op_editor_core::editor_ui_state::FileAction::OpenRecent(i),
-                    &mut self.host,
-                    &mut self.current_path,
-                    self.window.as_ref(),
-                ) == op_host_services::doc_io::ActionOutcome::Saved;
+                let opened = self
+                    .run_file_action(op_editor_core::editor_ui_state::FileAction::OpenRecent(i))
+                    == op_host_services::doc_io::ActionOutcome::Saved;
                 if opened {
                     self.mark_document_saved();
                 }

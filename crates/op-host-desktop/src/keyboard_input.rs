@@ -321,12 +321,8 @@ impl DesktopApp {
                 } else {
                     match lower.as_str() {
                         "n" if home_visible => {
-                            let outcome = persistence::run_action(
-                                op_editor_core::editor_ui_state::FileAction::New,
-                                &mut self.host,
-                                &mut self.current_path,
-                                self.window.as_ref(),
-                            );
+                            let outcome = self
+                                .run_file_action(op_editor_core::editor_ui_state::FileAction::New);
                             consumed = outcome == op_host_services::doc_io::ActionOutcome::Saved;
                             if consumed {
                                 self.mark_document_saved();
@@ -341,11 +337,9 @@ impl DesktopApp {
                         }
                         "o" => {
                             self.host.commit_variable_row_focus_if_any_pub();
-                            consumed = persistence::handle_open(
-                                &mut self.host,
-                                &mut self.current_path,
-                                self.window.as_ref(),
-                            );
+                            consumed = self
+                                .run_file_action(op_editor_core::editor_ui_state::FileAction::Open)
+                                == op_host_services::doc_io::ActionOutcome::Saved;
                             if consumed {
                                 self.mark_document_saved();
                             }
