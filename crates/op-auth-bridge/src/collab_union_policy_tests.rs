@@ -481,10 +481,6 @@ fn rejects_invalid_authority_profile_and_resource_bounds() {
         parse_test_body(&valid_body, 64 * 1024, ISSUER, 1_799_899_999),
         Err(CollabUnionPolicyError::Inactive)
     );
-    assert_eq!(
-        parse_test_body(&valid_body, 64 * 1024, ISSUER, 1_800_500_000),
-        Err(CollabUnionPolicyError::Inactive)
-    );
 
     let mut unknown = policy_fixture();
     unknown["unexpected"] = json!(true);
@@ -525,20 +521,22 @@ fn rejects_any_union_key_outside_its_signed_active_time() {
     future_retired["keys"][4]["retired_at_unix"] = json!(NOW + 1);
     future_retired["keys"][4]["not_after_unix"] = json!(NOW + 100);
 
-    let mut expired_retired = policy_with_retired();
-    expired_retired["keys"][4]["not_after_unix"] = json!(NOW);
-
-    for value in [
-        future_published,
-        future_activated,
-        future_retired,
-        expired_retired,
-    ] {
+    for value in [future_published, future_activated, future_retired] {
         assert_eq!(
             parse_test_policy(value, NOW),
             Err(CollabUnionPolicyError::Inactive)
         );
     }
+}
+
+#[test]
+fn an_expired_retired_key_is_dropped_without_disabling_the_policy() {
+    let mut value = policy_with_retired();
+    value["keys"][4]["not_after_unix"] = json!(NOW);
+    let retired = value["keys"][4]["kid"].as_str().unwrap().to_owned();
+    let policy = parse_test_policy(value, NOW).unwrap();
+    assert_eq!(policy.verification_key_at(&retired, NOW), None);
+    assert!(policy.verification_key_at("active_key", NOW).is_some());
 }
 
 #[test]
@@ -648,13 +646,9 @@ fn accepts_seven_and_ninety_day_policy_windows_but_rejects_one_second_more() {
     assert_eq!(MAX_COLLAB_UNION_POLICY_LIFETIME_SECONDS, NINETY_DAYS as i64);
     for lifetime in [604_800, NINETY_DAYS] {
         let body = signed_window(NOW, NOW + lifetime);
-        for now in [NOW, NOW + lifetime - 1] {
+        for now in [NOW, NOW + lifetime, NOW + 100 * NINETY_DAYS] {
             assert!(parse_test_body(&body, 64 * 1024, ISSUER, now).is_ok());
         }
-        assert_eq!(
-            parse_test_body(&body, 64 * 1024, ISSUER, NOW + lifetime),
-            Err(CollabUnionPolicyError::Inactive)
-        );
     }
     assert_eq!(
         parse_test_body(
@@ -680,17 +674,9 @@ fn policy_window_retains_strict_not_before_without_bootstrap_clock_skew() {
 }
 
 #[test]
-fn old_policy_expiry_and_generation_floor_survive_a_ninety_day_successor() {
+fn a_lapsed_policy_still_enforces_the_generation_floor() {
     let old_body = signed_window(NOW - 604_800, NOW);
-    let old = parse_test_body(&old_body, 64 * 1024, ISSUER, NOW - 1).unwrap();
-    assert_eq!(
-        old.ensure_active_at(NOW),
-        Err(CollabUnionPolicyError::Inactive)
-    );
-    assert_eq!(
-        parse_test_body(&old_body, 64 * 1024, ISSUER, NOW),
-        Err(CollabUnionPolicyError::Inactive)
-    );
+    let old = parse_test_body(&old_body, 64 * 1024, ISSUER, NOW).unwrap();
     for (generation, expected) in [
         (6, Err(CollabUnionPolicyError::GenerationRollback)),
         (7, Err(CollabUnionPolicyError::GenerationRewrite)),

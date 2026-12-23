@@ -115,7 +115,7 @@ fn signed_policy_cache_uses_only_eligible_keys_and_preserves_etag_refresh() {
 }
 
 #[test]
-fn cached_policy_expiry_forces_refresh_and_still_fails_closed_on_304() {
+fn cached_policy_stays_usable_past_its_signed_deadline() {
     let state = Arc::new(Mutex::new(FetchState {
         responses: VecDeque::from([
             modified(policy_body()),
@@ -138,13 +138,16 @@ fn cached_policy_expiry_forces_refresh_and_still_fails_closed_on_304() {
         .policy_verification_key("cn-active", cache_now, NOW)
         .unwrap();
 
-    assert_eq!(
-        cache.policy_verification_key(
-            "cn-active",
-            cache_now + Duration::from_secs(1),
-            1_800_500_000
-        ),
-        Err(CollabJwksError::Policy(CollabUnionPolicyError::Inactive))
-    );
-    assert_eq!(state.lock().unwrap().requests.len(), 2);
+    // Past `not_after_unix`: first from the fresh cache, then after a 304.
+    for (elapsed, requests) in [(1, 1), (3_600, 2)] {
+        assert_eq!(
+            cache.policy_verification_key(
+                "cn-active",
+                cache_now + Duration::from_secs(elapsed),
+                1_800_500_000
+            ),
+            Ok(active_key())
+        );
+        assert_eq!(state.lock().unwrap().requests.len(), requests);
+    }
 }

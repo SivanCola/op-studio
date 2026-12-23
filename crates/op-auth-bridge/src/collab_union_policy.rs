@@ -200,19 +200,21 @@ impl CollabUnionPolicy {
         Ok(())
     }
 
+    /// A signed policy does not expire: `not_after_unix` stays in the signed
+    /// bytes for wire compatibility but is not enforced, so collaboration never
+    /// depends on someone re-signing an unchanged key set. A key is withdrawn by
+    /// publishing a higher generation, or by its own retirement deadline, which
+    /// `verification_key_at` enforces for that key alone.
     pub(crate) fn ensure_active_at(
         &self,
         now_unix_seconds: u64,
     ) -> Result<(), CollabUnionPolicyError> {
         let now = i64::try_from(now_unix_seconds).map_err(|_| CollabUnionPolicyError::Inactive)?;
-        if self.not_before_unix > now || self.not_after_unix <= now {
+        if self.not_before_unix > now {
             return Err(CollabUnionPolicyError::Inactive);
         }
         if self.verification_keys.values().any(|key| {
-            key.published_at_unix > now
-                || key.activated_at_unix > now
-                || key.retired_at_unix > now
-                || (key.not_after_unix != 0 && key.not_after_unix <= now)
+            key.published_at_unix > now || key.activated_at_unix > now || key.retired_at_unix > now
         }) {
             return Err(CollabUnionPolicyError::Inactive);
         }
