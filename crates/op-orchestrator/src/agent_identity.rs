@@ -84,8 +84,10 @@ pub fn assign_agent_identities_with_primary(
     }
     let mut out = vec![primary.clone()];
     let mut i: usize = 0;
-    // Phase 1: collect identities with distinct badge colours (up to the
-    // palette size or `count`), stopping as soon as colours are exhausted.
+    // Phase 1: collect identities with distinct badge colours AND unused names
+    // (up to the palette size or `count`). Primary's name can come from a
+    // different seed offset than its colour, so colour-only checks are not
+    // enough to keep names distinct.
     let max_attempts = AGENT_NAMES.len() * AGENT_COLORS.len() + 1;
     while out.len() < count && out.len() < AGENT_COLORS.len() && i < max_attempts {
         let candidate = AgentIdentity {
@@ -93,7 +95,10 @@ pub fn assign_agent_identities_with_primary(
             name: AGENT_NAMES[i % AGENT_NAMES.len()].to_string(),
         };
         i += 1;
-        if out.iter().any(|existing| existing.color == candidate.color) {
+        if out
+            .iter()
+            .any(|existing| existing.color == candidate.color || existing.name == candidate.name)
+        {
             continue;
         }
         out.push(candidate);
@@ -259,6 +264,31 @@ mod tests {
                             ids[i].name, ids[j].name,
                             "duplicate name at {i}/{j} for count={count}"
                         );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn all_72_color_name_primaries_have_unique_names_up_to_twelve() {
+        for color in AGENT_COLORS {
+            for name in AGENT_NAMES {
+                let primary = AgentIdentity {
+                    color: color.to_string(),
+                    name: name.to_string(),
+                };
+                for count in 1..=12usize {
+                    let ids = assign_agent_identities_with_primary(primary.clone(), count);
+                    assert_eq!(ids.len(), count, "count={count}");
+                    assert_eq!(ids[0], primary);
+                    for i in 0..count {
+                        for j in (i + 1)..count {
+                            assert_ne!(
+                                ids[i].name, ids[j].name,
+                                "duplicate name at {i}/{j} for primary={color}/{name} count={count}"
+                            );
+                        }
                     }
                 }
             }
