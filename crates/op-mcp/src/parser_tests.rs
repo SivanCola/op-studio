@@ -68,3 +68,30 @@ fn params_preceding_method_or_id_in_wire_order_still_resolves_top_level_fields()
     assert_eq!(call.id, RequestId::Num(42));
     assert_eq!(extract_request_id(line), Some(RequestId::Num(42)));
 }
+
+#[test]
+fn truncated_or_malformed_params_are_rejected_not_treated_as_missing() {
+    assert!(
+        parse_tool_call(r#"{"id":1,"method":"delete_selected","params":{"#).is_none(),
+        "unterminated params object must not execute with empty args"
+    );
+    for bad in [
+        r#"{"id":1,"method":"delete_selected","params":"#,
+        r#"{"id":1,"method":"delete_selected","params":{"a":[1,2}"#,
+        r#"{"id":1,"method":"delete_selected","params":{"a":"unterminated}}"#,
+        r#"{"id":1,"method":"delete_selected","params":{"node_id":"42"}"#,
+        r#"{"id":1,"method":"delete_selected","params":null}"#,
+        r#"{"id":1,"method":"delete_selected","params":42}"#,
+        r#"{"id":1,"method":"delete_selected","params":{"a":1,}}"#,
+        r#"{"id":1,"method":"tools/call","params":{"name":"delete_selected","arguments":{"#,
+    ] {
+        assert!(parse_tool_call(bad).is_none(), "must reject {bad}");
+    }
+}
+
+#[test]
+fn genuinely_missing_legacy_params_still_means_empty_arguments() {
+    let call = parse_tool_call(r#"{"id":1,"method":"delete_selected"}"#).expect("omitted params");
+    assert_eq!(call.tool, "delete_selected");
+    assert!(call.arguments.is_empty());
+}
