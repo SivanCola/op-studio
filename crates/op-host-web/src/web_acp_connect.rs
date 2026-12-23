@@ -72,7 +72,12 @@ pub(crate) fn drain_pending_acp_agent_connect<C: RepaintContext + 'static>(inner
             let _ = b.repaint();
         }
     });
-    if !crate::live_sync::post_json(&format!("{base}/api/acp/connect"), &body, Some(on_response)) {
+    if !crate::live_sync::post_json_with_timeout(
+        &format!("{base}/api/acp/connect"),
+        &body,
+        Some(on_response),
+        crate::live_sync::DAEMON_FETCH_TIMEOUT_MS,
+    ) {
         let mut b = inner.borrow_mut();
         apply_acp_agent_connect_error(
             b.host_mut().editor_state_mut(),

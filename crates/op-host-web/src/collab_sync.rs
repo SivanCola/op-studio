@@ -467,7 +467,12 @@ fn maybe_push_presence<C: RepaintContext + 'static>(inner: &Rc<RefCell<C>>, base
     };
     LAST_PRESENCE_MS.set(now);
     LAST_PRESENCE_POINT.set(cursor);
-    let _ = live_sync::post_json(&format!("{base}{}", collab_routes::PRESENCE), &body, None);
+    let _ = live_sync::post_json_with_timeout(
+        &format!("{base}{}", collab_routes::PRESENCE),
+        &body,
+        None,
+        live_sync::DAEMON_FETCH_TIMEOUT_MS,
+    );
 }
 
 fn now_ms_f64() -> f64 {

@@ -199,10 +199,11 @@ pub(super) fn open_recent_document<C: RepaintContext + 'static>(inner: &InnerRc<
         b.host_mut().mark_editor_state_dirty();
         let _ = b.repaint();
     });
-    if !crate::live_sync::post_json(
+    if !crate::live_sync::post_json_with_timeout(
         &format!("{base}/api/file/open-recent"),
         &body,
         Some(on_response),
+        crate::live_sync::DAEMON_FETCH_TIMEOUT_MS,
     ) {
         console_warn("open recent request could not start");
     }

@@ -132,7 +132,10 @@ pub(crate) fn begin_login_now() {
     PENDING_POPUP.with(|slot| *slot.borrow_mut() = opened);
     POPUP_NAVIGATED.set(false);
     BEGIN_INFLIGHT.set(true);
-    let ok = live_sync::post_json(
+    // Bound login-begin with the 15 s daemon timeout: `loadend` fires on
+    // timeout and releases `BEGIN_INFLIGHT` so a hung login-start cannot
+    // suppress status polls (and latch the flag) forever.
+    let ok = live_sync::post_json_with_timeout(
         &format!("{base}{}", auth_routes::LOGIN_BEGIN),
         "{}",
         Some(Rc::new(move |body: String| {
@@ -154,6 +157,7 @@ pub(crate) fn begin_login_now() {
                 }
             }
         })),
+        live_sync::DAEMON_FETCH_TIMEOUT_MS,
     );
     if !ok {
         BEGIN_INFLIGHT.set(false);
@@ -308,7 +312,12 @@ fn drain_actions<C: RepaintContext + 'static>(inner: &Rc<RefCell<C>>, base: &str
                 auth_routes::LOGOUT
             }
         };
-        let _ = live_sync::post_json(&format!("{base}{path}"), "{}", None);
+        let _ = live_sync::post_json_with_timeout(
+            &format!("{base}{path}"),
+            "{}",
+            None,
+            live_sync::DAEMON_FETCH_TIMEOUT_MS,
+        );
     }
 }
 

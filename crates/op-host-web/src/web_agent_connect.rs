@@ -44,10 +44,11 @@ pub(crate) fn drain_pending_provider_connect<C: RepaintContext + 'static>(inner:
             let _ = b.repaint();
         }
     });
-    if !crate::live_sync::post_json(
+    if !crate::live_sync::post_json_with_timeout(
         &format!("{base}/api/agents/connect"),
         &body,
         Some(on_response),
+        crate::live_sync::DAEMON_FETCH_TIMEOUT_MS,
     ) {
         let mut b = inner.borrow_mut();
         apply_provider_connect_start_failure(b.host_mut().editor_state_mut(), provider);

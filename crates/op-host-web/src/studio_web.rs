@@ -237,7 +237,12 @@ pub(crate) fn unbind_daemon_file(embed: EmbedHost) {
         return;
     }
     let url = crate::daemon_base::daemon_url("/api/file/unbind");
-    if !crate::live_sync::post_json(&url, "{}", None) {
+    if !crate::live_sync::post_json_with_timeout(
+        &url,
+        "{}",
+        None,
+        crate::live_sync::DAEMON_FETCH_TIMEOUT_MS,
+    ) {
         web_sys::console::warn_1(&"[file] daemon unbind could not start".into());
     }
 }
