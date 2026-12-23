@@ -324,6 +324,8 @@ mod tests_mutators;
 #[cfg(test)]
 mod tests_pages;
 #[cfg(test)]
+mod text_edit_dirty_tests;
+#[cfg(test)]
 mod translate_equivalence_tests;
 
 pub use account_state::{

@@ -396,3 +396,88 @@ fn backspace_and_delete_are_caret_aware() {
     assert_eq!(host.editor_state().text_edit_content(), Some("helloorld"));
     assert_eq!(caret(&host), Some(5));
 }
+
+fn set_collab_role(host: &mut WidgetHostNative, role: op_editor_core::CollabUiRole) {
+    assert!(host
+        .editor_state_mut()
+        .editor_ui
+        .collab
+        .set_authenticated_session(
+            op_editor_core::CollabConnectionPhase::Active,
+            op_editor_core::AuthenticatedCollabSession {
+                session_name: "Test session".to_string(),
+                role,
+                share_endpoint: None,
+            },
+            Vec::new(),
+        ));
+}
+
+fn plain_node_text(host: &WidgetHostNative, id: &str) -> String {
+    let node =
+        op_editor_core::walkers::find_node(host.editor_state().active_children(), &NodeId::new(id))
+            .expect("text node");
+    match node {
+        jian_ops_schema::node::PenNode::Text(t) => match &t.content {
+            jian_ops_schema::node::TextContent::Plain(s) => s.clone(),
+            jian_ops_schema::node::TextContent::Styled(_) => panic!("plain text"),
+        },
+        _ => panic!("text node"),
+    }
+}
+
+#[test]
+fn ime_composition_in_commit_pending_input_lands_for_editor_role() {
+    let mut host = WidgetHostNative::new();
+    seed(&mut host, TWO_LINES);
+    set_collab_role(&mut host, op_editor_core::CollabUiRole::Editor);
+    assert!(host.editor_state_mut().start_text_edit(NodeId::new("t1")));
+    host.set_now_ms(50);
+    assert!(host.apply_ime_preedit("世界", Some((0, 6))));
+    assert!(host
+        .editor_state()
+        .ui
+        .text_edit_input
+        .composition()
+        .is_some());
+
+    host.commit_pending_input_pub();
+    assert!(host.editor_state().ui.text_editing.is_none());
+    assert_eq!(plain_node_text(&host, "t1"), "hello\nworld世界");
+}
+
+#[test]
+fn ime_composition_in_commit_pending_input_rejected_after_permission_revoked() {
+    let mut host = WidgetHostNative::new();
+    seed(&mut host, TWO_LINES);
+    set_collab_role(&mut host, op_editor_core::CollabUiRole::Editor);
+    host.editor_state_mut().mark_saved_revision();
+    assert!(host.editor_state_mut().start_text_edit(NodeId::new("t1")));
+    host.set_now_ms(50);
+    assert!(host.apply_ime_preedit("世界", Some((0, 6))));
+    assert!(host
+        .editor_state()
+        .ui
+        .text_edit_input
+        .composition()
+        .is_some());
+    assert_eq!(plain_node_text(&host, "t1"), "hello\nworld");
+
+    // Permission downgraded mid-composition before the composition commit.
+    set_collab_role(&mut host, op_editor_core::CollabUiRole::Viewer);
+    host.commit_pending_input_pub();
+
+    assert_eq!(
+        plain_node_text(&host, "t1"),
+        "hello\nworld",
+        "uncommitted IME preedit must not mutate a read-only document"
+    );
+    assert!(host
+        .editor_state()
+        .ui
+        .text_edit_input
+        .composition()
+        .is_none());
+    assert!(host.editor_state().ui.text_editing.is_none());
+    assert!(!host.editor_state().is_dirty());
+}

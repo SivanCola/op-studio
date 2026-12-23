@@ -371,6 +371,11 @@ impl EditorState {
             return false;
         };
         *content = text;
+        // Coalesced keystrokes skip history_push_past, so advance the
+        // revision here: a save mid-burst must never make the next
+        // keystroke inside the coalesce window read clean (and the
+        // layout-scene cache keys on document_revision).
+        self.mark_document_changed();
         true
     }
 

@@ -599,6 +599,56 @@ mod app_replace_tests {
     }
 
     #[test]
+    fn confirm_replace_prompts_after_type_save_type_within_coalesce_window() {
+        let doc = jian_ops_schema::load_str(
+            r#"{"version":"1.0.0","children":[{"type":"text","id":"t1","name":"Title","x":0,"y":0,"width":100,"height":24,"content":"Hello"}]}"#,
+        )
+        .expect("text fixture parses")
+        .value;
+        let mut state = EditorState::from_document(doc);
+        state.mark_saved_revision();
+        let mut host = WidgetHostNative::new();
+        assert!(host.replace_editor_state(state));
+        let node_id = op_editor_core::NodeId::new("t1");
+        assert!(host.editor_state_mut().start_text_edit(node_id.clone()));
+
+        // Type -> save (session stays open) -> type again within 500 ms.
+        assert!(host.editor_state_mut().text_edit_insert(" one", 100));
+        host.editor_state_mut().mark_saved_revision();
+        assert!(!host.editor_state().is_dirty(), "clean right after save");
+        assert!(host.editor_state_mut().text_edit_insert(" two", 200));
+        assert_eq!(
+            host.editor_state().ui.text_editing.as_ref(),
+            Some(&node_id),
+            "session still open across the mid-burst save"
+        );
+
+        let mut path = Some(PathBuf::from("/tmp/current.op"));
+        let mut prompted = false;
+        let ok = confirm_replace_with(&mut host, &mut path, None, |_, _| {
+            prompted = true;
+            Some(Choice::Cancel)
+        });
+        assert!(!ok, "Cancel aborts replacement");
+        assert!(
+            prompted,
+            "coalesced keystrokes after a save must still prompt before replace"
+        );
+        assert!(
+            host.editor_state().is_dirty(),
+            "uncommitted edit stays dirty"
+        );
+        let node =
+            op_editor_core::walkers::find_node(host.editor_state().active_children(), &node_id)
+                .expect("text node present");
+        let canonical = serde_json::to_value(node).expect("serialize node");
+        assert_eq!(
+            canonical.get("content").and_then(|v| v.as_str()),
+            Some("Hello one two")
+        );
+    }
+
+    #[test]
     fn open_recent_captures_path_before_save_drain_reorders_recents() {
         use op_host_services::doc_io::{save_to_path, ActionOutcome};
 

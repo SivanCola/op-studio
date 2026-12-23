@@ -634,6 +634,20 @@ impl WidgetHostNative {
         if rename_closed {
             self.mark_dirty();
         }
+        // Re-check Content permission before committing an in-flight IME
+        // composition: a role downgrade mid-composition must not let the
+        // preedit mutate a read-only document. Discard the preedit instead
+        // and still close the text-edit session cleanly.
+        let can_commit_text_composition =
+            self.editor_state.ui.text_edit_input.composition().is_none()
+                || self.collab_allows_document_mutation(
+                    op_editor_core::CollabDocumentMutation::NodeProperty(
+                        op_editor_core::CollabNodeField::Content,
+                    ),
+                );
+        if !can_commit_text_composition {
+            self.editor_state.text_edit_clear_composition();
+        }
         if self.editor_state.text_edit_commit_composition(now_ms) {
             self.mark_dirty();
         }
