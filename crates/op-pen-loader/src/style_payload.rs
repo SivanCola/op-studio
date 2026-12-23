@@ -364,6 +364,10 @@ pub(crate) fn shader_payload(fill: &PenFill) -> Option<ShaderPayload> {
     })
 }
 
+/// Upper bound on mesh vertices (256×256 lattice) so authored `rows`/`cols`
+/// cannot overflow `rows * cols` or force an unbounded allocation.
+const MAX_MESH_VERTICES: u32 = 65_536;
+
 /// Resolve a mesh body's `stops[]` into a row-major `rows`×`cols`
 /// colour grid (length == `rows * cols`). Vertices missing from the
 /// sparse `stops[]` default to transparent black so the grid is always
@@ -375,7 +379,11 @@ fn mesh_colors(body: &jian_ops_schema::style::MeshGradientBody) -> Option<Vec<[f
     if body.rows < 2 || body.cols < 2 {
         return None;
     }
-    let mut colors = vec![[0.0, 0.0, 0.0, 0.0]; (rows * cols) as usize];
+    let vertex_count = rows.checked_mul(cols)?;
+    if vertex_count > MAX_MESH_VERTICES {
+        return None;
+    }
+    let mut colors = vec![[0.0, 0.0, 0.0, 0.0]; vertex_count as usize];
     for s in &body.stops {
         if s.row >= rows || s.col >= cols {
             continue;
@@ -655,3 +663,7 @@ mod stroke_tests {
         assert_eq!(payload.sides, Some([0.0, 0.0, 1.0, 0.0]));
     }
 }
+
+#[cfg(test)]
+#[path = "style_payload_mesh_tests.rs"]
+mod mesh_tests;
