@@ -555,3 +555,13 @@ fn dump_opacity_omitted_at_1() {
         "opacity=0.5 should appear in {dump2}"
     );
 }
+
+#[test]
+fn dump_truncates_text_at_char_boundaries_not_byte_30() {
+    // 3-byte CJK characters: 30 bytes lands mid-character on the 10th glyph.
+    let text = "设计画布文本渲染测试样例字符串内容一二三四五六七八九十";
+    let state = state_with_nodes(vec![make_text("cjk", text)]);
+    let dump = build_node_tree_dump(&state);
+    let expected: String = text.chars().take(30).collect();
+    assert!(dump.contains(&format!("text=\"{expected}\"")), "{dump}");
+}

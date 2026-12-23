@@ -576,3 +576,19 @@ fn parse_orchestrator_response_fenced_alias_repaired() {
     );
     assert_eq!(plan.subtasks.len(), 1);
 }
+
+#[test]
+fn allocate_section_heights_terminates_when_total_below_minimums() {
+    let heights = allocate_section_heights(360, 10);
+    assert_eq!(heights, vec![80; 10]);
+
+    let negative = allocate_section_heights(-500, 4);
+    assert_eq!(negative, vec![80; 4]);
+}
+
+#[test]
+fn allocate_section_heights_still_sums_to_total_when_achievable() {
+    let heights = allocate_section_heights(1000, 5);
+    assert_eq!(heights.iter().sum::<i64>(), 1000);
+    assert!(heights.iter().all(|&h| h >= 80));
+}

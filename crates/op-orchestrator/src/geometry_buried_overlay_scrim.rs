@@ -38,11 +38,11 @@ const MIN_HIDING_ALPHA: f64 = 0.5;
 fn max_alpha(v: &Value) -> f64 {
     fn alpha(color: &Value) -> f64 {
         match color.as_str().map(str::trim) {
-            Some(hex) if hex.len() == 9 && hex.starts_with('#') => {
-                u8::from_str_radix(&hex[7..9], 16)
-                    .map(|a| f64::from(a) / 255.0)
-                    .unwrap_or(1.0)
-            }
+            Some(hex) if hex.len() == 9 && hex.starts_with('#') && hex.is_ascii() => hex
+                .get(7..9)
+                .and_then(|alpha| u8::from_str_radix(alpha, 16).ok())
+                .map(|a| f64::from(a) / 255.0)
+                .unwrap_or(1.0),
             _ => 1.0,
         }
     }

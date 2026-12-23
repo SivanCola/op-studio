@@ -57,7 +57,9 @@ pub fn assign_agent_identities_seeded(count: usize, seed: u64) -> Vec<AgentIdent
 /// Like [`assign_agent_identities`], but the FIRST identity is FIXED to
 /// `primary` instead of freshly minted — the remaining `count - 1`
 /// identities are drawn from the pool, skipping any colour already used so
-/// every group's badge stays visually distinct.
+/// every group's badge stays visually distinct while the pool lasts. Once all
+/// distinct colours are exhausted, remaining slots cycle the palette so the
+/// result always has exactly `count` elements.
 ///
 /// This is the web-streaming half of the dual-cursor-identity fix
 /// (2026-07-17): `web_chat_standard.rs` confirms + announces an identity to
@@ -94,6 +96,16 @@ pub fn assign_agent_identities_with_primary(
         if out.iter().any(|existing| existing.color == candidate.color) {
             continue; // keep every group's badge colour distinct
         }
+        out.push(candidate);
+    }
+    // Pools are finite: once every distinct colour has been used, cycle the
+    // palette anyway so callers always receive exactly `count` identities.
+    while out.len() < count {
+        let candidate = AgentIdentity {
+            color: AGENT_COLORS[i % AGENT_COLORS.len()].to_string(),
+            name: AGENT_NAMES[i % AGENT_NAMES.len()].to_string(),
+        };
+        i += 1;
         out.push(candidate);
     }
     out
@@ -178,6 +190,30 @@ mod tests {
             );
             for j in (i + 1)..ids.len() {
                 assert_ne!(ids[i].color, ids[j].color, "index {i} and {j} collided");
+            }
+        }
+    }
+
+    #[test]
+    fn with_primary_larger_than_pool_returns_exact_count() {
+        for count in [7usize, 10, 25, 100] {
+            let primary = AgentIdentity {
+                color: "#FF6B6B".into(),
+                name: "Kiki".into(),
+            };
+            let ids = assign_agent_identities_with_primary(primary.clone(), count);
+            assert_eq!(ids.len(), count, "count={count}");
+            assert_eq!(ids[0], primary);
+        }
+        // Within the distinct-colour budget, badges stay unique.
+        let primary = AgentIdentity {
+            color: "#FF6B6B".into(),
+            name: "Kiki".into(),
+        };
+        let ids = assign_agent_identities_with_primary(primary, 6);
+        for i in 0..ids.len() {
+            for j in (i + 1)..ids.len() {
+                assert_ne!(ids[i].color, ids[j].color);
             }
         }
     }

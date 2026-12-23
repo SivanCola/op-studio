@@ -685,3 +685,11 @@ fn a_later_opaque_fill_entry_makes_the_cover_opaque() {
     collect_buried_overlay_fixes(&stack, &rects, &mut cmds);
     assert_eq!(moved_ids(&cmds), vec!["gyro", "compass"]);
 }
+
+#[test]
+fn color_see_through_handles_non_ascii_nine_byte_hex_without_panicking() {
+    assert!(!color_see_through(&serde_json::json!("#中文ab")));
+    assert!(!color_see_through(&serde_json::json!("#é€éa")));
+    assert!(color_see_through(&serde_json::json!("#ffffff80")));
+    assert!(!color_see_through(&serde_json::json!("#ffffffff")));
+}

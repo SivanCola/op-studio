@@ -73,7 +73,7 @@ fn status_bar_foreground(fill_hex: &str) -> &'static str {
     let Some(rgb) = hex.get(0..6) else {
         return "#000000ff";
     };
-    if rgb.len() != 6 {
+    if !rgb.is_ascii() {
         return "#000000ff";
     }
     let Ok(r) = u8::from_str_radix(&rgb[0..2], 16) else {

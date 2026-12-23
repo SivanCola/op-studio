@@ -186,17 +186,24 @@ pub(crate) fn allocate_section_heights(total_height: i64, count: usize) -> Vec<i
         idx = (idx + 1) % count;
     }
 
-    // Subtract fix-up: trim from the end, respecting min_height
+    // Subtract fix-up: trim from the end, respecting min_height. Stop when a
+    // full pass trims nothing (every section is already at min_height).
     let mut idx = count - 1;
     while allocated > total_height {
-        if heights[idx] > min_height {
-            heights[idx] -= 1;
-            allocated -= 1;
+        let mut trimmed = false;
+        for _ in 0..count {
+            if allocated <= total_height {
+                break;
+            }
+            if heights[idx] > min_height {
+                heights[idx] -= 1;
+                allocated -= 1;
+                trimmed = true;
+            }
+            idx = if idx == 0 { count - 1 } else { idx - 1 };
         }
-        if idx == 0 {
-            idx = count - 1;
-        } else {
-            idx -= 1;
+        if !trimmed {
+            break;
         }
     }
 

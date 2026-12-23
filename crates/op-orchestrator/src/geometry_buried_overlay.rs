@@ -69,7 +69,11 @@ fn color_see_through(color: &Value) -> bool {
         let hex = hex.trim();
         hex.len() == 9
             && hex.starts_with('#')
-            && u8::from_str_radix(&hex[7..9], 16).is_ok_and(|a| a < 0xCC)
+            && hex.is_ascii()
+            && hex
+                .get(7..9)
+                .and_then(|alpha| u8::from_str_radix(alpha, 16).ok())
+                .is_some_and(|a| a < 0xCC)
     })
 }
 

@@ -169,7 +169,8 @@ fn walk_dump(node: &PenNode, depth: usize, lines: &mut Vec<String>) {
         }
         // text content — first 30 chars
         let content = extract_text_content(&t.content);
-        props.push(format!("text=\"{}\"", &content[..content.len().min(30)]));
+        let preview: String = content.chars().take(30).collect();
+        props.push(format!("text=\"{}\"", preview));
     }
 
     lines.push(format!("{indent}{}", props.join(" ")));

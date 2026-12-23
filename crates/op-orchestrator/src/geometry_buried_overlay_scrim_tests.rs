@@ -127,3 +127,11 @@ fn a_modal_backdrop_over_page_content_is_left_alone() {
     ]);
     assert!(moves(&stack, &rects).is_empty());
 }
+
+#[test]
+fn max_alpha_handles_non_ascii_nine_byte_hex_without_panicking() {
+    let node = |color: &str| serde_json::json!({"fill": [{"type": "solid", "color": color}]});
+    assert_eq!(max_alpha(&node("#中文ab")), 1.0);
+    assert_eq!(max_alpha(&node("#é€éa")), 1.0);
+    assert!((max_alpha(&node("#ffffff80")) - (128.0 / 255.0)).abs() < 1e-6);
+}

@@ -644,3 +644,12 @@ fn a_chinese_sidebar_still_scaffolds_two_columns() {
     p.subtasks[0] = st("nav", "侧边导航栏");
     assert!(plan_is_sidebar_dashboard(&p, false));
 }
+
+#[test]
+fn status_bar_foreground_handles_non_ascii_hex_without_panicking() {
+    for bad in ["#中文ab", "#é€éa", "#a中bc", "#é1234"] {
+        assert_eq!(status_bar_foreground(bad), "#000000ff", "input: {bad}");
+    }
+    assert_eq!(status_bar_foreground("#000000ff"), "#ffffffff");
+    assert_eq!(status_bar_foreground("#ffffff"), "#000000ff");
+}
