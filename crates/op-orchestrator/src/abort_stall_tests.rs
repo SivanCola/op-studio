@@ -248,3 +248,67 @@ async fn design_system_abort_mid_stream_stops_before_pending_next_chunk() {
     .expect("abort must break the loop before awaiting the stalled chunk");
     assert_eq!(ds, *default_design_system());
 }
+
+#[test]
+fn generate_design_system_under_futures_block_on_never_panics() {
+    use crate::test_support::{ScriptResponse, ScriptedLlm};
+
+    let mut expected: DesignSystem = default_design_system().clone();
+    expected.aesthetic = "custom neon violet".into();
+    let llm = ScriptedLlm::new(vec![ScriptResponse::Text(custom_ds_json())]);
+    let ds = futures::executor::block_on(generate_design_system(
+        "prompt",
+        &llm,
+        None,
+        None,
+        &AbortFlag::new(),
+    ));
+    assert_eq!(ds.aesthetic, expected.aesthetic);
+    assert_eq!(ds.palette, expected.palette);
+}
+
+#[test]
+fn generate_design_system_under_timerless_tokio_runtime_never_panics() {
+    use crate::test_support::{ScriptResponse, ScriptedLlm};
+
+    let llm = ScriptedLlm::new(vec![ScriptResponse::Text(custom_ds_json())]);
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime without enable_time");
+    let ds = rt.block_on(generate_design_system(
+        "prompt",
+        &llm,
+        None,
+        None,
+        &AbortFlag::new(),
+    ));
+    assert_eq!(ds.aesthetic, "custom neon violet");
+}
+
+#[test]
+fn generate_design_system_without_timer_still_enforces_wall_clock_budget() {
+    struct SlowTailLlm;
+    impl LlmClient for SlowTailLlm {
+        fn call(&self, _req: CallRequest) -> BoxStream<'static, Result<LlmChunk, LlmError>> {
+            Box::pin(stream::unfold(0, |step| async move {
+                match step {
+                    0 => Some((Ok(LlmChunk::Text(custom_ds_json())), 1)),
+                    1 => {
+                        std::thread::sleep(Duration::from_millis(40));
+                        Some((Ok(LlmChunk::Thinking("late".into())), 2))
+                    }
+                    _ => None,
+                }
+            }))
+        }
+    }
+    let ds = futures::executor::block_on(generate_design_system_with_budget(
+        "prompt",
+        &SlowTailLlm,
+        None,
+        None,
+        &AbortFlag::new(),
+        Duration::from_millis(10),
+    ));
+    assert_eq!(ds, *default_design_system());
+}

@@ -405,28 +405,45 @@ pub(crate) async fn generate_design_system_with_budget(
         first_text_timeout: None,
     };
 
-    // Collect text chunks under one overall deadline plus per-chunk timeout
-    // and abort checks so a stream that yields once and then stalls cannot
-    // park this future forever.
+    // Collect text chunks under one overall wall-clock deadline plus per-chunk
+    // timeout (when a Tokio time driver is available) and abort checks.
     let mut stream = llm.call(req);
     let mut text = String::new();
-    let deadline = tokio::time::Instant::now() + budget;
+    let started = std::time::Instant::now();
+    let mut use_tokio_timer = true;
     loop {
         if abort.is_set() {
             return default_design_system().clone();
         }
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        let remaining = budget.saturating_sub(started.elapsed());
         if remaining.is_zero() {
             return default_design_system().clone();
         }
-        match tokio::time::timeout(remaining, stream.next()).await {
-            Ok(Some(item)) => match item {
-                Ok(LlmChunk::Text(t)) => text.push_str(&t),
-                Ok(LlmChunk::Thinking(_)) => {}
-                Err(_) => break,
-            },
-            Ok(None) => break,
-            Err(_) => return default_design_system().clone(),
+        let item = if use_tokio_timer {
+            // `tokio::time::sleep` constructs its `Sleep` synchronously and
+            // panics when called under `futures::executor::block_on` or inside
+            // a Tokio runtime built without `enable_time()`. Catch that at
+            // construction (before `stream.next()` is ever polled) and fall
+            // back to direct polling with wall-clock checks between chunks.
+            match std::panic::catch_unwind(|| tokio::time::sleep(remaining)) {
+                Ok(timer) => {
+                    tokio::select! {
+                        item = stream.next() => item,
+                        _ = timer => return default_design_system().clone(),
+                    }
+                }
+                Err(_) => {
+                    use_tokio_timer = false;
+                    stream.next().await
+                }
+            }
+        } else {
+            stream.next().await
+        };
+        match item {
+            Some(Ok(LlmChunk::Text(t))) => text.push_str(&t),
+            Some(Ok(LlmChunk::Thinking(_))) => {}
+            Some(Err(_)) | None => break,
         }
     }
     if abort.is_set() {
