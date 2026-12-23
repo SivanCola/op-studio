@@ -1,7 +1,7 @@
 //! Comment pins — the canvas markers for comment threads.
 //!
-//! A pin is a speech-bubble disc whose bottom-left tip sits on the
-//! thread's anchor: a node anchor follows the node through the layout
+//! A pin is a speech bubble holding its author's face, whose bottom-left
+//! tip sits on the thread's anchor: a node anchor follows the node through the layout
 //! scene, a point anchor stays at its document coordinates. Pins paint
 //! above the canvas content (outside the pan cache, so they track the
 //! live viewport) and below every floating panel; their press tier is
@@ -15,21 +15,26 @@ use op_editor_core::comments::{CanvasComment, CommentLookup, CommentStatus};
 use op_editor_core::EditorState;
 
 use crate::layout_scene::LayoutScene;
+use crate::theme::Theme;
+use crate::widgets::comment_author;
 use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::host_canvas_geometry::{canvas_origin, canvas_rect};
+use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::{text_metrics, PaintCx};
 use crate::{Color, Point2D, Rect, TextLayout};
 
-/// Pin disc diameter in screen px.
-pub const PIN_SIZE: f32 = 24.0;
-const PIN_FONT_SIZE: f32 = 11.0;
+/// Pin bubble size in screen px.
+pub const PIN_SIZE: f32 = 32.0;
+/// Room between the bubble's edge and the face inside.
+const FACE_INSET: f32 = 4.0;
+/// Rounding of the corner that points at the anchor.
+const TIP_RADIUS: f32 = 3.0;
+const BADGE_SIZE: f32 = 15.0;
 
 /// One pin resolved to screen space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommentPin {
     pub id: String,
-    /// 1-based position among the document's threads — the pin label.
-    pub number: usize,
     pub status: CommentStatus,
     /// The anchor point the tip sits on.
     pub tip: Point2D,
@@ -76,21 +81,19 @@ pub fn comment_pins(
     viewport_width: f32,
     viewport_height: f32,
 ) -> Vec<CommentPin> {
-    if state.editor_ui.preview.mode {
+    if state.editor_ui.preview.mode || state.editor_ui.comments.hidden {
         return Vec::new();
     }
     let canvas = canvas_rect(state, viewport_width, viewport_height);
     state
         .comments()
         .iter()
-        .enumerate()
-        .filter_map(|(index, comment)| {
+        .filter_map(|comment| {
             let doc = comment_doc_point(state, scene, comment)?;
             let tip = doc_to_screen(state, doc);
             let rect = Rect::xywh(tip.x, tip.y - PIN_SIZE, PIN_SIZE, PIN_SIZE);
             canvas.contains(tip).then(|| CommentPin {
                 id: comment.id.clone(),
-                number: index + 1,
                 status: comment.status,
                 tip,
                 rect,
@@ -176,59 +179,106 @@ pub fn paint_comment_pins(
     cx.backend
         .clip_rect(canvas_rect(state, viewport_width, viewport_height));
     for pin in &pins {
-        let fill = match pin.status {
-            CommentStatus::Addressed => theme.status_success,
-            _ => theme.primary,
+        let Some(thread) = state.comment(&pin.id) else {
+            continue;
         };
-        paint_pin(
-            cx,
-            pin.rect,
-            fill,
-            theme.primary_foreground,
-            &pin.number.to_string(),
-        );
-        if open_id == Some(pin.id.as_str()) {
-            let ring = Rect::xywh(
-                pin.rect.origin.x - 3.0,
-                pin.rect.origin.y - 3.0,
-                PIN_SIZE + 6.0,
-                PIN_SIZE + 6.0,
-            );
-            cx.backend.stroke_oval(ring, theme.ring, 2.0);
+        let open = open_id == Some(pin.id.as_str());
+        paint_bubble(cx, &theme, pin.rect, open);
+        if let Some(opening) = thread.messages.first() {
+            let face = comment_author::face(state, &opening.author);
+            comment_author::paint_face(cx, &theme, &face, face_rect(pin.rect));
+        }
+        match pin.status {
+            CommentStatus::Addressed => paint_check_badge(cx, &theme, pin.rect),
+            _ if thread.messages.len() > 1 => {
+                paint_count_badge(cx, &theme, pin.rect, thread.messages.len());
+            }
+            _ => {}
         }
     }
     if let Some(tip) = draft_tip {
         let rect = Rect::xywh(tip.x, tip.y - PIN_SIZE, PIN_SIZE, PIN_SIZE);
-        paint_pin(cx, rect, theme.muted_foreground, theme.background, "+");
+        paint_bubble(cx, &theme, rect, true);
+        let face = face_rect(rect);
+        draw_icon(
+            cx.backend,
+            Icon::Plus,
+            Point2D::new(face.origin.x + 4.0, face.origin.y + 4.0),
+            face.size.x - 8.0,
+            theme.primary_foreground,
+            2.0,
+        );
     }
     cx.backend.restore();
 }
 
-fn paint_pin(cx: &mut PaintCx<'_>, rect: Rect, fill: Color, text_color: Color, label: &str) {
-    // Round on three corners, square at the bottom-left tip.
-    let r = PIN_SIZE / 2.0;
-    cx.backend
-        .fill_round_rect_per_corner(rect, [r, r, r, 0.0], fill);
-    cx.backend.stroke_round_rect_per_corner(
-        rect,
-        [r, r, r, 0.0],
-        Color {
-            r: 1.0,
-            g: 1.0,
-            b: 1.0,
-            a: 0.9,
-        },
-        1.5,
-    );
-    let x = text_metrics::centered_text_x(cx.backend, label, PIN_FONT_SIZE, rect);
-    let baseline = jian_widgets::centered_text_baseline_y(rect, PIN_FONT_SIZE);
-    let layout = TextLayout::single_run(
-        label,
-        "system-ui",
-        PIN_FONT_SIZE,
-        text_color.to_jian(),
-        Point2D::new(0.0, 0.0),
+fn face_rect(bubble: Rect) -> Rect {
+    Rect::xywh(
+        bubble.origin.x + FACE_INSET,
+        bubble.origin.y + FACE_INSET,
+        bubble.size.x - FACE_INSET * 2.0,
+        bubble.size.y - FACE_INSET * 2.0,
     )
-    .with_font_weight(600);
+}
+
+/// The bubble itself: round, but for the corner at the anchor.
+fn paint_bubble(cx: &mut PaintCx<'_>, theme: &Theme, rect: Rect, open: bool) {
+    let r = PIN_SIZE / 2.0;
+    let radii = [r, r, r, TIP_RADIUS];
+    let shadow = Color::BLACK.with_alpha(0.28);
+    let below = Rect::xywh(rect.origin.x, rect.origin.y + 2.0, PIN_SIZE, PIN_SIZE);
+    cx.backend.fill_drop_shadow(below, r, 8.0, shadow);
+    let (fill, border) = if open {
+        (theme.primary, theme.primary)
+    } else {
+        (theme.popover, theme.border)
+    };
+    cx.backend.fill_round_rect_per_corner(rect, radii, fill);
+    cx.backend
+        .stroke_round_rect_per_corner(rect, radii, border, 1.0);
+}
+
+/// A badge disc on the bubble's right edge, cut out of it by a thin ring.
+fn badge(cx: &mut PaintCx<'_>, theme: &Theme, center_y: f32, bubble: Rect, fill: Color) -> Rect {
+    let right = bubble.origin.x + bubble.size.x + 3.0;
+    let rect = Rect::xywh(
+        right - BADGE_SIZE,
+        center_y - BADGE_SIZE / 2.0,
+        BADGE_SIZE,
+        BADGE_SIZE,
+    );
+    cx.backend.fill_oval(rect, fill);
+    cx.backend.stroke_oval(rect, theme.popover, 1.5);
+    rect
+}
+
+fn paint_check_badge(cx: &mut PaintCx<'_>, theme: &Theme, bubble: Rect) {
+    let y = bubble.origin.y + bubble.size.y - 5.0;
+    let rect = badge(cx, theme, y, bubble, theme.status_success);
+    let glyph = 9.0;
+    let inset = (BADGE_SIZE - glyph) / 2.0;
+    let at = Point2D::new(rect.origin.x + inset, rect.origin.y + inset);
+    draw_icon(cx.backend, Icon::Check, at, glyph, Color::WHITE, 1.8);
+}
+
+/// How many messages a thread with replies holds.
+fn paint_count_badge(cx: &mut PaintCx<'_>, theme: &Theme, bubble: Rect, count: usize) {
+    let rect = badge(cx, theme, bubble.origin.y + 4.0, bubble, theme.primary);
+    let label = if count > 9 {
+        "9+".to_owned()
+    } else {
+        count.to_string()
+    };
+    let size = if count > 9 { 7.5 } else { 9.0 };
+    let x = text_metrics::centered_text_x(cx.backend, &label, size, rect);
+    let baseline = jian_widgets::centered_text_baseline_y(rect, size);
+    let layout = TextLayout::single_run(
+        &label,
+        "system-ui",
+        size,
+        theme.primary_foreground.to_jian(),
+        Point2D::ZERO,
+    )
+    .with_font_weight(700);
     cx.backend.draw_text(&layout, Point2D::new(x, baseline));
 }

@@ -38,7 +38,7 @@ fn hint(
     }
 }
 
-fn tool_hint(button: ToolbarHover, rect: Rect) -> Option<ControlHint> {
+fn tool_hint(button: ToolbarHover, rect: Rect, comments_hidden: bool) -> Option<ControlHint> {
     use ToolbarAction::*;
     let (key, shortcut) = match button {
         ToolbarHover::Tool(Tool::Select) => ("toolbar.select", Some("V")),
@@ -57,6 +57,10 @@ fn tool_hint(button: ToolbarHover, rect: Rect) -> Option<ControlHint> {
             ("toolbar.designSystem", desktop("⇧⌘D", "Ctrl+Shift+D"))
         }
         ToolbarHover::Action(ToggleComments) => ("comments.title", Some("C")),
+        ToolbarHover::Action(ToggleCommentsHidden) if comments_hidden => {
+            ("comments.show", Some("⇧C"))
+        }
+        ToolbarHover::Action(ToggleCommentsHidden) => ("comments.hide", Some("⇧C")),
     };
     Some(hint(HintGroup::Tools, rect, key, shortcut))
 }
@@ -344,7 +348,7 @@ fn target(
         let (hit, rect) =
             Toolbar::for_editor(state).button_at(geometry::toolbar_rect_for(state), point)?;
         if toolbar_hover(hit) == button {
-            return tool_hint(button, rect);
+            return tool_hint(button, rect, ui.comments.hidden);
         }
     }
     None

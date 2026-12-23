@@ -421,7 +421,8 @@ impl EditorCommand {
             | C::SetThemes { .. }
             | C::MergeThemePreset { .. }
             | C::MergeAppState { .. }
-            | C::SetDesignMd { .. } => A::Document(D::DocumentSetting),
+            | C::SetDesignMd { .. }
+            | C::Comment(_) => A::Document(D::DocumentSetting),
 
             // Active theme pins are editor-local preview state, not document
             // variables/theme definitions.
@@ -455,7 +456,7 @@ impl EditorCommand {
             | C::ImportSvg { .. }
             | C::PromoteLegacyWidgets => A::Document(D::NodeBatch),
 
-            C::UpsertScreen { .. } | C::Comment(_) => A::Document(D::Unsupported(U::RootMetadata)),
+            C::UpsertScreen { .. } => A::Document(D::Unsupported(U::RootMetadata)),
             C::Motion(command) => A::Document(command.collab_mutation()),
             C::UpsertComponent { .. }
             | C::InstantiateComponent { .. }

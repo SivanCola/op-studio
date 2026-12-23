@@ -56,6 +56,7 @@ pub fn merge_shared_field(
             };
             list_field(unnamed(tracks), valid)
         }
+        "comments" => crate::comments_merge::merge_comments(merge, sides),
         "motion" => Some(merge.pick(&before, &desired, &current).cloned()),
         // Tables of named entries: everyone's entries are kept.
         "variables" | "themes" | "state" | "designMd" => {

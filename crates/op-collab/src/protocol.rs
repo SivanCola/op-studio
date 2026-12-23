@@ -18,6 +18,9 @@ pub const MAX_AUTHORED_TXN_BYTES: u32 = MAX_TXN_BYTES - 64 * 1024;
 pub const MAX_LARGE_TXN_BYTES: u32 = 48 * 1024 * 1024;
 /// Session ids of owners that accept large edits start with this.
 pub const LARGE_EDIT_SESSION_PREFIX: &str = "session-xl";
+/// Session ids of owners that also share canvas comments start with this. It
+/// extends [`LARGE_EDIT_SESSION_PREFIX`], so older guests still recognise it.
+pub const COMMENT_SESSION_PREFIX: &str = "session-xl-comments";
 pub const MAX_OPS_PER_TXN: u32 = 1_024;
 pub const MAX_PROCESSED_SUBTREE_NODES_PER_OP: u32 = 4_096;
 pub const MAX_DOCUMENT_NODES: u32 = 100_000;
@@ -70,6 +73,14 @@ impl SessionId {
     /// newer guests keep to the old limit when it is missing.
     pub fn accepts_large_edits(&self) -> bool {
         (self.as_ref().strip_prefix(LARGE_EDIT_SESSION_PREFIX))
+            .is_some_and(|rest| rest.starts_with('-'))
+    }
+
+    /// Whether the owner understands edits to canvas comments. Told through
+    /// the id like [`Self::accepts_large_edits`]; without it a comment edit
+    /// would be refused as if someone else had changed the comments.
+    pub fn accepts_comments(&self) -> bool {
+        (self.as_ref().strip_prefix(COMMENT_SESSION_PREFIX))
             .is_some_and(|rest| rest.starts_with('-'))
     }
 

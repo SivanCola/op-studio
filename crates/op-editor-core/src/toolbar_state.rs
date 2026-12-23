@@ -42,6 +42,7 @@ pub enum ToolbarAction {
     ToggleVariablesPanel,
     ToggleDesignPanel,
     ToggleComments,
+    ToggleCommentsHidden,
 }
 
 /// Which toolbar item the cursor is over. `None` on

@@ -406,6 +406,7 @@ pub(crate) mod ai_chat_transcript_tools;
 mod ai_chat_workspace_copy;
 pub mod align_toolbar;
 pub mod color_picker;
+mod comment_author;
 pub mod comment_flow;
 pub mod comment_pins;
 pub mod comment_popover;
@@ -480,6 +481,7 @@ pub mod page_organizer;
 pub mod property_panel_color_variables;
 #[cfg(test)]
 mod property_panel_color_variables_tests;
+pub mod relative_time;
 pub mod save_name_dialog;
 pub(crate) mod settings_form;
 pub mod shape_picker;

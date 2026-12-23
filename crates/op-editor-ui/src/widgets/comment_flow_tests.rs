@@ -8,6 +8,7 @@ use crate::Rect;
 use op_editor_core::comment_ui::{CommentPopover, CommentPopoverHit};
 use op_editor_core::comments::CommentStatus;
 
+const NOW: u64 = 1_800_000_000_000;
 const VW: f32 = 1440.0;
 const VH: f32 = 900.0;
 
@@ -41,8 +42,8 @@ fn paint(state: &mut EditorState) -> CaptureBackend {
         },
         state,
         &scene(),
-        VW,
-        VH,
+        Point2D::new(VW, VH),
+        NOW,
     );
     backend
 }
@@ -117,7 +118,7 @@ fn popover_buttons_drive_the_lifecycle_and_archived_pins_disappear() {
         .find(|(hit, _)| *hit == CommentPopoverHit::SetStatus(CommentStatus::Addressed))
         .map(|(_, r)| *r)
         .expect("pending thread offers Mark addressed");
-    assert!(press_popover(&mut s, centre(addressed), 9).consumed);
+    assert!(press_popover(&mut s, centre(addressed), 9, NOW).consumed);
     assert_eq!(s.comment(&id).unwrap().status, CommentStatus::Addressed);
 
     paint(&mut s);
@@ -129,7 +130,7 @@ fn popover_buttons_drive_the_lifecycle_and_archived_pins_disappear() {
         .find(|(hit, _)| *hit == CommentPopoverHit::SetStatus(CommentStatus::Archived))
         .map(|(_, r)| *r)
         .expect("addressed thread offers Archive");
-    assert!(press_popover(&mut s, centre(archive), 10).consumed);
+    assert!(press_popover(&mut s, centre(archive), 10, NOW).consumed);
     assert_eq!(s.comment(&id).unwrap().status, CommentStatus::Archived);
     assert!(comment_pins(&s, &scene(), VW, VH).is_empty());
 }
@@ -140,5 +141,22 @@ fn popover_press_outside_the_card_falls_through() {
     comment_ui::toggle_comment_mode(&mut s);
     post(&mut s, Point2D::new(150.0, 130.0), "Fix");
     paint(&mut s);
-    assert!(!press_popover(&mut s, Point2D::new(1.0, 1.0), 0).consumed);
+    assert!(!press_popover(&mut s, Point2D::new(1.0, 1.0), 0, NOW).consumed);
+}
+
+#[test]
+fn hiding_from_the_popover_removes_every_pin_until_shown_again() {
+    let mut s = state();
+    comment_ui::toggle_comment_mode(&mut s);
+    post(&mut s, Point2D::new(150.0, 130.0), "Fix");
+    paint(&mut s);
+    let hits = &s.editor_ui.comments.popover_hits;
+    let hide = hits.iter().find(|(hit, _)| *hit == CommentPopoverHit::Hide);
+    let hide = hide.expect("a thread can hide all comments").1;
+    assert!(press_popover(&mut s, centre(hide), 9, NOW).consumed);
+    assert!(s.editor_ui.comments.open.is_none());
+    assert!(comment_pins(&s, &scene(), VW, VH).is_empty());
+
+    comment_ui::toggle_comments_hidden(&mut s);
+    assert_eq!(comment_pins(&s, &scene(), VW, VH).len(), 1);
 }

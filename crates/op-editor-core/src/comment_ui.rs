@@ -8,6 +8,10 @@
 //! collaboration policy and recorded in the undo history like any other
 //! edit.
 //!
+//! Hosts pass two clocks: `now_ms` drives carets and notices and only counts
+//! from when the app started, while `wall_ms` (Unix epoch) is what a message
+//! is stamped with, because other people and later sessions read it.
+//!
 //! Wasm32-clean: geometry is plain `[x, y, w, h]` arrays so the widget
 //! layer can cache its hit regions here without a widget dependency.
 
@@ -32,6 +36,8 @@ pub enum CommentPopover {
 pub enum CommentPopoverHit {
     Close,
     Delete,
+    /// Hide every comment on the canvas.
+    Hide,
     Input,
     Submit,
     SetStatus(CommentStatus),
@@ -44,12 +50,18 @@ pub enum CommentPopoverHit {
 pub struct CommentUiState {
     /// Comment mode is armed (toolbar toggle): canvas presses place pins.
     pub mode: bool,
+    /// Comments are hidden: no pins and no popover until shown again.
+    pub hidden: bool,
     /// The open popover, if any.
     pub open: Option<CommentPopover>,
     /// The popover's text input (new comment or reply).
     pub input: TextInputState,
     /// Popover hover target — drives the button wash.
     pub hover: Option<CommentPopoverHit>,
+    /// How far the message log is scrolled back from its newest message.
+    pub scroll: f32,
+    /// Message log viewport and largest `scroll` from the last paint.
+    pub log: Option<([f32; 4], f32)>,
     /// Card rect from the last paint (`[x, y, w, h]`). Popover height
     /// depends on wrapped message text, which only paint can measure, so
     /// the press path reads the regions paint cached here.
@@ -85,15 +97,42 @@ impl CommentUiState {
         self.open = None;
         self.input = TextInputState::default();
         self.hover = None;
+        self.scroll = 0.0;
+        self.log = None;
         self.popover_rect = None;
         self.popover_hits.clear();
     }
 }
 
-/// Toggle comment mode. Leaving it drops an unposted draft.
+/// Whether hiding comments would change anything: some thread has a pin.
+/// Archived threads are history and never have one.
+pub fn has_active_comments(state: &EditorState) -> bool {
+    (state.comments().iter()).any(|thread| thread.status != CommentStatus::Archived)
+}
+
+/// Hide every comment, or show them again. Hiding also leaves comment mode:
+/// a new pin nobody can see would be lost. With nothing to hide it does
+/// nothing, so a later comment is never hidden before anyone saw it.
+pub fn toggle_comments_hidden(state: &mut EditorState) {
+    if !state.editor_ui.comments.hidden && !has_active_comments(state) {
+        return;
+    }
+    let ui = &mut state.editor_ui.comments;
+    ui.hidden = !ui.hidden;
+    if ui.hidden {
+        ui.close();
+        ui.mode = false;
+    }
+}
+
+/// Toggle comment mode. Leaving it drops an unposted draft; entering it
+/// brings hidden comments back.
 pub fn toggle_comment_mode(state: &mut EditorState) {
     let ui = &mut state.editor_ui.comments;
     ui.mode = !ui.mode;
+    if ui.mode {
+        ui.hidden = false;
+    }
     if !ui.mode && matches!(ui.open, Some(CommentPopover::Draft { .. })) {
         ui.close();
     }
@@ -191,7 +230,7 @@ pub fn comment_delete_forward(state: &mut EditorState, now_ms: u64) -> Option<bo
 /// the collaboration policy's refusal.
 pub fn comment_submit(
     state: &mut EditorState,
-    now_ms: u64,
+    wall_ms: u64,
 ) -> Option<Result<bool, CollabGateReason>> {
     let open = state.editor_ui.comments.open.clone()?;
     let text = state.editor_ui.comments.input.text().trim().to_owned();
@@ -201,14 +240,14 @@ pub fn comment_submit(
     let author = user_author(state);
     let (cmd, opened) = match open {
         CommentPopover::Draft { anchor } => {
-            let id = state.next_comment_id(now_ms);
+            let id = state.next_comment_id(wall_ms);
             (
                 CommentCommand::Add {
                     id: id.clone(),
                     anchor,
                     author,
                     text,
-                    at_ms: now_ms,
+                    at_ms: wall_ms,
                 },
                 Some(id),
             )
@@ -218,7 +257,7 @@ pub fn comment_submit(
                 comment_id: id,
                 author,
                 text,
-                at_ms: now_ms,
+                at_ms: wall_ms,
             },
             None,
         ),
@@ -226,6 +265,8 @@ pub fn comment_submit(
     let result = apply_comment_ui_command(state, cmd);
     if matches!(result, Ok(true)) {
         state.editor_ui.comments.input = TextInputState::default();
+        // The new message is the newest one; bring it into view.
+        state.editor_ui.comments.scroll = 0.0;
         if let Some(id) = opened {
             state.editor_ui.comments.open = Some(CommentPopover::Thread { id });
         }
@@ -235,8 +276,8 @@ pub fn comment_submit(
 
 /// Enter from a host keyboard path: post, surfacing a collaboration
 /// refusal as the session notice. `None` when the popover is closed.
-pub fn comment_enter(state: &mut EditorState, now_ms: u64) -> Option<bool> {
-    let result = comment_submit(state, now_ms)?;
+pub fn comment_enter(state: &mut EditorState, now_ms: u64, wall_ms: u64) -> Option<bool> {
+    let result = comment_submit(state, wall_ms)?;
     Some(settle(state, result, now_ms))
 }
 
@@ -263,7 +304,7 @@ pub fn settle(
 pub fn set_open_comment_status(
     state: &mut EditorState,
     status: CommentStatus,
-    now_ms: u64,
+    wall_ms: u64,
 ) -> Result<bool, CollabGateReason> {
     let Some(CommentPopover::Thread { id }) = state.editor_ui.comments.open.clone() else {
         return Ok(false);
@@ -273,7 +314,7 @@ pub fn set_open_comment_status(
         CommentCommand::SetStatus {
             comment_id: id,
             status,
-            at_ms: now_ms,
+            at_ms: wall_ms,
         },
     );
     // An archived thread's pin disappears, so its popover goes too.
@@ -319,11 +360,29 @@ pub fn apply_comment_ui_command(
     Ok(state.apply(command))
 }
 
-/// The signed-in display name, or an empty name the UI shows as "You".
+/// Scroll the message log by `delta` pixels (positive towards older
+/// messages) when the pointer is over it. `None` when it is not.
+pub fn scroll_comment_log(state: &mut EditorState, x: f32, y: f32, delta: f32) -> Option<bool> {
+    let ui = &mut state.editor_ui.comments;
+    ui.popover_hit(x, y)?;
+    let max = ui.log.map_or(0.0, |(_, max)| max);
+    let next = (ui.scroll + delta).clamp(0.0, max);
+    let changed = next != ui.scroll;
+    ui.scroll = next;
+    Some(changed)
+}
+
+/// The name others see: in a session the one everyone knows this member by,
+/// else the signed-in one, or an empty name the UI shows as "You".
 fn user_author(state: &EditorState) -> CommentAuthor {
-    let name = match &state.editor_ui.account {
-        crate::account_state::AccountState::SignedIn { display_name, .. } => display_name.clone(),
-        crate::account_state::AccountState::Anonymous => String::new(),
+    let member = (state.editor_ui.collab.participants().iter())
+        .find(|participant| participant.is_self && !participant.display_name.is_empty());
+    let name = match (&state.editor_ui.account, member) {
+        (_, Some(member)) => member.display_name.clone(),
+        (crate::account_state::AccountState::SignedIn { display_name, .. }, _) => {
+            display_name.clone()
+        }
+        (crate::account_state::AccountState::Anonymous, _) => String::new(),
     };
     CommentAuthor {
         kind: CommentAuthorKind::User,

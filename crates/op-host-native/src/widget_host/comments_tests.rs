@@ -43,6 +43,10 @@ fn comment_mode_press_type_enter_posts_a_thread_on_the_node() {
     let thread = state.comments()[0].clone();
     assert_eq!(thread.anchor.node_id.as_deref(), Some("n1"));
     assert_eq!(thread.messages[0].text, "Rounde");
+    assert!(
+        thread.messages[0].created_at > 1_700_000_000_000,
+        "stamped with the wall clock, not the time since the app started"
+    );
     assert_eq!(thread.status, CommentStatus::Pending);
     assert_eq!(
         state.editor_ui.comments.open,
@@ -62,4 +66,22 @@ fn picking_a_tool_leaves_comment_mode() {
     host.apply_toggle_comment_mode();
     host.apply_set_tool(op_editor_core::Tool::Rect);
     assert!(!host.editor_state_mut().editor_ui.comments.mode);
+}
+
+#[test]
+fn comments_hide_and_return_and_the_toolbar_offers_it() {
+    let mut host = host();
+    host.apply_toggle_comment_mode();
+    let _ = host.layout_scene();
+    let at = doc_to_screen(host.editor_state_mut(), Point2D::new(60.0, 45.0));
+    host.apply_press(at.x, at.y, VW, VH);
+    host.apply_text('x');
+    assert!(host.apply_send());
+
+    assert!(host.apply_toggle_comments_hidden());
+    let comments = &host.editor_state().editor_ui.comments;
+    assert!(comments.hidden && comments.open.is_none() && !comments.mode);
+    assert!(!host.input_active_pub(), "the keyboard is free again");
+    assert!(host.apply_toggle_comments_hidden());
+    assert!(!host.editor_state().editor_ui.comments.hidden);
 }

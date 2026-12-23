@@ -395,6 +395,9 @@ impl WidgetHostNative {
         if self.try_scroll_html_import_diagnostics(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }
+        if self.try_scroll_comment_popover(x, y, delta_y) {
+            return true;
+        }
         if self.try_scroll_settings_font_picker(x, y, delta_y, viewport_width, viewport_height) {
             return true;
         }

@@ -39,7 +39,12 @@ impl CommentPress {
 }
 
 /// Top-most overlay tier: a press on the open popover.
-pub fn press_popover(state: &mut EditorState, point: Point2D, now_ms: u64) -> CommentPress {
+pub fn press_popover(
+    state: &mut EditorState,
+    point: Point2D,
+    now_ms: u64,
+    wall_ms: u64,
+) -> CommentPress {
     let Some(hit) = state.editor_ui.comments.popover_hit(point.x, point.y) else {
         return CommentPress::default();
     };
@@ -47,15 +52,19 @@ pub fn press_popover(state: &mut EditorState, point: Point2D, now_ms: u64) -> Co
         CommentPopoverHit::Close => {
             CommentPress::consumed(comment_ui::close_comment_popover(state))
         }
+        CommentPopoverHit::Hide => {
+            comment_ui::toggle_comments_hidden(state);
+            CommentPress::consumed(true)
+        }
         CommentPopoverHit::Delete => {
             let result = comment_ui::delete_open_comment(state);
             CommentPress::consumed(comment_ui::settle(state, result, now_ms))
         }
-        CommentPopoverHit::Submit => {
-            CommentPress::consumed(comment_ui::comment_enter(state, now_ms).unwrap_or(false))
-        }
+        CommentPopoverHit::Submit => CommentPress::consumed(
+            comment_ui::comment_enter(state, now_ms, wall_ms).unwrap_or(false),
+        ),
         CommentPopoverHit::SetStatus(status) => {
-            let result = comment_ui::set_open_comment_status(state, status, now_ms);
+            let result = comment_ui::set_open_comment_status(state, status, wall_ms);
             CommentPress::consumed(comment_ui::settle(state, result, now_ms))
         }
         CommentPopoverHit::Input | CommentPopoverHit::Body => {

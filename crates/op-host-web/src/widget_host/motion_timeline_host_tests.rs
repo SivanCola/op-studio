@@ -62,9 +62,9 @@ fn the_resize_grips_set_the_canvas_cursor() {
 #[test]
 fn m_toggles_the_timeline() {
     let mut host = host();
-    assert!(host.apply_tool_shortcut("m"));
+    assert!(host.apply_tool_shortcut("m", false));
     assert!(!host.editor_state.editor_ui.motion_timeline.open);
-    assert!(host.apply_tool_shortcut("M"));
+    assert!(host.apply_tool_shortcut("M", false));
     assert!(host.editor_state.editor_ui.motion_timeline.open);
 }
 

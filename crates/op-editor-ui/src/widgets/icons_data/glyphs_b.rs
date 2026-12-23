@@ -478,3 +478,10 @@ pub(crate) const FILM: &[&str] = &[
     "M17 7.5h4",
     "M17 16.5h4",
 ];
+
+/// Lucide `archive`.
+pub(crate) const ARCHIVE: &[&str] = &[
+    "M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z",
+    "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8",
+    "M10 12h4",
+];

@@ -45,6 +45,9 @@ impl WidgetHostNative {
         if self.try_scroll_html_import_diagnostics(x, y, dy, viewport_width, viewport_height) {
             return true;
         }
+        if self.try_scroll_comment_popover(x, y, dy) {
+            return true;
+        }
         if self.try_scroll_settings_font_picker(x, y, dy, viewport_width, viewport_height) {
             return true;
         }

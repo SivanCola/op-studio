@@ -205,7 +205,7 @@ pub(super) fn register_keyboard_listeners(
                         }
                     }
                     if !consumed && !is_mod {
-                        if !evt.alt_key() && b.host.apply_tool_shortcut(key.as_str()) {
+                        if !evt.alt_key() && b.host.apply_tool_shortcut(key.as_str(), shift) {
                             consumed = true;
                         } else if crate::event::ime::keydown_should_insert_text(
                             b.ime.as_ref().is_some_and(|ime| ime.owns_dom_focus()),

@@ -13,6 +13,8 @@ pub struct DiffContext {
     pub max_txn_bytes: usize,
     /// Whether the owner understands document-level edits.
     pub document_fields: bool,
+    /// Whether the owner understands edits to canvas comments.
+    pub comments: bool,
 }
 
 impl DiffContext {
@@ -24,6 +26,7 @@ impl DiffContext {
             limits: ApplyLimits::default(),
             max_txn_bytes: crate::MAX_AUTHORED_TXN_BYTES as usize,
             document_fields: false,
+            comments: false,
         }
     }
 
@@ -31,6 +34,7 @@ impl DiffContext {
     pub fn in_session(mut self, session: &crate::SessionId) -> Self {
         self.max_txn_bytes = session.max_authored_txn_bytes();
         self.document_fields = session.accepts_large_edits();
+        self.comments = session.accepts_comments();
         self
     }
 }

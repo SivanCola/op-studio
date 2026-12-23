@@ -61,6 +61,8 @@ pub enum ToolbarAction {
     ToggleDesignPanel,
     /// Arm / disarm comment mode (canvas presses place comment pins).
     ToggleComments,
+    /// Hide every comment pin, or show them again.
+    ToggleCommentsHidden,
 }
 
 /// Hit-test result for a mouse click inside the toolbar rect.
@@ -106,7 +108,7 @@ impl Toolbar {
         // Form-widget tools are intentionally NOT in the toolbar: widget
         // nodes are authored via the component kit (uikit) / AI+MCP and
         // matched by the jian runtime, not dropped as primitive tools.
-        let items = vec![
+        let mut items = vec![
             ToolbarItem::Tool(Tool::Select, Icon::Cursor),
             ToolbarItem::ShapeSlot,
             ToolbarItem::Tool(Tool::Text, Icon::Type),
@@ -121,6 +123,18 @@ impl Toolbar {
             ToolbarItem::Action(ToolbarAction::ToggleDesignPanel, Icon::BookOpen),
             ToolbarItem::Action(ToolbarAction::ToggleComments, Icon::MessageCircle),
         ];
+        // Offered only while there is something to hide.
+        if op_editor_core::comment_ui::has_active_comments(state) {
+            let icon = if state.editor_ui.comments.hidden {
+                Icon::EyeOff
+            } else {
+                Icon::Eye
+            };
+            items.push(ToolbarItem::Action(
+                ToolbarAction::ToggleCommentsHidden,
+                icon,
+            ));
+        }
         Self {
             id: WidgetId::new(3000),
             items,
@@ -532,6 +546,40 @@ mod tests {
         // 3D / Undo / Redo / Variables / Design / Comments.
         assert_eq!(action_count, 6);
         assert_eq!(toolbar.active, Tool::Select);
+    }
+
+    #[test]
+    fn the_hide_button_appears_with_the_first_comment() {
+        use op_editor_core::comments::{
+            CommentAnchor, CommentAuthor, CommentAuthorKind, CommentCommand,
+        };
+        let offers = |state: &EditorState| {
+            let hide = |item: &ToolbarItem| {
+                matches!(
+                    item,
+                    ToolbarItem::Action(ToolbarAction::ToggleCommentsHidden, _)
+                )
+            };
+            Toolbar::for_editor(state).items.iter().any(hide)
+        };
+        let mut state = EditorState::new();
+        assert!(!offers(&state));
+        let command = CommentCommand::Add {
+            id: "c1".into(),
+            anchor: CommentAnchor {
+                x: Some(0.0),
+                y: Some(0.0),
+                ..Default::default()
+            },
+            author: CommentAuthor {
+                kind: CommentAuthorKind::User,
+                name: String::new(),
+            },
+            text: "Hi".into(),
+            at_ms: 1,
+        };
+        assert!(state.apply(op_editor_core::EditorCommand::Comment(command)));
+        assert!(offers(&state));
     }
 
     #[test]

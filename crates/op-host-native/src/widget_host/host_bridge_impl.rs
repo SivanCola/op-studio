@@ -50,6 +50,12 @@ impl EditorHostSurface for WidgetHostNative {
     fn host_now_ms(&self) -> u64 {
         self.now_ms
     }
+    fn host_wall_ms(&self) -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or(0)
+    }
     fn host_find_geometry(
         &self,
     ) -> Option<&op_editor_ui::widgets::text_input::SingleLinePaintGeometry> {

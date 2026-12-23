@@ -19,8 +19,18 @@ use crate::{
 /// No layer has an empty id.
 pub(crate) const DOCUMENT_ID: &str = "";
 
+/// The canvas review threads; see [`crate::SessionId::accepts_comments`].
+pub(crate) const COMMENTS: &str = "comments";
+
 /// The document settings everyone may change during a session.
-pub(crate) const DOCUMENT_FIELDS: &[&str] = &["motion", "variables", "themes", "state", "designMd"];
+pub(crate) const DOCUMENT_FIELDS: &[&str] = &[
+    "motion",
+    "variables",
+    "themes",
+    "state",
+    "designMd",
+    COMMENTS,
+];
 
 /// The changed settings between two documents.
 pub(crate) fn document_changes(
@@ -58,6 +68,9 @@ fn read(document: &PenDocument, field: &str) -> Result<Option<Value>, serde_json
         "designMd" => (document.design_md.as_ref())
             .map(serde_json::to_value)
             .transpose(),
+        COMMENTS => (document.comments.as_ref())
+            .map(serde_json::to_value)
+            .transpose(),
         _ => Ok(None),
     }
 }
@@ -76,6 +89,7 @@ fn write(
         "themes" => document.themes = typed(value)?,
         "state" => document.state = typed(value)?,
         "designMd" => document.design_md = typed(value)?,
+        COMMENTS => document.comments = typed(value)?,
         other => {
             return Err(serde_json::Error::custom(format!(
                 "unknown setting `{other}`"

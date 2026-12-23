@@ -125,7 +125,7 @@ fn typing_lands_in_the_home_draft_and_never_switches_tools() {
         Tool::Select,
         "`r` typed, not a tool switch"
     );
-    assert!(!host.apply_tool_shortcut("r"));
+    assert!(!host.apply_tool_shortcut("r", false));
     assert!(host.apply_backspace());
     assert_eq!(host.editor_state.editor_ui.home.draft, "r");
 }

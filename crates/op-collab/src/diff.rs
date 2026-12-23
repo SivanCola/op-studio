@@ -11,11 +11,11 @@ use crate::{
     diff_index::TreeIndex,
     diff_structure::plan_structure,
     document_field::{
-        document_changes, replace_fields, ReplaceError, DOCUMENT_FIELDS, DOCUMENT_ID,
+        document_changes, replace_fields, ReplaceError, COMMENTS, DOCUMENT_FIELDS, DOCUMENT_ID,
     },
     serde_context::{inline_document, to_isolated_value},
     ApplyContext, CollabOp, CollabTxn, DiffContext, DiffError, EditChanges, NodeFieldChange,
-    StructuralChanges, StructuralMove, SupportedDiff,
+    StructuralChanges, StructuralMove, SupportedDiff, SupportedNodeField,
 };
 
 /// Convert a supported authored document edit into deterministic exact
@@ -57,7 +57,11 @@ pub fn diff_supported(
 
     let mut property_changes = collect_property_changes(&before_index, &after_index)?;
     for change in document_changes(before, after)? {
-        if !context.document_fields {
+        let understood = match change.field {
+            SupportedNodeField::Document(COMMENTS) => context.comments,
+            _ => context.document_fields,
+        };
+        if !understood {
             return Err(DiffError::UnsupportedDocumentField {
                 field: change.field.wire_name().to_owned(),
             });

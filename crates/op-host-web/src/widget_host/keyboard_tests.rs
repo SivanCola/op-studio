@@ -380,26 +380,44 @@ fn text_edit_delete_removes_character_after_caret() {
 }
 
 #[test]
+fn shift_c_hides_comments_and_plain_c_arms_comment_mode() {
+    use op_editor_core::comment_ui;
+    let mut host = WidgetHost::new();
+    let state = &mut host.editor_state;
+    let anchor = comment_ui::comment_anchor_at(state, None, [1.0, 2.0]);
+    comment_ui::begin_comment_draft(state, anchor);
+    comment_ui::comment_insert_str(state, "Hi", 1);
+    assert_eq!(comment_ui::comment_submit(state, 5), Some(Ok(true)));
+    // An open popover types the letter instead.
+    comment_ui::close_comment_popover(state);
+    assert!(host.apply_tool_shortcut("C", true));
+    assert!(host.editor_state.editor_ui.comments.hidden);
+    assert!(host.apply_tool_shortcut("c", false));
+    let comments = &host.editor_state.editor_ui.comments;
+    assert!(comments.mode && !comments.hidden);
+}
+
+#[test]
 fn single_key_tool_shortcut_switches_tool_when_no_input_focused() {
     use op_editor_core::Tool;
     let mut host = WidgetHost::new();
 
     // Bare letters switch the active tool (native-host parity); shape variants
     // also sync the toolbar shape slot.
-    assert!(host.apply_tool_shortcut("r"));
+    assert!(host.apply_tool_shortcut("r", false));
     assert_eq!(host.editor_state.tool, Tool::Rect);
     assert_eq!(host.editor_state.editor_ui.shape_tool, Tool::Rect);
 
-    assert!(host.apply_tool_shortcut("t"));
+    assert!(host.apply_tool_shortcut("t", false));
     assert_eq!(host.editor_state.tool, Tool::Text);
     // Non-shape tool leaves the shape slot on its last shape (Rect).
     assert_eq!(host.editor_state.editor_ui.shape_tool, Tool::Rect);
 
-    assert!(host.apply_tool_shortcut("v"));
+    assert!(host.apply_tool_shortcut("v", false));
     assert_eq!(host.editor_state.tool, Tool::Select);
 
     // Unmapped letters are not consumed, so they fall through to apply_text.
-    assert!(!host.apply_tool_shortcut("q"));
+    assert!(!host.apply_tool_shortcut("q", false));
     assert_eq!(host.editor_state.tool, Tool::Select);
 }
 
@@ -413,7 +431,7 @@ fn tool_shortcut_is_suppressed_while_an_input_owns_the_keyboard() {
     seed_text_edit(&mut host, "hello");
     host.editor_state.tool = Tool::Select;
     assert!(host.input_active());
-    assert!(!host.apply_tool_shortcut("r"));
+    assert!(!host.apply_tool_shortcut("r", false));
     assert_eq!(host.editor_state.tool, Tool::Select);
 }
 
@@ -430,7 +448,7 @@ fn tool_shortcut_does_not_steal_keys_from_preset_name_input() {
     assert!(host.input_active());
 
     // A bare "r" must type into the preset name, not switch to the Rect tool.
-    assert!(!host.apply_tool_shortcut("r"));
+    assert!(!host.apply_tool_shortcut("r", false));
     assert_eq!(host.editor_state.tool, Tool::Select);
 }
 
@@ -482,7 +500,7 @@ fn font_picker_owns_keyboard_and_resets_import_hover_while_searching() {
     host.editor_state.editor_ui.font_picker_import_hover = true;
 
     assert!(host.input_active());
-    assert!(!host.apply_tool_shortcut("r"));
+    assert!(!host.apply_tool_shortcut("r", false));
     assert_eq!(host.editor_state.tool, Tool::Select);
 
     let ime = crate::event::ime::composition_end("苹方".to_string());

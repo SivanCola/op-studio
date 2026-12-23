@@ -4,7 +4,8 @@ use op_collab::{
     ApplyContext, ClientOpId, CollabMessage, CollabOp, CollabTxn, CommitSeq, ConnectionKey,
     ConnectionPrincipal, DiffContext, DiffError, EditChanges, Epoch, FrameEnvelope, OwnerEffect,
     OwnerSessionConfig, OwnerSessionCore, PageRef, ParticipantId, PeerId, PeerNamespace,
-    RejectCode, Role, SessionId, Submit, VerifiedAuthMetadata, LARGE_EDIT_SESSION_PREFIX,
+    RejectCode, Role, SessionId, Submit, VerifiedAuthMetadata, COMMENT_SESSION_PREFIX,
+    LARGE_EDIT_SESSION_PREFIX,
 };
 
 fn document(json: &str) -> PenDocument {
@@ -186,6 +187,25 @@ fn reduced_motion_needs_an_owner_that_understands_it() {
     let session = SessionId::from(format!("{LARGE_EDIT_SESSION_PREFIX}-1"));
     let supported = diff_supported(&before, &after, &context().in_session(&session)).unwrap();
     assert_eq!(replay(&before, &supported.txn).motion, after.motion);
+}
+
+#[test]
+fn comments_need_an_owner_that_understands_them() {
+    let before = child(r#"{"type":"rectangle","id":"base"}"#);
+    let mut after = before.clone();
+    after.comments = Some(vec![serde_json::from_str(
+        r#"{"id":"c1","anchor":{"x":1,"y":2},"messages":[]}"#,
+    )
+    .unwrap()]);
+    let older = SessionId::from(format!("{LARGE_EDIT_SESSION_PREFIX}-1"));
+    assert!(matches!(
+        diff_supported(&before, &after, &context().in_session(&older)),
+        Err(DiffError::UnsupportedDocumentField { field }) if field == "comments"
+    ));
+    let session = SessionId::from(format!("{COMMENT_SESSION_PREFIX}-1"));
+    assert!(session.accepts_large_edits(), "older guests still know it");
+    let supported = diff_supported(&before, &after, &context().in_session(&session)).unwrap();
+    assert_eq!(replay(&before, &supported.txn).comments, after.comments);
 }
 
 #[test]

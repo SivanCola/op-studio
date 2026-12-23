@@ -27,6 +27,7 @@ pub(super) fn eligible(ui: &EditorUiState) -> bool {
         && !ui.chat_model_picker.open
         && ui.layer_context_menu.is_none()
         && !ui.collab.panel.open
+        && ui.comments.open.is_none()
 }
 
 pub(crate) fn hit(
@@ -213,4 +214,20 @@ pub(crate) fn paint(
         placement,
         Some((canvas.origin.x + 4., canvas.origin.x + canvas.size.x - 4.)),
     );
+}
+
+#[cfg(test)]
+mod comment_tests {
+    use super::*;
+
+    #[test]
+    fn an_open_comment_keeps_the_pointer_from_the_connections_below() {
+        let mut state = EditorState::new();
+        state.editor_ui.home.visible = false;
+        assert!(eligible(&state.editor_ui));
+        let id = "c1".to_owned();
+        state.editor_ui.comments.open =
+            Some(op_editor_core::comment_ui::CommentPopover::Thread { id });
+        assert!(!eligible(&state.editor_ui));
+    }
 }

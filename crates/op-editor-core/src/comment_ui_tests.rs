@@ -109,3 +109,43 @@ fn popover_hit_uses_painted_regions() {
     assert_eq!(ui.popover_hit(150.0, 150.0), Some(CommentPopoverHit::Body));
     assert_eq!(ui.popover_hit(10.0, 10.0), None);
 }
+
+#[test]
+fn hiding_leaves_comment_mode_and_commenting_shows_everything_again() {
+    let mut s = EditorState::new();
+    toggle_comments_hidden(&mut s);
+    assert!(!s.editor_ui.comments.hidden, "there is nothing to hide");
+    let anchor = comment_anchor_at(&s, None, [1.0, 2.0]);
+    begin_comment_draft(&mut s, anchor);
+    comment_insert_str(&mut s, "Hi", 1);
+    assert_eq!(comment_submit(&mut s, 5), Some(Ok(true)));
+    toggle_comment_mode(&mut s);
+    toggle_comments_hidden(&mut s);
+    assert!(s.editor_ui.comments.hidden && !s.editor_ui.comments.mode);
+    toggle_comment_mode(&mut s);
+    assert!(!s.editor_ui.comments.hidden && s.editor_ui.comments.mode);
+}
+
+#[test]
+fn a_session_member_signs_with_the_name_others_know() {
+    use crate::{AuthenticatedCollabSession, CollabConnectionPhase, CollabParticipantUi};
+    let mut s = EditorState::new();
+    let role = crate::CollabUiRole::Editor;
+    let session = AuthenticatedCollabSession {
+        session_name: "Shared".into(),
+        role,
+        share_endpoint: None,
+    };
+    let me = CollabParticipantUi::new("me", "Ada", 0xff, role, true);
+    let phase = CollabConnectionPhase::Active;
+    assert!((s.editor_ui.collab).set_authenticated_session(phase, session, vec![me]));
+    let anchor = comment_anchor_at(&s, None, [1.0, 2.0]);
+    begin_comment_draft(&mut s, anchor);
+    comment_insert_str(&mut s, "Hi", 1);
+    assert_eq!(
+        comment_submit(&mut s, 5),
+        Some(Ok(true)),
+        "allowed in a session"
+    );
+    assert_eq!(s.comments()[0].messages[0].author.name, "Ada");
+}

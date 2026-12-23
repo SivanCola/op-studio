@@ -4,7 +4,7 @@ use std::net::SocketAddr;
 use op_collab::{
     AdmissionGrant, CommitSeq, ConnectionKey, ConnectionPrincipal, Epoch, Participant,
     ParticipantId, PeerId, PeerNamespace, Role, SessionId, VerifiedAuthMetadata,
-    LARGE_EDIT_SESSION_PREFIX,
+    COMMENT_SESSION_PREFIX,
 };
 use op_editor_core::{
     AuthenticatedCollabSession, CollabConnectionPhase, CollabParticipantUi, CollabShareEndpoint,
@@ -272,9 +272,9 @@ pub(super) fn random_identifier(prefix: &str) -> Result<String, CollabRuntimeErr
     Ok(value)
 }
 
-/// The id also tells guests that this owner takes large edits.
+/// The id also tells guests that this owner takes large edits and comments.
 pub(super) fn random_session_id() -> Result<SessionId, CollabRuntimeError> {
-    random_identifier(LARGE_EDIT_SESSION_PREFIX).map(SessionId::from)
+    random_identifier(COMMENT_SESSION_PREFIX).map(SessionId::from)
 }
 
 pub(super) fn random_namespace() -> Result<PeerNamespace, CollabRuntimeError> {

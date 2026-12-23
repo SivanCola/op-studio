@@ -65,15 +65,19 @@ pub(crate) fn now_ms_perf() -> u64 {
         .unwrap_or(0)
 }
 
-#[cfg(target_arch = "wasm32")]
 pub(crate) fn now_unix_secs() -> u64 {
-    (js_sys::Date::now() / 1_000.0) as u64
+    now_unix_ms() / 1_000
+}
+
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn now_unix_ms() -> u64 {
+    js_sys::Date::now() as u64
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn now_unix_secs() -> u64 {
+pub(crate) fn now_unix_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
+        .map(|elapsed| elapsed.as_millis() as u64)
         .unwrap_or(0)
 }

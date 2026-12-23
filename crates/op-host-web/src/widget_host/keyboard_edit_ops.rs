@@ -45,13 +45,18 @@ impl WidgetHost {
     /// Web parity fix: the native host had this single-key router but the web
     /// keydown handler only ever fell through to `apply_text`, so R / T / P /
     /// etc. silently did nothing on the canvas.
-    pub(crate) fn apply_tool_shortcut(&mut self, key: &str) -> bool {
+    pub(crate) fn apply_tool_shortcut(&mut self, key: &str, shift: bool) -> bool {
         if self.input_active() {
             return false;
         }
         if key.eq_ignore_ascii_case("c") {
-            return self
-                .dispatch_toolbar_action(op_editor_ui::widgets::ToolbarAction::ToggleComments);
+            use op_editor_ui::widgets::ToolbarAction;
+            // Shift+C hides every comment or shows them again.
+            return self.dispatch_toolbar_action(if shift {
+                ToolbarAction::ToggleCommentsHidden
+            } else {
+                ToolbarAction::ToggleComments
+            });
         }
         // M — the motion timeline (H / Space stay pan).
         if key.eq_ignore_ascii_case("m") {

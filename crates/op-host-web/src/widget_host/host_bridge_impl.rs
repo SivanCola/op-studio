@@ -54,6 +54,9 @@ impl EditorHostSurface for WidgetHost {
     fn host_now_ms(&self) -> u64 {
         self.now_ms
     }
+    fn host_wall_ms(&self) -> u64 {
+        crate::listener::now_unix_ms()
+    }
     fn host_find_geometry(
         &self,
     ) -> Option<&op_editor_ui::widgets::text_input::SingleLinePaintGeometry> {

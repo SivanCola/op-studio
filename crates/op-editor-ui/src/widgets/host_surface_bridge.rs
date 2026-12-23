@@ -30,6 +30,8 @@ pub trait EditorHostSurface {
     fn host_layout_scene(&self) -> &LayoutScene;
     fn host_theme(&self) -> &Theme;
     fn host_now_ms(&self) -> u64;
+    /// Unix epoch milliseconds, for times that outlive this run of the app.
+    fn host_wall_ms(&self) -> u64;
     fn host_find_geometry(&self) -> Option<&super::text_input::SingleLinePaintGeometry> {
         None
     }
@@ -93,20 +95,43 @@ pub trait EditorHostSurfaceExt: EditorHostSurface {
         viewport_width: f32,
         viewport_height: f32,
     ) {
+        let wall_ms = self.host_wall_ms();
         let (state, scene) = self.host_state_and_scene_mut();
         comment_popover::paint_comment_popover(
             &mut PaintCx { backend },
             state,
             scene,
-            viewport_width,
-            viewport_height,
+            Point2D::new(viewport_width, viewport_height),
+            wall_ms,
         );
     }
 
+    /// Enter while the comment popover is open. `None` when it is closed.
+    fn send_comment(&mut self) -> Option<bool> {
+        let (now_ms, wall_ms) = (self.host_now_ms(), self.host_wall_ms());
+        let state = self.host_editor_state_mut();
+        let changed = op_editor_core::comment_ui::comment_enter(state, now_ms, wall_ms)?;
+        if changed {
+            self.host_mark_dirty();
+        }
+        Some(changed)
+    }
+
+    /// Wheel over the comment popover: scrolls its messages and never the
+    /// canvas below. `true` when the pointer was over it.
+    fn try_scroll_comment_popover(&mut self, x: f32, y: f32, dy: f32) -> bool {
+        let state = self.host_editor_state_mut();
+        let scrolled = op_editor_core::comment_ui::scroll_comment_log(state, x, y, dy);
+        if scrolled == Some(true) {
+            self.host_mark_dirty();
+        }
+        scrolled.is_some()
+    }
+
     fn press_comment_popover(&mut self, x: f32, y: f32) -> bool {
-        let now_ms = self.host_now_ms();
-        let press =
-            comment_flow::press_popover(self.host_editor_state_mut(), Point2D::new(x, y), now_ms);
+        let (now_ms, wall_ms) = (self.host_now_ms(), self.host_wall_ms());
+        let state = self.host_editor_state_mut();
+        let press = comment_flow::press_popover(state, Point2D::new(x, y), now_ms, wall_ms);
         if press.changed {
             self.host_mark_dirty();
         }

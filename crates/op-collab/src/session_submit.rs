@@ -166,6 +166,7 @@ impl OwnerSessionCore {
                 limits: context.limits,
                 max_txn_bytes: self.session_id.max_authored_txn_bytes(),
                 document_fields: self.session_id.accepts_large_edits(),
+                comments: self.session_id.accepts_comments(),
             },
         ) {
             Ok(supported) => supported,

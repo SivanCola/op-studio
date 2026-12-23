@@ -24,6 +24,8 @@ use crate::host::HeadlessCollabHost;
 
 #[path = "shared_background_tests.rs"]
 mod shared_background_tests;
+#[path = "shared_comment_tests.rs"]
+mod shared_comment_tests;
 #[path = "shared_motion_tests.rs"]
 mod shared_motion_tests;
 #[path = "shared_scene_tests.rs"]
