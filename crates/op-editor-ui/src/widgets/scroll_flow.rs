@@ -41,7 +41,10 @@ pub fn scroll_variables_panel(
         return None;
     }
     use crate::widgets::variables_panel::VariablesPanel;
-    let panel = VariablesPanel::for_editor(state);
+    let mut panel = VariablesPanel::for_editor(state);
+    if let Some(changed) = panel.scroll_menu(state, panel_rect, point, delta.y) {
+        return Some(changed);
+    }
     let columns = panel.columns(panel_rect);
     let offset = (columns.offset - delta.x).clamp(0.0, columns.max);
     let moved = offset != columns.offset;
@@ -339,6 +342,9 @@ pub fn scroll_property_panel_body_2d(
     use crate::widgets::property_panel_code;
     if !property_rect.contains(point) {
         return None;
+    }
+    if panel.effect_add_menu_contains(property_rect, point) {
+        return Some(false);
     }
     if matches!(
         state.editor_ui.effective_property_tab(),

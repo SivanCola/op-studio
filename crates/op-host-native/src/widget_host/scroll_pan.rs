@@ -20,6 +20,17 @@ impl WidgetHostNative {
         viewport_height: f32,
     ) -> bool {
         let cancelled = self.cancel_native_touch_gestures();
+        if op_editor_ui::widgets::menu_bounds::wheel(
+            &mut self.editor_state,
+            op_editor_ui::Point2D::new(x, y),
+            dy,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
+        if self.hover_canvas_menu(Point2D::new(x, y), dy).is_some() {
+            return true;
+        }
         let delta = if dx.abs() > dy.abs() { dx } else { dy };
         if self.scroll_screen_strip(x, y, delta, viewport_width, viewport_height) {
             return true;

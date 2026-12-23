@@ -611,7 +611,7 @@ pub struct EditorUiState {
     pub font_weight_picker_hover: Option<usize>,
     /// Active-theme axis whose value picker is open; `None` = closed.
     pub axis_dropdown_open: Option<String>,
-    /// Whether the Variables right-rail panel is explicitly open.
+    pub axis_dropdown_offset: usize,
     pub variables_panel_open: bool,
     pub variables_preset_menu_open: bool,
     /// Which row inside the open theme-preset dropdown the cursor is over —

@@ -61,6 +61,7 @@ mod layer_panel_walkers;
 pub mod layer_split_flow;
 #[cfg(test)]
 mod layer_split_tests;
+pub mod menu_bounds;
 pub mod path_anchor_context_menu;
 pub mod prompt_center_panel;
 pub use home_surface::{home_enter, HomeEnterBlock, HomeLayout, HomeSurface, HOME_TOPBAR_H};

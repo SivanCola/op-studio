@@ -65,7 +65,9 @@ impl WidgetHost {
         let layer_rect = self.layer_panel_rect(viewport_h);
         let panel = self.layer_panel();
         let hit = panel.hit_test(layer_rect, Point2D::new(x, y));
-        match press_flow::open_layer_context_menu(&mut self.editor_state, hit, x, y) {
+        let result = press_flow::open_layer_context_menu(&mut self.editor_state, hit, x, y);
+        op_editor_ui::widgets::menu_bounds::resize(&mut self.editor_state, viewport_w, viewport_h);
+        match result {
             LayerContextMenuPress::Opened | LayerContextMenuPress::Dismissed => {
                 self.mark_dirty();
                 true

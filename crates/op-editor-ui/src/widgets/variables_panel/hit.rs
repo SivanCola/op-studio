@@ -22,7 +22,12 @@ impl VariablesPanel {
         }
         if let Some((chip, values, menu)) = self.axis_dropdown(rect) {
             if menu.contains(point) {
-                let index = ((point.y - menu.origin.y) / DROPDOWN_ROW_HEIGHT) as usize;
+                let rows = self.dropdown_rows(values.len(), menu.size.y);
+                let jian_widgets::components::menu::MenuHit::Row(index) =
+                    rows.hit(menu, 0.0, point)
+                else {
+                    return None;
+                };
                 return values
                     .get(index)
                     .map(|value| VariablesPanelHit::AxisDropdownItem {

@@ -175,6 +175,14 @@ impl WidgetHost {
             return self.zoom_canvas_at(x, y, viewport_width, viewport_height, canvas_delta_y);
         }
         self.last_viewport_h = viewport_height;
+        if op_editor_ui::widgets::menu_bounds::wheel(
+            &mut self.editor_state,
+            op_editor_ui::Point2D::new(x, y),
+            delta_y,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
         if self.try_scroll_missing_fonts_picker_shared(
             x,
@@ -291,6 +299,14 @@ impl WidgetHost {
     ) -> bool {
         if let Some(scrolled) = self.wheel_home(x, y, dy, viewport_width, viewport_height) {
             return scrolled;
+        }
+        if op_editor_ui::widgets::menu_bounds::wheel(
+            &mut self.editor_state,
+            op_editor_ui::Point2D::new(x, y),
+            dy,
+        ) {
+            self.mark_dirty();
+            return true;
         }
         use op_editor_ui::widgets::host_scroll_slides_bridge::ScrollHostExt;
         if self.try_scroll_missing_fonts_picker_shared(x, y, dy, viewport_width, viewport_height) {

@@ -392,16 +392,14 @@ impl Widget for PropertyPanel {
         }
         self.paint_action_feedback(cx, rect);
         // Effects "+" add-menu overlay.
-        if self.effect_add_picker_open {
-            if let Some(add_rect) = self.effect_add_button_rect(scrolled) {
-                crate::widgets::property_panel_effects::paint_effect_add_menu(
-                    cx,
-                    &self.theme,
-                    &self.labels,
-                    add_rect,
-                    self.effect_add_menu_hover,
-                );
-            }
+        if let Some(menu) = self.effect_add_menu_rect_logical(rect) {
+            crate::widgets::property_panel_effects::paint_effect_add_menu(
+                cx,
+                &self.theme,
+                &self.labels,
+                menu,
+                self.effect_add_menu_hover,
+            );
         }
         // Interactions section's dropdown menu.
         if caps.interactions && self.interaction_menu_open {

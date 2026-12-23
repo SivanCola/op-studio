@@ -142,6 +142,22 @@ fn point_for_layer_row(host: &WidgetHost, id: &str) -> Point2D {
 }
 
 #[test]
+fn web_layer_menu_handles_scroll_after_shrinking_the_viewport() {
+    let mut host = WidgetHost::new();
+    seed_layer_doc(&mut host);
+    let point = point_for_layer_row(&host, "n1");
+    assert!(host.apply_right_press(point.x, point.y, W, H));
+    host.paint_editor(&mut CaptureBackend::default(), W, 231.);
+    assert!(host.apply_wheel(point.x + 10., 120., -1., W, 231.));
+    let state = &host.editor_state;
+    let menu = state.editor_ui.layer_context_menu.clone().unwrap();
+    assert_eq!(menu.menu.offset, 1);
+    let rect =
+        op_editor_ui::widgets::layer_context_menu::LayerContextMenu::for_state(state, menu).rect();
+    assert_eq!(rect.origin.y + rect.size.y, 231. - 6.);
+}
+
+#[test]
 fn topmost_design_panel_right_press_does_not_open_layer_context_menu() {
     let mut host = WidgetHost::new();
     seed_layer_doc(&mut host);

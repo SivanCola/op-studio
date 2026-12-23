@@ -153,14 +153,80 @@ pub(super) fn paint_menus(
     paint_axis_dropdown(panel, cx, rect);
 }
 
+impl VariablesPanel {
+    pub(super) fn menu_left(rect: Rect, left: f32, width: f32) -> f32 {
+        let min = rect.origin.x + PAD_X;
+        left.clamp(min, (rect.origin.x + rect.size.x - PAD_X - width).max(min))
+    }
+
+    pub(super) fn axis_dropdown(&self, rect: Rect) -> Option<(&AxisChip, &[String], Rect)> {
+        let axis = self.dropdown_open.as_deref()?;
+        let (_, chip) = self.active_chip()?;
+        if chip.axis != axis {
+            return None;
+        }
+        let values = self.axis_values(axis)?;
+        let anchor = self.chip_rect(rect);
+        let top = anchor.origin.y + anchor.size.y + 4.0;
+        let rows = self.dropdown_rows(
+            values.len(),
+            rect.origin.y + rect.size.y - RESIZE_EDGE_PX - top,
+        );
+        let menu = Rect::xywh(
+            Self::menu_left(rect, anchor.origin.x, DROPDOWN_WIDTH),
+            top,
+            DROPDOWN_WIDTH,
+            rows.visible as f32 * DROPDOWN_ROW_HEIGHT,
+        );
+        Some((chip, values, menu))
+    }
+
+    pub(super) fn dropdown_rows(
+        &self,
+        total: usize,
+        space: f32,
+    ) -> crate::widgets::menu_bounds::Rows {
+        crate::widgets::menu_bounds::Rows::new(
+            total,
+            DROPDOWN_ROW_HEIGHT,
+            space,
+            self.dropdown_offset,
+        )
+    }
+
+    pub(crate) fn scroll_menu(
+        &mut self,
+        state: &mut EditorState,
+        rect: Rect,
+        point: Point2D,
+        delta: f32,
+    ) -> Option<bool> {
+        if let Some((_, values, menu)) = self.axis_dropdown(rect) {
+            if menu.contains(point) {
+                let rows = self.dropdown_rows(values.len(), menu.size.y);
+                let next = rows.scroll(delta);
+                self.dropdown_offset = next;
+                state.editor_ui.axis_dropdown_offset = next;
+                state.editor_ui.variables_panel_hover = self.hover_at(rect, point);
+                return Some(next != rows.first);
+            }
+        }
+        self.row_menu_rect(rect)
+            .filter(|(_, menu)| menu.contains(point))
+            .map(|_| false)
+    }
+}
+
 fn paint_axis_dropdown(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect) {
     let theme = panel.theme;
     let Some((chip, values, menu_rect)) = panel.axis_dropdown(rect) else {
         return;
     };
     paint_popover_card(cx, &theme, menu_rect, 12.0);
-    for (i, v) in values.iter().enumerate() {
-        let row_y = menu_rect.origin.y + (i as f32) * DROPDOWN_ROW_HEIGHT;
+    let rows = panel.dropdown_rows(values.len(), menu_rect.size.y);
+    for (slot, i) in rows.range().enumerate() {
+        let v = &values[i];
+        let row_y = menu_rect.origin.y + slot as f32 * DROPDOWN_ROW_HEIGHT;
         paint_feedback(
             panel,
             cx,
@@ -178,15 +244,17 @@ fn paint_axis_dropdown(panel: &VariablesPanel, cx: &mut PaintCx<'_>, rect: Rect)
             };
             paint_surface_pill(cx, &theme, highlight, 8.0, theme.muted);
         }
+        let label = crate::widgets::settings_form::ellipsize(cx, v, menu_rect.size.x - 24.0, 13.0);
         paint_text(
             cx,
-            v,
+            &label,
             13.0,
             theme.foreground,
             menu_rect.origin.x + 12.0,
             row_y + 23.0,
         );
     }
+    rows.scrollbar(cx, menu_rect, 0.0, theme.muted_foreground);
 }
 
 fn paint_popover_rows(

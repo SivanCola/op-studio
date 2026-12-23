@@ -198,6 +198,7 @@ pub fn try_open_path_anchor_menu(
             y: point.y,
             menu: Default::default(),
         });
+        super::menu_bounds::resize(state, viewport_w, viewport_h);
         return OpenPathAnchorMenuOutcome::Opened;
     }
     if state.ui.path_anchor_menu.take().is_some() {

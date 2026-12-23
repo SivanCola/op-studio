@@ -16,6 +16,33 @@ use jian_ops_schema::variable::{VariableKind, VariableScalar};
 use op_editor_core::{EditorState, NodeId};
 
 #[test]
+fn effects_menu_flips_over_a_low_button_and_keeps_hover_and_hit_in_sync() {
+    let mut state = EditorState::sample();
+    state.set_single_selection(NodeId::new("n10"));
+    state.editor_ui.toggle_effect_add_picker();
+    let panel = PropertyPanel::for_selection(&state).unwrap();
+    let mut rect = Rect::xywh(50., 75., 280., 1600.);
+    let button = panel
+        .effect_add_button_rect(panel.scrolled_rect(rect))
+        .unwrap();
+    rect.size.y = button.origin.y + button.size.y - rect.origin.y + 6.;
+    let menu = panel.effect_add_menu_rect(rect).unwrap();
+    assert!(menu.origin.y + menu.size.y <= button.origin.y);
+    let point = Point2D::new(menu.origin.x + 20., menu.origin.y + menu.size.y - 12.);
+    assert_eq!(panel.effect_add_menu_row_at(rect, point), Some(2));
+    assert!(matches!(
+        panel.effect_add_menu_hit(rect, point),
+        crate::widgets::EffectAddMenuHit::Row(_)
+    ));
+    assert_eq!(
+        crate::widgets::scroll_flow::scroll_property_panel_body(
+            &mut state, &panel, rect, point, -30.
+        ),
+        Some(false)
+    );
+}
+
+#[test]
 fn effects_add_menu_hits_all_three_effect_kinds() {
     use crate::widgets::EffectAddMenuHit;
     let mut state = EditorState::sample();
@@ -32,7 +59,7 @@ fn effects_add_menu_hits_all_three_effect_kinds() {
     let add_rect = panel
         .effect_add_button_rect(panel.scrolled_rect(rect))
         .expect("effects header emits an AddEffect '+' rect");
-    let menu = crate::widgets::property_panel_effects::effect_add_menu_rect(add_rect);
+    let menu = crate::widgets::property_panel_effects::effect_add_menu_rect(add_rect, rect);
     let rows = crate::widgets::property_panel_effects::effect_add_menu_row_rects(menu);
     assert_eq!(
         rows.len(),

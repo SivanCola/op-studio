@@ -22,35 +22,51 @@ impl LayerContextMenu {
         width: f32,
         height: f32,
     ) -> LayerContextMenuState {
-        let combined = WIDTH + LAYER_CONTEXT_MENU_WIDTH;
-        let right = self.state.anchor_x + combined <= width || self.state.anchor_x < width / 2.0;
-        let left = if right {
-            self.state.anchor_x
-        } else {
-            self.state.anchor_x - combined
-        };
-        let left = left.clamp(0.0, (width - combined).max(0.0));
-        self.state.anchor_x = if right { left } else { left + WIDTH };
-        let menu_height = self.rect().size.y + ROW_HEIGHT;
-        self.state.anchor_y = self.state.anchor_y.min((height - menu_height).max(0.0));
         path.reverse();
-        let capacity = path
-            .len()
-            .min((((height - PAD_Y * 2.0) / HEIGHT) as usize).max(1));
-        let picker_height = capacity as f32 * HEIGHT + PAD_Y * 2.0;
         self.state.picker = Some(CanvasLayerPicker {
             layers: path,
-            left: if right {
-                left + LAYER_CONTEXT_MENU_WIDTH
-            } else {
-                left
-            },
-            top: self.state.anchor_y.min((height - picker_height).max(0.0)),
-            capacity,
+            left: 0.0,
+            top: 0.0,
+            width: WIDTH,
+            capacity: 0,
             offset: 0,
             expanded: false,
             preview: None,
         });
+        self.fitted([width, height])
+    }
+
+    pub(in crate::widgets) fn fitted(mut self, viewport: [f32; 2]) -> LayerContextMenuState {
+        self.state.menu.viewport = Some(viewport);
+        self.state.menu.offset = self.visible_rows().first;
+        let rect = self.rect();
+        let origin = menu_bounds::fit(&mut self.state.menu, rect.origin, rect.size, viewport);
+        self.state.anchor_x = origin.x;
+        self.state.anchor_y = origin.y;
+        if let Some(picker) = &mut self.state.picker {
+            let [width, height] = viewport;
+            let anchor = self.state.menu.anchor.unwrap_or([origin.x, origin.y])[0];
+            picker.width = (width - 2.0 * EDGE - rect.size.x).clamp(0.0, WIDTH);
+            let combined = rect.size.x + picker.width;
+            let right = anchor + combined <= width - EDGE || anchor < width / 2.0;
+            let start = if right { anchor } else { anchor - combined };
+            let left = start.clamp(EDGE, (width - EDGE - combined).max(EDGE));
+            self.state.anchor_x = if right { left } else { left + picker.width };
+            picker.left = if right { left + rect.size.x } else { left };
+            let rows = Rows::new(
+                picker.layers.len(),
+                HEIGHT,
+                height - 2.0 * (EDGE + PAD_Y),
+                picker.offset,
+            );
+            picker.capacity = rows.visible;
+            picker.offset = rows.first;
+            picker.top = origin
+                .y
+                .min(height - EDGE - 2.0 * PAD_Y - picker.capacity as f32 * HEIGHT)
+                .max(EDGE);
+            picker.preview = None;
+        }
         self.state
     }
 
@@ -150,25 +166,16 @@ impl LayerContextMenu {
                 .as_deref()
                 .filter(|name| !name.trim().is_empty())
                 .unwrap_or_else(|| kind_label(node));
-            let label = ellipsize(cx, name, WIDTH - 50.0, ROW_FONT);
+            let label = ellipsize(cx, name, picker.width - 50.0, ROW_FONT);
             draw_text(cx, &label, ROW_FONT, color, picker.left + 36.0, top + 19.0);
         }
-        if picker.layers.len() > picker.capacity {
-            let step = HEIGHT * picker.capacity as f32 / picker.layers.len() as f32;
-            let thumb = Rect {
-                origin: Point2D::new(
-                    picker.left + WIDTH - 5.0,
-                    picker.top + PAD_Y + step * picker.offset as f32,
-                ),
-                size: Point2D::new(3.0, step * picker.capacity as f32),
-            };
-            let bar = div()
-                .id("op-picker-scroll")
-                .size_full()
-                .rounded(2.0)
-                .bg(self.theme.foreground);
-            let _ = paint_element_into(cx.backend, thumb, &theme, bar);
+        Rows {
+            total: picker.layers.len(),
+            visible: picker.capacity,
+            first: picker.offset,
+            height: HEIGHT,
         }
+        .scrollbar(cx, card, PAD_Y, self.theme.muted_foreground);
     }
 
     fn highlight_picker_row(&self, cx: &mut PaintCx<'_>, card: Rect, top: f32, height: f32) {
@@ -189,6 +196,6 @@ impl LayerContextMenu {
 fn picker_rect(picker: &CanvasLayerPicker) -> Rect {
     Rect {
         origin: Point2D::new(picker.left, picker.top),
-        size: Point2D::new(WIDTH, PAD_Y * 2.0 + picker.capacity as f32 * HEIGHT),
+        size: Point2D::new(picker.width, PAD_Y * 2.0 + picker.capacity as f32 * HEIGHT),
     }
 }

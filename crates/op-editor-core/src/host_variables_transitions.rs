@@ -102,6 +102,7 @@ pub fn toggle_variable_axis(state: &mut EditorState, idx: usize) {
         let opening = ui.axis_dropdown_open.as_ref() != Some(&name);
         close_variable_menus(ui);
         ui.axis_dropdown_open = opening.then_some(name);
+        ui.axis_dropdown_offset = 0;
     }
 }
 

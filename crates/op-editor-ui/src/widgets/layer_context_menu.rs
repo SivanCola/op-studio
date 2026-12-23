@@ -23,6 +23,7 @@ pub use jian_widgets::components::menu::MenuHit;
 use op_editor_core::editor_ui_state::{LayerContextMenuState, LayerContextTarget};
 use op_editor_core::EditorState;
 
+use super::menu_bounds::{self, Rows, EDGE};
 mod canvas_layers;
 pub use canvas_layers::PickerHit;
 
@@ -302,12 +303,37 @@ impl LayerContextMenu {
         }
     }
 
+    pub(super) fn visible_rows(&self) -> Rows {
+        let menu = &self.state.menu;
+        let height = menu.viewport.map_or(f32::INFINITY, |size| size[1]);
+        Rows::new(
+            self.rows.len(),
+            ROW_HEIGHT,
+            height - 2.0 * (EDGE + PAD_Y) - self.header_height(),
+            menu.offset,
+        )
+    }
+
     pub fn rect(&self) -> Rect {
+        let width = self
+            .state
+            .menu
+            .viewport
+            .map_or(LAYER_CONTEXT_MENU_WIDTH, |size| {
+                let available = (size[0] - 2.0 * EDGE).max(0.0);
+                if self.state.picker.is_some() {
+                    (available * 0.5).min(LAYER_CONTEXT_MENU_WIDTH)
+                } else {
+                    available.min(LAYER_CONTEXT_MENU_WIDTH)
+                }
+            });
         Rect {
             origin: Point2D::new(self.state.anchor_x, self.state.anchor_y),
             size: Point2D::new(
-                LAYER_CONTEXT_MENU_WIDTH,
-                PAD_Y * 2.0 + self.header_height() + self.rows.len() as f32 * ROW_HEIGHT,
+                width,
+                PAD_Y * 2.0
+                    + self.header_height()
+                    + self.visible_rows().visible as f32 * ROW_HEIGHT,
             ),
         }
     }
@@ -322,24 +348,8 @@ impl LayerContextMenu {
     }
 
     pub fn hit(&self, point: Point2D) -> MenuHit {
-        let rect = self.rect();
-        if point.x < rect.origin.x
-            || point.x > rect.origin.x + rect.size.x
-            || point.y < rect.origin.y + PAD_Y + self.header_height()
-            || point.y > rect.origin.y + rect.size.y - PAD_Y
-        {
-            if (rect).contains(point) {
-                return MenuHit::Inside;
-            }
-            return MenuHit::Outside;
-        }
-        let local = point.y - rect.origin.y - PAD_Y - self.header_height();
-        let idx = (local / ROW_HEIGHT) as usize;
-        if idx < self.rows.len() {
-            MenuHit::Row(idx)
-        } else {
-            MenuHit::Inside
-        }
+        self.visible_rows()
+            .hit(self.rect(), PAD_Y + self.header_height(), point)
     }
 }
 
@@ -368,7 +378,9 @@ impl Widget for LayerContextMenu {
             a: 1.0,
         };
         let mut y = rect.origin.y + PAD_Y + self.header_height();
-        for (i, row) in self.rows.iter().enumerate() {
+        let rows = self.visible_rows();
+        for i in rows.range() {
+            let row = &self.rows[i];
             let row_rect = Rect {
                 origin: Point2D::new(rect.origin.x, y),
                 size: Point2D::new(rect.size.x, ROW_HEIGHT),
@@ -416,8 +428,14 @@ impl Widget for LayerContextMenu {
                 fg,
                 1.4,
             );
-            let label = TextLayout::single_run(
+            let text = super::settings_form::ellipsize(
+                cx,
                 op_i18n::translate(self.locale, row.label_key),
+                rect.size.x - 50.0,
+                ROW_FONT,
+            );
+            let label = TextLayout::single_run(
+                &text,
                 "system-ui",
                 ROW_FONT,
                 (fg).to_jian(),
@@ -429,6 +447,12 @@ impl Widget for LayerContextMenu {
             );
             y += ROW_HEIGHT;
         }
+        rows.scrollbar(
+            cx,
+            rect,
+            PAD_Y + self.header_height(),
+            self.theme.muted_foreground,
+        );
     }
     fn access_node(&self) -> accesskit::Node {
         let mut n = accesskit::Node::new(accesskit::Role::Menu);

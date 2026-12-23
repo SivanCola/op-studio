@@ -123,15 +123,18 @@ pub(crate) const EFFECT_ADD_MENU_ROWS: [(PropertyPanelAction, EffectKind); 3] = 
 pub(crate) const EFFECT_ADD_MENU_ROW_H: f32 = 30.0;
 pub(crate) const EFFECT_ADD_MENU_W: f32 = 160.0;
 
-pub(crate) fn effect_add_menu_rect(add_rect: Rect) -> Rect {
+pub(crate) fn effect_add_menu_rect(add_rect: Rect, panel: Rect) -> Rect {
     let h = EFFECT_ADD_MENU_ROWS.len() as f32 * EFFECT_ADD_MENU_ROW_H + 8.0;
     let right = add_rect.origin.x + add_rect.size.x;
-    Rect::xywh(
-        right - EFFECT_ADD_MENU_W,
+    let top = super::menu_bounds::place(
         add_rect.origin.y + add_rect.size.y,
-        EFFECT_ADD_MENU_W,
+        add_rect.origin.y,
         h,
-    )
+        panel.origin.y + super::property_panel_inputs::TAB_HEIGHT,
+        panel.origin.y + panel.size.y - super::menu_bounds::EDGE,
+    );
+    let width = EFFECT_ADD_MENU_W.min(panel.size.x);
+    Rect::xywh((right - width).max(panel.origin.x), top, width, h)
 }
 
 pub(crate) fn effect_add_menu_row_rects(menu: Rect) -> Vec<(PropertyPanelAction, Rect)> {
@@ -156,10 +159,9 @@ pub(crate) fn paint_effect_add_menu(
     cx: &mut PaintCx<'_>,
     theme: &Theme,
     labels: &PropertyLabels,
-    add_rect: Rect,
+    menu: Rect,
     hover: Option<usize>,
 ) {
-    let menu = effect_add_menu_rect(add_rect);
     paint_popover_card(cx, theme, menu, INPUT_RADIUS);
     for (index, (_, kind)) in EFFECT_ADD_MENU_ROWS.iter().enumerate() {
         let row = Rect::xywh(

@@ -330,6 +330,14 @@ impl WidgetHostNative {
         viewport_height: f32,
         zoom_intent: bool,
     ) -> bool {
+        if op_editor_ui::widgets::menu_bounds::wheel(
+            &mut self.editor_state,
+            op_editor_ui::Point2D::new(x, y),
+            delta_y,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         if self
             .hover_canvas_menu(op_editor_ui::Point2D::new(x, y), delta_y)
             .is_some()

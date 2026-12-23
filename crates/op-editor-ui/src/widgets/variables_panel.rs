@@ -135,6 +135,7 @@ pub struct VariablesPanel {
     themes: Vec<(String, Vec<String>)>,
     current_axis: Option<String>,
     dropdown_open: Option<String>,
+    dropdown_offset: usize,
     theme_menu_open: Option<String>,
     variant_menu_open: Option<String>,
     renaming_theme: Option<String>,
@@ -243,6 +244,7 @@ impl VariablesPanel {
             themes,
             current_axis,
             dropdown_open: state.editor_ui.axis_dropdown_open.clone(),
+            dropdown_offset: state.editor_ui.axis_dropdown_offset,
             theme_menu_open: state.editor_ui.variables_theme_menu_axis.clone(),
             variant_menu_open: state.editor_ui.variables_variant_menu_value.clone(),
             renaming_theme: state.editor_ui.variables_theme_rename_axis.clone(),
@@ -447,22 +449,25 @@ impl VariablesPanel {
         }
     }
 
-    /// Open row menu overlay (display index + rect), anchored under
-    /// the owning row's `⋯` button, right-aligned (TS `right-0
-    /// top-full mt-1 w-40`).
     fn row_menu_rect(&self, rect: Rect) -> Option<(usize, Rect)> {
-        let source = self.row_menu_open?;
-        let display_idx = self.display_index_of(source)?;
+        let display_idx = self.display_index_of(self.row_menu_open?)?;
         let button = self.row_menu_button_rect(rect, display_idx);
+        let height = ADD_VARIABLE_MENU_ROW_HEIGHT * 2.0;
+        let top = super::menu_bounds::place(
+            button.origin.y + button.size.y + 4.0,
+            button.origin.y - 4.0,
+            height,
+            rect.origin.y + HEADER_HEIGHT,
+            rect.origin.y + rect.size.y - RESIZE_EDGE_PX,
+        );
         Some((
             display_idx,
-            Rect {
-                origin: Point2D::new(
-                    button.origin.x + button.size.x - ROW_MENU_WIDTH,
-                    button.origin.y + button.size.y + 4.0,
-                ),
-                size: Point2D::new(ROW_MENU_WIDTH, ADD_VARIABLE_MENU_ROW_HEIGHT * 2.0),
-            },
+            Rect::xywh(
+                button.origin.x + button.size.x - ROW_MENU_WIDTH,
+                top,
+                ROW_MENU_WIDTH,
+                height,
+            ),
         ))
     }
 
@@ -516,21 +521,6 @@ impl VariablesPanel {
         }
     }
 
-    fn axis_dropdown(&self, rect: Rect) -> Option<(&AxisChip, &[String], Rect)> {
-        let axis = self.dropdown_open.as_deref()?;
-        let (_, chip) = self.active_chip()?;
-        if chip.axis != axis {
-            return None;
-        }
-        let values = self.axis_values(axis)?;
-        let anchor = self.chip_rect(rect);
-        let menu = Rect {
-            origin: Point2D::new(anchor.origin.x, anchor.origin.y + anchor.size.y + 4.0),
-            size: Point2D::new(DROPDOWN_WIDTH, DROPDOWN_ROW_HEIGHT * values.len() as f32),
-        };
-        Some((chip, values, menu))
-    }
-
     fn add_theme_rect(&self, rect: Rect) -> Rect {
         Rect {
             origin: Point2D::new(self.theme_tabs_end_x(rect) + 6.0, rect.origin.y + 8.0),
@@ -553,7 +543,10 @@ impl VariablesPanel {
     fn preset_menu_rect(&self, rect: Rect) -> Rect {
         let preset = self.preset_rect(rect);
         Rect {
-            origin: Point2D::new(preset.origin.x, rect.origin.y + HEADER_HEIGHT + 4.0),
+            origin: Point2D::new(
+                Self::menu_left(rect, preset.origin.x, 224.0),
+                rect.origin.y + HEADER_HEIGHT + 4.0,
+            ),
             size: Point2D::new(224.0, 144.0),
         }
     }
@@ -626,7 +619,10 @@ impl VariablesPanel {
             .unwrap_or(0);
         let anchor = self.theme_tab_rect(rect, idx);
         Rect {
-            origin: Point2D::new(anchor.origin.x, rect.origin.y + HEADER_HEIGHT + 4.0),
+            origin: Point2D::new(
+                Self::menu_left(rect, anchor.origin.x, 176.0),
+                rect.origin.y + HEADER_HEIGHT + 4.0,
+            ),
             size: Point2D::new(176.0, menu_rows_height(self.theme_tab_labels().len())),
         }
     }
@@ -640,10 +636,7 @@ impl VariablesPanel {
         let anchor = self.variant_header_rect(rect, idx);
         Rect {
             origin: Point2D::new(
-                (anchor.origin.x + 6.0).clamp(
-                    rect.origin.x + PAD_X,
-                    rect.origin.x + rect.size.x - PAD_X - DROPDOWN_WIDTH,
-                ),
+                Self::menu_left(rect, anchor.origin.x + 6.0, DROPDOWN_WIDTH),
                 rect.origin.y + HEADER_HEIGHT + COLUMN_HEADER_HEIGHT + 4.0,
             ),
             size: Point2D::new(DROPDOWN_WIDTH, menu_rows_height(variants.len())),

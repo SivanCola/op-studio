@@ -9,6 +9,7 @@
 //! without consuming the press (TS uses a document-level listener, so
 //! the underlying canvas mousedown still routes).
 
+use super::menu_bounds::{self, Rows, EDGE};
 use crate::theme::Theme;
 use crate::widgets::editor_state_ext::theme_for;
 use crate::widgets::PaintCx;
@@ -53,28 +54,47 @@ impl PathAnchorContextMenu {
         }
     }
 
-    pub fn rect(&self) -> Rect {
-        Rect {
-            origin: Point2D::new(self.state.x, self.state.y),
+    fn geometry(state: &PathAnchorMenuState) -> (Rect, Rows) {
+        let [width, height] = state.menu.viewport.unwrap_or([f32::INFINITY; 2]);
+        let rows = Rows::new(
+            ROWS.len(),
+            ROW_HEIGHT,
+            height - 2.0 * (EDGE + PAD_Y),
+            state.menu.offset,
+        );
+        let rect = Rect {
+            origin: Point2D::new(state.x, state.y),
             size: Point2D::new(
-                PATH_ANCHOR_MENU_WIDTH,
-                PAD_Y * 2.0 + ROWS.len() as f32 * ROW_HEIGHT,
+                (width - 2.0 * EDGE).clamp(0.0, PATH_ANCHOR_MENU_WIDTH),
+                2.0 * PAD_Y + rows.visible as f32 * ROW_HEIGHT,
             ),
-        }
+        };
+        (rect, rows)
+    }
+
+    pub(super) fn fit(state: &mut PathAnchorMenuState, viewport: [f32; 2]) {
+        state.menu.viewport = Some(viewport);
+        let (rect, rows) = Self::geometry(state);
+        state.menu.offset = rows.first;
+        let origin = menu_bounds::fit(&mut state.menu, rect.origin, rect.size, viewport);
+        state.x = origin.x;
+        state.y = origin.y;
+    }
+
+    pub fn rect(&self) -> Rect {
+        Self::geometry(&self.state).0
+    }
+
+    pub(super) fn visible_rows(&self) -> Rows {
+        Self::geometry(&self.state).1
     }
 
     /// Row index the cursor is over; `None` outside the row band.
     pub fn hovered_row_at(&self, point: Point2D) -> Option<usize> {
-        let rect = self.rect();
-        if point.x < rect.origin.x
-            || point.x > rect.origin.x + rect.size.x
-            || point.y < rect.origin.y + PAD_Y
-            || point.y > rect.origin.y + rect.size.y - PAD_Y
-        {
-            return None;
+        match self.hit(point) {
+            MenuHit::Row(index) => Some(index),
+            _ => None,
         }
-        let idx = ((point.y - rect.origin.y - PAD_Y) / ROW_HEIGHT) as usize;
-        (idx < ROWS.len()).then_some(idx)
     }
 
     /// The action under `point`; `None` when the hit is not an
@@ -88,23 +108,8 @@ impl PathAnchorContextMenu {
     }
 
     pub fn hit(&self, point: Point2D) -> MenuHit {
-        let rect = self.rect();
-        if point.x < rect.origin.x
-            || point.x > rect.origin.x + rect.size.x
-            || point.y < rect.origin.y
-            || point.y > rect.origin.y + rect.size.y
-        {
-            return MenuHit::Outside;
-        }
-        if point.y < rect.origin.y + PAD_Y || point.y > rect.origin.y + rect.size.y - PAD_Y {
-            return MenuHit::Inside;
-        }
-        let idx = ((point.y - rect.origin.y - PAD_Y) / ROW_HEIGHT) as usize;
-        if idx < ROWS.len() {
-            MenuHit::Row(idx)
-        } else {
-            MenuHit::Inside
-        }
+        let (rect, rows) = Self::geometry(&self.state);
+        rows.hit(rect, PAD_Y, point)
     }
 
     pub fn paint(&self, cx: &mut PaintCx<'_>) {
@@ -113,7 +118,10 @@ impl PathAnchorContextMenu {
         cx.backend
             .stroke_round_rect(rect, 6.0, self.theme.border, 1.0);
         let mut y = rect.origin.y + PAD_Y;
-        for (i, (_, label)) in ROWS.iter().enumerate() {
+        let rows = self.visible_rows();
+        for i in rows.range() {
+            let label =
+                super::settings_form::ellipsize(cx, ROWS[i].1, rect.size.x - 21.0, ROW_FONT);
             if self.state.menu.hover == Some(i) {
                 let hover_rect = Rect {
                     origin: Point2D::new(rect.origin.x + 4.0, y + 1.0),
@@ -124,7 +132,7 @@ impl PathAnchorContextMenu {
             }
             let fg = self.theme.foreground;
             let layout = TextLayout::single_run(
-                label,
+                &label,
                 "system-ui",
                 ROW_FONT,
                 jian_core::scene::Color::rgba(
@@ -141,6 +149,7 @@ impl PathAnchorContextMenu {
             );
             y += ROW_HEIGHT;
         }
+        rows.scrollbar(cx, rect, PAD_Y, self.theme.muted_foreground);
     }
 }
 

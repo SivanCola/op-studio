@@ -83,10 +83,19 @@ pub struct CanvasLayerPicker {
     pub layers: Vec<crate::NodeId>,
     pub left: f32,
     pub top: f32,
+    pub width: f32,
     pub capacity: usize,
     pub offset: usize,
     pub expanded: bool,
     pub preview: Option<crate::NodeId>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ContextMenuState {
+    pub hover: Option<usize>,
+    pub anchor: Option<[f32; 2]>,
+    pub viewport: Option<[f32; 2]>,
+    pub offset: usize,
 }
 
 /// Right-click context-menu state.
@@ -97,7 +106,7 @@ pub struct LayerContextMenuState {
     pub anchor_x: f32,
     pub anchor_y: f32,
     /// Hovered row index for the menu paint; `None` = no row hovered.
-    pub menu: jian_widgets::components::menu::MenuState,
+    pub menu: ContextMenuState,
 }
 
 /// Inline-rename state for a page row (double-click → rename).

@@ -105,6 +105,36 @@ fn topmost_design_panel_cursor_move_clears_stale_path_anchor_menu_hover() {
 }
 
 #[test]
+fn layer_menu_owns_wheel_and_pan_even_at_the_scroll_limits() {
+    use op_editor_ui::widgets::{menu_bounds, press_flow, LayerPanelHit};
+    let mut host = WidgetHostNative::new();
+    *host.editor_state_mut() = op_editor_core::EditorState::sample();
+    press_flow::open_layer_context_menu(
+        host.editor_state_mut(),
+        Some(LayerPanelHit::Layer(NodeId::new("n11"))),
+        22.,
+        213.,
+    );
+    menu_bounds::resize(host.editor_state_mut(), VIEWPORT_W, 230.);
+    for _ in 0..14 {
+        assert!(host.apply_wheel(60., 145., -20., VIEWPORT_W, 230.));
+    }
+    let end = host
+        .editor_state()
+        .editor_ui
+        .layer_context_menu
+        .as_ref()
+        .unwrap()
+        .menu
+        .offset;
+    assert!(end > 0);
+    assert!(host.apply_pan_gesture(60., 145., 0., 8., VIEWPORT_W, 230.));
+    let ui = &host.editor_state().editor_ui;
+    assert_eq!(ui.layer_context_menu.as_ref().unwrap().menu.offset, end - 1);
+    assert_eq!(ui.layer_layers_scroll.offset, 0.);
+}
+
+#[test]
 fn multi_selection_layer_context_menu_tracks_the_hovered_row() {
     use op_editor_core::editor_ui_state::{LayerContextMenuState, LayerContextTarget};
     use op_editor_core::EditorState;

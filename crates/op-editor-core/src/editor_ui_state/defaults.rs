@@ -204,6 +204,7 @@ impl Default for EditorUiState {
             font_weight_picker_open: false,
             font_weight_picker_hover: None,
             axis_dropdown_open: None,
+            axis_dropdown_offset: 0,
             variables_panel_open: false,
             variables_preset_menu_open: false,
             variables_preset_menu_hover: None,

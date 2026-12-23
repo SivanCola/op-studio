@@ -27,6 +27,11 @@ impl WidgetHostNative {
         // Consume the one-shot wake even if Home, preview or a modal has
         // replaced the canvas. Only another preview can arm it again.
         self.zoom_preview_pending = false;
+        op_editor_ui::widgets::menu_bounds::resize(
+            &mut self.editor_state,
+            viewport_width,
+            viewport_height,
+        );
         if self
             .editor_state
             .page_nav

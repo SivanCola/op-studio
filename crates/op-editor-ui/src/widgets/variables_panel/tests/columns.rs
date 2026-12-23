@@ -22,6 +22,57 @@ fn panel_rect() -> Rect {
 }
 
 #[test]
+fn bottom_row_menu_flips_above_the_button_and_targets_the_right_source() {
+    let mut state = state_with_three_vars();
+    state.editor_ui.variables_row_menu = Some(2);
+    let panel = VariablesPanel::for_editor(&state);
+    let mut rect = panel_rect();
+    let button = panel.row_menu_button_rect(rect, 2);
+    rect.size.y = button.origin.y + button.size.y - rect.origin.y + 45.;
+    let (_, menu) = panel.row_menu_rect(rect).unwrap();
+    assert!(menu.origin.y + menu.size.y <= button.origin.y);
+    assert_eq!(
+        panel.hit_test(
+            rect,
+            Point2D::new(menu.origin.x + 20., menu.origin.y + menu.size.y - 12.)
+        ),
+        Some(VariablesPanelHit::RowMenuDelete(2))
+    );
+}
+
+#[test]
+fn long_axis_menu_scrolls_without_moving_the_variables_table() {
+    use crate::widgets::scroll_flow::scroll_variables_panel;
+    let mut state = wide_variables();
+    state.editor_ui.axis_dropdown_open = Some("mode".into());
+    let mut rect = panel_rect();
+    rect.size.y = VARIABLES_PANEL_MIN_HEIGHT;
+    let panel = VariablesPanel::for_editor(&state);
+    let (_, _, menu) = panel.axis_dropdown(rect).unwrap();
+    assert!(menu.origin.y + menu.size.y <= rect.origin.y + rect.size.y - RESIZE_EDGE_PX);
+    let point = Point2D::new(menu.origin.x + 12., menu.origin.y + menu.size.y - 15.);
+    for _ in 0..10 {
+        assert!(
+            scroll_variables_panel(&mut state, Some(rect), point, Point2D::new(-8., -1.)).is_some()
+        );
+    }
+    let panel = VariablesPanel::for_editor(&state);
+    assert_eq!(state.editor_ui.variables_scroll.offset, 0.);
+    assert_eq!(state.editor_ui.variables_scroll_x, 0.);
+    assert_eq!(
+        panel.hit_test(rect, point),
+        Some(VariablesPanelHit::AxisDropdownItem {
+            axis: "mode".into(),
+            value: "Mode 8".into()
+        })
+    );
+    assert_eq!(
+        state.editor_ui.variables_panel_hover,
+        panel.hover_at(rect, point)
+    );
+}
+
+#[test]
 fn overflow_reserves_space_for_a_scrollbar_below_the_rows() {
     let panel = VariablesPanel::for_editor(&wide_variables());
     let mut rect = panel_rect();

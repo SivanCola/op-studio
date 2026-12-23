@@ -50,12 +50,14 @@ impl PropertyPanel {
             .map(|rect| self.physical_rect(logical, rect))
     }
 
-    fn effect_add_menu_rect_logical(&self, panel_rect: Rect) -> Option<Rect> {
+    pub(super) fn effect_add_menu_rect_logical(&self, panel_rect: Rect) -> Option<Rect> {
         if !self.effect_add_picker_open {
             return None;
         }
         self.effect_add_button_rect(self.scrolled_rect(panel_rect))
-            .map(crate::widgets::property_panel_effects::effect_add_menu_rect)
+            .map(|button| {
+                crate::widgets::property_panel_effects::effect_add_menu_rect(button, panel_rect)
+            })
     }
 
     /// Whether `point` lies anywhere inside the open Effects add-menu chrome.
