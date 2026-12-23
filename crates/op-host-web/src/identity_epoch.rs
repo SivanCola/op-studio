@@ -98,8 +98,17 @@ pub fn observe_subject(subject: Option<&str>) -> IdentityObservation {
             // mount, and those belong to a different partition than the one
             // now in force. They have to be re-read.
             None => {
-                EPOCH.with(|epoch| epoch.set(epoch.get().saturating_add(1)));
+                // Only bump the epoch when the partition actually moves off
+                // `anon` (`FirstIdentified`). On `None -> Some(None)` the tab
+                // stays in the anonymous partition and reports `Unchanged`:
+                // bumping the epoch here would invalidate an epoch-0 policy
+                // XHR issued at mount WITHOUT triggering the storage reload
+                // that restarts `web_credential_sync`, leaving its
+                // `policy_in_flight` latched forever. `FirstIdentified` bumps
+                // the epoch AND triggers that reload/restart, so its in-flight
+                // epoch-0 fetch is cleanly retired.
                 if next.is_some() {
+                    EPOCH.with(|epoch| epoch.set(epoch.get().saturating_add(1)));
                     IdentityObservation::FirstIdentified
                 } else {
                     IdentityObservation::Unchanged
@@ -151,8 +160,14 @@ mod tests {
     #[test]
     fn the_first_anonymous_observation_is_not_a_change() {
         reset_for_test();
+        let before = epoch();
         assert_eq!(observe_subject(None), IdentityObservation::Unchanged);
         assert_eq!(current_subject(), ANONYMOUS_SUBJECT);
+        assert_eq!(
+            epoch(),
+            before,
+            "an anonymous partition observation must not invalidate epoch-keyed work"
+        );
     }
 
     #[test]

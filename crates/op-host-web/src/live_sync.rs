@@ -100,9 +100,11 @@ pub fn get(url: &str, on_response: Rc<dyn Fn(String)>) -> bool {
         return false;
     }
     attach_daemon_headers(&xhr, url);
+    xhr.set_timeout(DAEMON_FETCH_TIMEOUT_MS);
     let xhr_for_load = xhr.clone();
     // `once_into_js` self-cleans after a single firing (no leaked closure per
-    // request, unlike `forget()`).
+    // request, unlike `forget()`). `loadend` also fires on timeout, so a hung
+    // daemon still releases the caller's `fetch_busy` latch with an empty body.
     let onloadend = Closure::<dyn FnMut()>::once_into_js(move || {
         let text = xhr_for_load
             .response_text()
@@ -159,6 +161,7 @@ pub fn post_json(url: &str, body: &str, on_response: Option<Rc<dyn Fn(String)>>)
         return false;
     }
     attach_daemon_headers(&xhr, url);
+    xhr.set_timeout(DAEMON_FETCH_TIMEOUT_MS);
     let _ = xhr.set_request_header("Content-Type", "application/json");
     if let Some(on_response) = on_response {
         let xhr_for_load = xhr.clone();

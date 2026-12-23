@@ -261,16 +261,7 @@ fn fetch_policy() {
     // request, not whatever the tab's identity is when the reply lands.
     let issued_epoch = crate::identity_epoch::epoch();
     let on_response: Rc<dyn Fn(u16, String)> = Rc::new(move |status, body| {
-        if !identity_is_current(issued_epoch) {
-            return; // issued for a previous account
-        }
-        let policy = parse_policy_response(status, &body);
-        if policy.is_none() {
-            report_sync_failure(Some(status));
-        }
-        let action = SYNC_STATE.with(|state| state.borrow_mut().resolve_policy(policy));
-        request_repaint();
-        dispatch(action);
+        handle_policy_response(issued_epoch, status, &body);
     });
     if !crate::live_sync::get_with_status(
         &format!("{base}/api/settings/credential-policy"),
@@ -281,6 +272,19 @@ fn fetch_policy() {
         request_repaint();
         dispatch(action);
     }
+}
+
+fn handle_policy_response(issued_epoch: u64, status: u16, body: &str) {
+    if !identity_is_current(issued_epoch) {
+        return; // issued for a previous account
+    }
+    let policy = parse_policy_response(status, body);
+    if policy.is_none() {
+        report_sync_failure(Some(status));
+    }
+    let action = SYNC_STATE.with(|state| state.borrow_mut().resolve_policy(policy));
+    request_repaint();
+    dispatch(action);
 }
 
 fn post_credentials(body: &str) {
@@ -706,5 +710,52 @@ mod identity_epoch_guard_tests {
             SyncAction::None,
             "after the restart a credential edit must reach the daemon again"
         );
+    }
+}
+
+#[cfg(test)]
+mod startup_auth_status_tests {
+    use super::{reset, SyncAction, SYNC_STATE};
+    use crate::identity_epoch::{self, IdentityObservation};
+
+    #[test]
+    fn epoch0_policy_fetch_survives_first_signed_out_status_and_syncs_later_edits() {
+        identity_epoch::reset_for_test();
+        reset();
+
+        // Mount at epoch 0: `start()` issues the initial policy check.
+        let issued_epoch = identity_epoch::epoch();
+        assert_eq!(issued_epoch, 0);
+        assert_eq!(
+            SYNC_STATE.with(|state| state.borrow_mut().begin_policy_check()),
+            SyncAction::FetchPolicy
+        );
+        assert!(SYNC_STATE.with(|state| state.borrow().policy_in_flight));
+
+        // First `/api/auth/status` comes back signed out (`None -> None`).
+        let observation = identity_epoch::observe_subject(None);
+        assert_eq!(observation, IdentityObservation::Unchanged);
+        assert!(!observation.requires_reset());
+        assert!(!observation.requires_storage_reload());
+        assert_eq!(
+            identity_epoch::epoch(),
+            issued_epoch,
+            "an unchanged anonymous observation must not move the identity epoch"
+        );
+
+        // Policy reply lands and is accepted by the real callback handler.
+        super::handle_policy_response(issued_epoch, 200, r#"{"serverPersistence":true}"#);
+        assert!(
+            !SYNC_STATE.with(|state| state.borrow().policy_in_flight),
+            "policy_in_flight must be cleared when the epoch still matches"
+        );
+
+        // A subsequent credential edit is no longer wedged by policy_in_flight.
+        let action =
+            SYNC_STATE.with(|state| state.borrow_mut().changed(r#"{"apiKey":"k"}"#.to_string()));
+        assert_eq!(action, SyncAction::FetchPolicy);
+        assert!(SYNC_STATE.with(|state| state.borrow().policy_in_flight));
+        reset();
+        identity_epoch::reset_for_test();
     }
 }
