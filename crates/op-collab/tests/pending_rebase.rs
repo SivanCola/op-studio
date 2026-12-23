@@ -297,8 +297,11 @@ fn already_satisfied_pending_from_snapshot_waits_for_verdict_without_losing_undo
         txn: original.txn.clone(),
         doc_hash: canonical_document_hash(&desired).unwrap(),
     };
-    core.accept_frame(frame(CollabMessage::Commit(cached_commit)))
-        .unwrap();
+    let prepared = take_install(
+        core.accept_frame(frame(CollabMessage::Commit(cached_commit)))
+            .unwrap(),
+    );
+    finalize(&mut core, prepared);
     assert!(core.pending_edit().is_none());
     assert_eq!(core.undo_targets(), vec![original.client_op_id.clone()]);
     assert!(core.document_mutation_allowed());
@@ -356,13 +359,107 @@ fn already_satisfied_after_replay_sent_still_recovers_covered_commit_undo() {
         Some(&original.txn)
     );
 
-    let effects = core
-        .accept_frame(frame(CollabMessage::Commit(cached_commit)))
-        .unwrap();
+    let prepared = take_install(
+        core.accept_frame(frame(CollabMessage::Commit(cached_commit)))
+            .unwrap(),
+    );
+    let effects = finalize(&mut core, prepared);
     assert!(effects.iter().any(|effect| matches!(
         effect,
         GuestEffect::Send(CollabMessage::Applied(applied)) if applied.through_seq == CommitSeq(3)
     )));
     assert!(core.pending_edit().is_none());
     assert_eq!(core.undo_targets(), vec![original.client_op_id]);
+}
+
+fn rect_x(document: &PenDocument) -> f64 {
+    let PenNode::Rectangle(rect) = &document.children[0] else {
+        panic!("fixture is a rectangle");
+    };
+    rect.base.x.unwrap()
+}
+
+#[test]
+fn covered_verdict_after_remote_reset_stages_corrective_install_to_confirmed() {
+    // Step 1: local edit x=10, then a snapshot covers it (x=10). AlreadySatisfied
+    // keeps pending and replays the wire Submit to fetch the cached verdict.
+    let initial = initial_document();
+    let local = set_position(&initial, 10.0, 0.0);
+    let mut core = guest();
+    install_initial(&mut core, &initial);
+    let original = extract_submit(core.begin_local_edit(&local).unwrap());
+    assert_eq!(rect_x(core.displayed_document().unwrap()), 10.0);
+
+    let prepared = take_install(
+        core.accept_frame(frame(CollabMessage::Snapshot(Box::new(snapshot(
+            &local,
+            CommitSeq(1),
+        )))))
+        .unwrap(),
+    );
+    let effects = finalize(&mut core, prepared);
+    assert_eq!(find_submit(effects), original);
+    assert!(core.pending_edit().is_some());
+
+    // Step 2: a remote commit resets x to 0. Rebase keeps optimistic x=10 for
+    // display, so the editor canvas continues showing x=10 while confirmed is x=0.
+    let after_remote = set_position(&initial, 0.0, 5.0);
+    let prepared = take_install(
+        core.accept_frame(frame(CollabMessage::Commit(owner_commit(
+            2,
+            1,
+            &local,
+            &after_remote,
+        ))))
+        .unwrap(),
+    );
+    assert_eq!(
+        rect_x(prepared.candidate_document().unwrap()),
+        10.0,
+        "editor is showing optimistic x=10 before the verdict arrives"
+    );
+    finalize(&mut core, prepared);
+
+    // Step 3: the cached Commit verdict for our edit (seq 1, already covered by
+    // confirmed_seq=2) arrives. Resolving pending must emit a corrective install
+    // to confirmed x=0, not leave the editor displaying stale x=10.
+    let cached_commit = Commit {
+        client_op_id: original.client_op_id.clone(),
+        seq: CommitSeq(1),
+        author: CommitAuthor {
+            participant_id: ParticipantId::from("participant-guest"),
+            peer_id: PeerId::from("guest"),
+        },
+        txn: original.txn.clone(),
+        doc_hash: canonical_document_hash(&local).unwrap(),
+    };
+    let effects = core
+        .accept_frame(frame(CollabMessage::Commit(cached_commit)))
+        .unwrap();
+    let prepared = effects
+        .into_iter()
+        .find_map(|effect| match effect {
+            GuestEffect::PrepareInstall(prepared) => Some(*prepared),
+            _ => None,
+        })
+        .expect("covered verdict must stage a corrective install effect");
+    assert_eq!(
+        prepared.reason(),
+        op_collab::GuestInstallReason::OwnCommit,
+        "covered own verdict installs via OwnCommit reason"
+    );
+    assert_eq!(
+        canonical_document_hash(prepared.candidate_document().unwrap()).unwrap(),
+        canonical_document_hash(&after_remote).unwrap(),
+        "corrective candidate must be confirmed x=0, not stale optimistic x=10"
+    );
+
+    let finalize_effects = finalize(&mut core, prepared);
+    assert!(core.pending_edit().is_none());
+    assert_eq!(core.undo_targets(), vec![original.client_op_id]);
+    assert_eq!(rect_x(core.displayed_document().unwrap()), 0.0);
+    assert!(finalize_effects.iter().any(|effect| matches!(
+        effect,
+        GuestEffect::Send(CollabMessage::Applied(applied)) if applied.through_seq == CommitSeq(2)
+    )));
 }

@@ -611,14 +611,20 @@ fn cached_own_commit_covered_by_resume_snapshot_clears_pending_and_restores_undo
     let effects = finalize(&mut core, prepared);
     assert_eq!(take_submit(effects), original);
 
-    let effects = core
-        .accept_frame(frame(CollabMessage::Commit(cached_commit)))
-        .unwrap();
-    assert!(matches!(
-        effects.as_slice(),
-        [GuestEffect::Send(CollabMessage::Applied(applied))]
+    let prepared = take_install(
+        core.accept_frame(frame(CollabMessage::Commit(cached_commit)))
+            .unwrap(),
+    );
+    assert_eq!(
+        prepared.candidate_hash(),
+        canonical_document_hash(&latest).unwrap()
+    );
+    let effects = finalize(&mut core, prepared);
+    assert!(effects.iter().any(|effect| matches!(
+        effect,
+        GuestEffect::Send(CollabMessage::Applied(applied))
             if applied.through_seq == CommitSeq(2)
-    ));
+    )));
     assert!(core.pending_edit().is_none());
     assert_eq!(core.undo_targets(), vec![original.client_op_id]);
     assert_eq!(
