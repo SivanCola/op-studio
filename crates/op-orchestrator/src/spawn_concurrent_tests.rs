@@ -12,6 +12,19 @@ use crate::test_support::{CountingLlm, ScriptResponse, ScriptedLlm, VecDocSink};
 use futures::executor::block_on;
 use op_editor_core::{EditorCommand, PenNodeExt};
 
+fn for_each_insert<'a>(
+    commands: &'a [EditorCommand],
+    visit: &mut impl FnMut(&'a [jian_ops_schema::node::PenNode]),
+) {
+    for cmd in commands {
+        match cmd {
+            EditorCommand::InsertSubtree { nodes, .. } => visit(nodes),
+            EditorCommand::Batch { commands } => for_each_insert(commands, visit),
+            _ => {}
+        }
+    }
+}
+
 /// A default `DesignRequest`; `concurrency` is irrelevant here (the spawn
 /// path takes concurrency as an explicit arg) but the struct is required.
 fn make_req() -> crate::types::DesignRequest {
@@ -84,11 +97,8 @@ fn run_spawned_agents_invokes_real_runner_and_inserts_n_subtrees() {
     }
 
     // N real InsertSubtree commands hit the document — not a no-op ack.
-    let inserts = sink
-        .applied
-        .iter()
-        .filter(|c| matches!(c, EditorCommand::InsertSubtree { .. }))
-        .count();
+    let mut inserts = 0usize;
+    for_each_insert(&sink.applied, &mut |_| inserts += 1);
     assert_eq!(inserts, 3, "three subtrees inserted into the live document");
 
     // The live document carries three top-level section frames.
@@ -262,16 +272,10 @@ fn run_spawned_agents_replays_in_spec_order() {
     // The InsertSubtree commands appear in spec order. `name` (not `id` — the
     // batch_design executor reassigns fresh ids regardless of what's authored)
     // is the distinguishing field `node_json` bakes in per spec.
-    let insert_names: Vec<Option<String>> = sink
-        .applied
-        .iter()
-        .filter_map(|c| match c {
-            EditorCommand::InsertSubtree { nodes, .. } => {
-                nodes.first().map(|n| n.base().name.clone())
-            }
-            _ => None,
-        })
-        .collect();
+    let mut insert_names: Vec<Option<String>> = Vec::new();
+    for_each_insert(&sink.applied, &mut |nodes| {
+        insert_names.push(nodes.first().and_then(|n| n.base().name.clone()));
+    });
     assert_eq!(
         insert_names,
         vec![
@@ -410,4 +414,175 @@ fn abort_after_staging_before_spawn_replay_commits_zero_commands() {
     assert_eq!(results[0].node_count, 0);
     assert_eq!(results[0].error.as_deref(), Some("aborted"));
     assert!(results[0].inserted_root_ids.is_empty());
+}
+
+fn staged_merge_command(key: &str, value: i64) -> EditorCommand {
+    let mut state = std::collections::BTreeMap::new();
+    state.insert(
+        key.to_string(),
+        jian_ops_schema::state::StateEntry {
+            kind: jian_ops_schema::state::StateType::Primitive(
+                jian_ops_schema::state::PrimitiveType::Int,
+            ),
+            default: Some(serde_json::json!(value)),
+            description: None,
+            persist: None,
+        },
+    );
+    EditorCommand::MergeAppState { plan_idx: 0, state }
+}
+
+fn staged_frame_command(name: &str) -> EditorCommand {
+    let node = serde_json::from_value(serde_json::json!({
+        "type": "frame",
+        "id": name,
+        "name": name,
+        "width": 400,
+        "height": 120
+    }))
+    .expect("valid frame");
+    EditorCommand::InsertSubtree {
+        nodes: vec![node],
+        parent_id: op_editor_core::NodeId::NONE,
+        page_id: None,
+    }
+}
+
+fn staged_outcome(id: &str) -> SubtaskOutcome {
+    SubtaskOutcome {
+        id: id.into(),
+        node_count: 1,
+        error: None,
+        inserted_root_ids: Vec::new(),
+        headline: None,
+        subtask: None,
+    }
+}
+
+fn doc_has_state_key(state: &op_editor_core::EditorState, key: &str) -> bool {
+    state
+        .doc
+        .state
+        .as_ref()
+        .is_some_and(|map| map.contains_key(key))
+}
+
+/// A sink that triggers `abort` inside the first `apply` call — simulating
+/// cancellation racing the replay — either after or instead of applying it.
+struct AbortDuringApplySink {
+    inner: VecDocSink,
+    abort: AbortFlag,
+    apply_to_inner: bool,
+    fired: bool,
+}
+
+impl DocSink for AbortDuringApplySink {
+    fn state(&self) -> &op_editor_core::EditorState {
+        self.inner.state()
+    }
+
+    fn apply(&mut self, cmd: EditorCommand) -> bool {
+        if !self.fired {
+            self.fired = true;
+            if !self.apply_to_inner {
+                self.abort.set();
+                return false;
+            }
+        }
+        let applied = self.inner.apply(cmd);
+        if self.fired && !self.abort.is_set() && self.apply_to_inner {
+            // Fire abort after the first command has run, before anything else
+            // in a non-atomic replay loop could run.
+            self.abort.set();
+        }
+        applied
+    }
+
+    fn begin_undo_batch(&mut self) {}
+    fn end_undo_batch(&mut self) {}
+}
+
+#[test]
+fn abort_firing_during_replay_apply_leaves_no_partial_state_or_count() {
+    let mut buffer = BufferDocSink::new(op_editor_core::EditorState::new());
+    assert!(buffer.apply(staged_merge_command("abortMidReplay", 1)));
+    assert!(buffer.apply(staged_frame_command("PartialCard")));
+
+    let abort = AbortFlag::new();
+    let mut sink = AbortDuringApplySink {
+        inner: VecDocSink::new(),
+        abort: abort.clone(),
+        apply_to_inner: true,
+        fired: false,
+    };
+    let results = replay_spawned_buffers(
+        vec![(0, buffer, staged_outcome("a"))],
+        &mut sink,
+        None,
+        &abort,
+    );
+
+    assert_eq!(results.len(), 1);
+    assert_eq!(
+        results[0].node_count, 0,
+        "aborted worker must report 0 nodes"
+    );
+    assert_eq!(results[0].error.as_deref(), Some("aborted"));
+    assert!(results[0].inserted_root_ids.is_empty());
+    assert!(
+        sink.inner.state.active_children().is_empty(),
+        "partial InsertSubtree must not survive an aborted replay"
+    );
+    assert!(
+        !doc_has_state_key(&sink.inner.state, "abortMidReplay"),
+        "hoisted MergeAppState must not be left behind without its subtree"
+    );
+}
+
+#[test]
+fn abort_cancelling_first_replay_apply_commits_nothing() {
+    let mut buffer = BufferDocSink::new(op_editor_core::EditorState::new());
+    assert!(buffer.apply(staged_merge_command("abortBeforeState", 1)));
+    assert!(buffer.apply(staged_frame_command("NeverCard")));
+
+    let abort = AbortFlag::new();
+    let mut sink = AbortDuringApplySink {
+        inner: VecDocSink::new(),
+        abort: abort.clone(),
+        apply_to_inner: false,
+        fired: false,
+    };
+    let results = replay_spawned_buffers(
+        vec![(0, buffer, staged_outcome("a"))],
+        &mut sink,
+        None,
+        &abort,
+    );
+
+    assert_eq!(results[0].node_count, 0);
+    assert_eq!(results[0].error.as_deref(), Some("aborted"));
+    assert!(results[0].inserted_root_ids.is_empty());
+    assert!(sink.inner.state.active_children().is_empty());
+    assert!(!doc_has_state_key(&sink.inner.state, "abortBeforeState"));
+}
+
+#[test]
+fn unaborted_staged_merge_and_subtree_replay_land_atomically_together() {
+    let mut buffer = BufferDocSink::new(op_editor_core::EditorState::new());
+    assert!(buffer.apply(staged_merge_command("keepState", 7)));
+    assert!(buffer.apply(staged_frame_command("KeepCard")));
+
+    let mut sink = VecDocSink::new();
+    let results = replay_spawned_buffers(
+        vec![(0, buffer, staged_outcome("a"))],
+        &mut sink,
+        None,
+        &AbortFlag::new(),
+    );
+
+    assert!(results[0].error.is_none(), "{:?}", results[0].error);
+    assert_eq!(results[0].node_count, 1);
+    assert_eq!(results[0].inserted_root_ids.len(), 1);
+    assert_eq!(sink.state.active_children().len(), 1);
+    assert!(doc_has_state_key(&sink.state, "keepState"));
 }

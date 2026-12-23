@@ -41,9 +41,7 @@ use tokio::sync::Semaphore;
 
 use crate::concurrent::{clamp_concurrency, BufferDocSink};
 use crate::plan::{OrchestratorPlan, Region, RootFrameSpec, Subtask};
-use crate::subagent::{
-    apply_command_with_reveal, apply_insert_subtree_with_reveal, reveal_now_millis, run_subtask,
-};
+use crate::subagent::{apply_command_with_reveal, reveal_now_millis, run_subtask};
 use crate::types::{AbortFlag, DesignRequest, DocSink, LlmClient, SubtaskOutcome};
 use op_editor_core::{EditorCommand, PenNodeExt};
 
@@ -276,40 +274,66 @@ fn replay_spawned_buffers(
     worker_results.sort_by_key(|(idx, _, _)| *idx);
     let mut results: Vec<SpawnAgentResult> = Vec::with_capacity(worker_results.len());
     for (_, mut buffer, mut outcome) in worker_results {
+        // Check abort BEFORE applying any command in a subtask's replay batch:
+        // an aborted worker commits zero commands to the live document.
         if abort.is_set() {
+            mark_outcome_aborted(&mut outcome);
+            buffer.commands.clear();
+            results.push(outcome.into());
+            continue;
+        }
+        let commands = flatten_staged_commands(std::mem::take(&mut buffer.commands));
+        if commands.is_empty() {
+            results.push(outcome.into());
+            continue;
+        }
+        let parents = insert_parents(&commands);
+        let before_children: Vec<Vec<String>> = parents
+            .iter()
+            .map(|parent_id| crate::types::child_ids_under(sink.state(), parent_id))
+            .collect();
+        // Replay the staged batch as one atomic `EditorCommand::Batch` so a
+        // hoisted `MergeAppState` can never land without its `InsertSubtree`
+        // and abort cannot tear a multi-command batch into partial state.
+        let applied = apply_command_with_reveal(
+            sink,
+            EditorCommand::Batch { commands },
+            host_epoch,
+            reveal_now_millis(),
+        );
+        if abort.is_set() {
+            // Abort fired mid-replay: undo the single atomic batch step so
+            // neither the subtree nor its hoisted app state survives, and
+            // never report positive node counts for an aborted worker.
+            if applied {
+                let _ = sink.apply(EditorCommand::Undo);
+            }
+            mark_outcome_aborted(&mut outcome);
+            results.push(outcome.into());
+            continue;
+        }
+        if !applied {
+            // `Batch` rolls back on any rejected sub-command, so nothing from
+            // this worker landed; do not report staged node counts for it.
             outcome.node_count = 0;
-            outcome.error = Some("aborted".into());
             outcome.inserted_root_ids.clear();
+            if outcome.error.is_none() {
+                outcome.error = Some("staged batch replay rejected".into());
+            }
             results.push(outcome.into());
             continue;
         }
         let mut inserted_root_ids: Vec<String> = Vec::new();
-        for cmd in buffer.commands.drain(..) {
-            if abort.is_set() {
-                break;
-            }
-            match cmd {
-                EditorCommand::InsertSubtree {
-                    nodes, parent_id, ..
-                } => {
-                    if let Some(ids) = apply_insert_subtree_with_reveal(
-                        sink,
-                        nodes,
-                        parent_id,
-                        host_epoch,
-                        reveal_now_millis(),
-                    ) {
-                        inserted_root_ids.extend(ids);
-                    }
-                }
-                other => {
-                    apply_command_with_reveal(sink, other, host_epoch, reveal_now_millis());
+        for (idx, parent_id) in parents.iter().enumerate() {
+            for id in crate::types::child_ids_under(sink.state(), parent_id) {
+                if !before_children[idx].contains(&id) {
+                    inserted_root_ids.push(id);
                 }
             }
         }
         let mut result: SpawnAgentResult = outcome.into();
-        // Prefer the real post-remap ids captured at replay over the empty
-        // buffer-sink ids; keep `node_count` / `error` from the runner.
+        // Prefer the real post-remap ids observed on the live document over
+        // the buffer-sink ids; keep `node_count` / `error` from the runner.
         if !inserted_root_ids.is_empty() {
             result.inserted_root_ids = inserted_root_ids;
         }
@@ -317,6 +341,39 @@ fn replay_spawned_buffers(
     }
 
     results
+}
+
+fn mark_outcome_aborted(outcome: &mut SubtaskOutcome) {
+    outcome.node_count = 0;
+    outcome.error = Some("aborted".into());
+    outcome.inserted_root_ids.clear();
+}
+
+/// `EditorCommand::Batch` rejects nested batches, so flatten any nested batch
+/// that a staged pass may have emitted into the worker's flat command list.
+fn flatten_staged_commands(commands: Vec<EditorCommand>) -> Vec<EditorCommand> {
+    let mut flat = Vec::new();
+    for cmd in commands {
+        match cmd {
+            EditorCommand::Batch { commands: inner } => {
+                flat.extend(flatten_staged_commands(inner));
+            }
+            other => flat.push(other),
+        }
+    }
+    flat
+}
+
+fn insert_parents(commands: &[EditorCommand]) -> Vec<op_editor_core::NodeId> {
+    let mut parents: Vec<op_editor_core::NodeId> = Vec::new();
+    for cmd in commands {
+        if let EditorCommand::InsertSubtree { parent_id, .. } = cmd {
+            if !parents.contains(parent_id) {
+                parents.push(parent_id.clone());
+            }
+        }
+    }
+    parents
 }
 
 #[cfg(test)]
