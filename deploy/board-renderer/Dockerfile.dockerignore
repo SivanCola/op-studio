@@ -1,0 +1,14 @@
+# The builder compiles from source; no local output or history is needed.
+.git
+.github
+**/target
+**/node_modules
+out
+dist
+screenshot
+.openpencil-tmp
+*.md
+# The base image has the toolchain; this file would download extra components.
+rust-toolchain.toml
+# A change here must not compile the renderer again.
+deploy/board-renderer
