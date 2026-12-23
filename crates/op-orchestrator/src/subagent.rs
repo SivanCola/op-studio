@@ -156,7 +156,6 @@ pub(crate) async fn run_subtask_with_reveal_at_and_outcomes(
         // re-run this EXACT subtask later.
         subtask: Some(subtask.clone()),
     };
-
     if let Some(node) = spacing::node(subtask, plan) {
         if abort.is_set() {
             return fail("aborted".into());
@@ -264,6 +263,9 @@ pub(crate) async fn run_subtask_with_reveal_at_and_outcomes(
                 });
             }
         }
+    }
+    if abort.is_set() {
+        return fail("aborted".into());
     }
     tracing::debug!(
         subtask = %subtask.id,
@@ -443,7 +445,6 @@ pub(crate) async fn run_subtask_with_reveal_at_and_outcomes(
     }
     crate::mobile_action_bar_plan::preserve(&mut nodes, subtask, plan, req, sink.state());
     let node_count = nodes.len();
-
     // Hoist node-level `state` to one document-root MergeAppState so
     // `$app.*` references resolve globally (events stay on the nodes).
     let plan_idx = plan

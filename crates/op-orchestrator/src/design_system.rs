@@ -363,6 +363,31 @@ pub async fn generate_design_system(
     provider: Option<&str>,
     abort: &AbortFlag,
 ) -> DesignSystem {
+    generate_design_system_with_budget(
+        prompt,
+        llm,
+        model,
+        provider,
+        abort,
+        std::time::Duration::from_secs(30),
+    )
+    .await
+}
+
+/// Bounded implementation behind [`generate_design_system`] — `budget` caps
+/// the total time spent draining the LLM stream so a stalled provider or an
+/// aborted run falls back to `DEFAULT_DESIGN_SYSTEM` instead of hanging.
+pub(crate) async fn generate_design_system_with_budget(
+    prompt: &str,
+    llm: &dyn LlmClient,
+    model: Option<&str>,
+    provider: Option<&str>,
+    abort: &AbortFlag,
+    budget: std::time::Duration,
+) -> DesignSystem {
+    if abort.is_set() {
+        return default_design_system().clone();
+    }
     // Load the design-system skill content as system prompt.
     let system_prompt = op_ai_skills::get_skill_by_name("design-system")
         .map(|e| e.content.as_str())
@@ -380,15 +405,32 @@ pub async fn generate_design_system(
         first_text_timeout: None,
     };
 
-    // Collect all text chunks.
+    // Collect text chunks under one overall deadline plus per-chunk timeout
+    // and abort checks so a stream that yields once and then stalls cannot
+    // park this future forever.
     let mut stream = llm.call(req);
     let mut text = String::new();
-    while let Some(item) = stream.next().await {
-        match item {
-            Ok(LlmChunk::Text(t)) => text.push_str(&t),
-            Ok(LlmChunk::Thinking(_)) => {}
-            Err(_) => break,
+    let deadline = tokio::time::Instant::now() + budget;
+    loop {
+        if abort.is_set() {
+            return default_design_system().clone();
         }
+        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+        if remaining.is_zero() {
+            return default_design_system().clone();
+        }
+        match tokio::time::timeout(remaining, stream.next()).await {
+            Ok(Some(item)) => match item {
+                Ok(LlmChunk::Text(t)) => text.push_str(&t),
+                Ok(LlmChunk::Thinking(_)) => {}
+                Err(_) => break,
+            },
+            Ok(None) => break,
+            Err(_) => return default_design_system().clone(),
+        }
+    }
+    if abort.is_set() {
+        return default_design_system().clone();
     }
 
     // Parse and return; falls back to DEFAULT on failure.

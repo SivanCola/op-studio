@@ -291,6 +291,8 @@ pub(crate) mod agent_indicator_test_support {
 #[path = "card_routing_tests.rs"]
 mod card_routing_tests;
 
+#[cfg(test)]
+mod abort_stall_tests;
 mod generated_stepper_check;
 mod interaction_handoff;
 #[cfg(test)]
