@@ -191,3 +191,116 @@ fn css_values_block_comments_url_and_javascript_vectors() {
         );
     }
 }
+
+#[test]
+fn css_values_normalize_multiline_calc_whitespace() {
+    assert_eq!(
+        crate::sanitize_css_value("calc(2 * 8px\n  + 4px)"),
+        "calc(2 * 8px   + 4px)"
+    );
+    assert_eq!(
+        crate::sanitize_css_value("calc(100%\t-\r\n20px\x0C- 1px)"),
+        "calc(100% -  20px - 1px)"
+    );
+
+    let doc = doc_with_variables(vec![
+        ("size-add", string_var("calc(2 * 8px\n\t+ 4px)")),
+        ("size-sub", string_var("calc(100%\r\n- 16px)")),
+    ]);
+    for output in [
+        Html.generate(&doc),
+        Vue.generate(&doc),
+        Svelte.generate(&doc),
+    ] {
+        let css = style_inner(&output);
+        assert!(
+            css.contains("--size-add: calc(2 * 8px  + 4px);"),
+            "multiline calc addition lost spacing: {css}"
+        );
+        assert!(
+            css.contains("--size-sub: calc(100%  - 16px);"),
+            "multiline calc subtraction lost spacing: {css}"
+        );
+    }
+}
+
+#[test]
+fn css_values_cannot_reconstruct_forbidden_tokens() {
+    use crate::sanitize_css_value;
+
+    // `ur/**/l(` spliced into `url(` after one sequential pass of `/*` then
+    // `*/`; the fixed-point loop strips the reconstructed `url(` next pass.
+    assert_eq!(sanitize_css_value("ur/**/l("), "");
+    assert_eq!(sanitize_css_value("javajavascript:script:"), "");
+    assert_eq!(sanitize_css_value("<</style>/style>"), "/style/style");
+
+    let hostile = [
+        "ur/*x*/l(javascript:alert(1))",
+        "ur/**/l(javascript:alert(1))",
+        "java/*x*/script:alert(1)",
+        "javajavascript:script:alert(1)",
+        "<</style>/style>",
+        "</style</style>",
+        "u/**/rl(URL(https://evil.example))",
+        "/*/**/*/ */ /*",
+        "javajavajavascript:script:script:",
+    ];
+    for input in hostile {
+        let out = sanitize_css_value(input);
+        let lower = out.to_ascii_lowercase();
+        for bad in [
+            "<",
+            ">",
+            ";",
+            "{",
+            "}",
+            "\"",
+            "'",
+            "\\",
+            "/*",
+            "*/",
+            "url(",
+            "javascript:",
+            "</style",
+        ] {
+            assert!(
+                !lower.contains(bad),
+                "input {input:?} left forbidden token {bad:?} in {out:?}"
+            );
+        }
+    }
+
+    let doc = doc_with_variables(vec![
+        ("h0", string_var(hostile[0])),
+        ("h1", string_var(hostile[1])),
+        ("h2", string_var(hostile[2])),
+        ("h3", string_var(hostile[3])),
+        ("h4", string_var(hostile[4])),
+        ("h5", string_var(hostile[5])),
+        ("h6", string_var(hostile[6])),
+        ("h7", string_var(hostile[7])),
+        ("h8", string_var(hostile[8])),
+    ]);
+    for output in [
+        Html.generate(&doc),
+        Vue.generate(&doc),
+        Svelte.generate(&doc),
+    ] {
+        let css = style_inner(&output).to_ascii_lowercase();
+        assert!(!css.contains("url("), "rebuilt url( survived: {css}");
+        assert!(
+            !css.contains("javascript:"),
+            "rebuilt javascript: survived: {css}"
+        );
+        for (i, _) in hostile.iter().enumerate() {
+            let declaration = css
+                .lines()
+                .find(|line| line.trim_start().starts_with(&format!("--h{i}:")))
+                .expect("declaration kept");
+            assert!(
+                !declaration.contains("/*") && !declaration.contains("*/"),
+                "comment delimiter survived on declaration: {declaration}"
+            );
+        }
+    }
+}

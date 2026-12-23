@@ -424,25 +424,48 @@ fn scalar_to_css(s: &VariableScalar) -> String {
 /// Sanitize an untrusted CSS value (variable string, keyframe fill, etc.)
 /// against declaration and `<style>` breakout. Preserves valid Unicode (such
 /// as CJK font names like `思源黑体`) and CSS math operators (`*`, `+`, `/` in
-/// `calc(...)`); blocks markup/declaration breakout characters (`<`, `>`,
-/// `;`, `{`, `}`, quotes, backtick, backslash, control chars) plus comment
-/// delimiters (`/*`, `*/`) and `url(` / `javascript:` injection vectors.
+/// `calc(...)`); normalizes CSS whitespace (`\t`, `\r`, `\n`, `\x0C`) to ASCII
+/// space so multiline `calc()` operators stay separated, and blocks other
+/// control chars, markup/declaration breakout characters (`<`, `>`, `;`,
+/// `{`, `}`, quotes, backtick, backslash), comment delimiters (`/*`, `*/`),
+/// and `url(` / `javascript:` / `</style` injection vectors.
 pub(crate) fn sanitize_css_value(value: &str) -> String {
     let mut filtered: String = value
         .chars()
-        .filter(|ch| {
-            !ch.is_control() && !matches!(ch, '<' | '>' | ';' | '{' | '}' | '"' | '\'' | '`' | '\\')
+        .filter_map(|ch| match ch {
+            '\t' | '\r' | '\n' | '\x0C' => Some(' '),
+            ch if ch.is_control() => None,
+            '<' | '>' | ';' | '{' | '}' | '"' | '\'' | '`' | '\\' => None,
+            ch => Some(ch),
         })
         .collect();
+    // Strip in a fixed-point loop so removing one token cannot splice
+    // surrounding fragments into a fresh forbidden token (e.g. `ur/*x*/l(`).
     loop {
-        let next = filtered.replace("/*", "").replace("*/", "");
+        let next =
+            remove_ascii_case_insensitive(&filtered.replace("/*", "").replace("*/", ""), "url(");
+        let next = remove_ascii_case_insensitive(&next, "javascript:");
+        let next = remove_ascii_case_insensitive(&next, "</style");
         if next == filtered {
             break;
         }
         filtered = next;
     }
-    let filtered = remove_ascii_case_insensitive(&filtered, "url(");
-    remove_ascii_case_insensitive(&filtered, "javascript:")
+    // Final defence-in-depth gate: never emit a value that still carries any
+    // breakout or injection marker, even if a future edit skips a rule above.
+    let lower = filtered.to_ascii_lowercase();
+    let unsafe_residue = filtered
+        .chars()
+        .any(|ch| matches!(ch, '<' | '>' | ';' | '{' | '}' | '"' | '\'' | '\\'))
+        || filtered.contains("/*")
+        || filtered.contains("*/")
+        || lower.contains("url(")
+        || lower.contains("javascript:")
+        || lower.contains("</style");
+    if unsafe_residue {
+        return String::new();
+    }
+    filtered
 }
 
 /// Remove every case-insensitive occurrence of an ASCII `pattern`. ASCII
