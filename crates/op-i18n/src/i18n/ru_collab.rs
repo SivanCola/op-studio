@@ -666,6 +666,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "Сдвиг влево",
         "motion.preset.slideRight" => "Сдвиг вправо",
         "motion.preset.scaleIn" => "Увеличение",
+        "motion.preset.springUp" => "Пружина вверх",
+        "motion.preset.springIn" => "Пружинное появление",
         "motion.preset.pop" => "Всплывание",
         "motion.preset.rotateIn" => "Поворот",
         "motion.preset.pulse" => "Пульсация",

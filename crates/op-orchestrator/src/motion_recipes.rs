@@ -1,29 +1,29 @@
 //! Structural motion recipes for generated mobile and landing-page roots.
 
+#[path = "motion_recipe_shapes.rs"]
+mod shapes;
+
 use crate::design_type::DesignForm;
 use crate::types::DocSink;
-use jian_ops_schema::motion::{Easing, MotionPreference, MotionTrigger, NodeAnimation};
+use jian_ops_schema::motion::{Easing, MotionPreference};
+use jian_ops_schema::node::container::LayoutMode;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::sizing::{SizingBehavior, SizingKeyword};
 use jian_ops_schema::style::{PenEffect, PenFill};
 use op_editor_core::fills::{node_effects, node_fills, node_stroke_width};
 use op_editor_core::{EditorCommand, EditorState, NodeId, PenNodeExt};
 use serde_json::{json, Map, Value};
+use shapes::{is_recipe_animation, Entrance};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MAX_ANIMATED_NODES: usize = 24;
-const HERO_DURATION_MS: u64 = 400;
-const DISPLAY_DURATION_MS: u64 = 300;
-const CARD_DURATION_MS: u64 = 320;
 const INTERACTIVE_DURATION_MS: u64 = 150;
-const DISPLAY_DELAY_MS: u64 = 120;
-const CARD_STAGGER_MS: u64 = 60;
-const CARD_MAX_DELAY_MS: u64 = 360;
 const HERO_MEDIA_SCREEN_FRACTION: f64 = 0.25;
 
-// Material 3 motion tokens: the recipe timings are the short/medium/long
-// durations used by the M3 motion scheme, with the M3 emphasized and
-// standard easing families named in the document declaration.
+/// Roots up to this wide are phone screens, where a row of cards scrolls.
+const MOBILE_MAX_WIDTH: f64 = 480.0;
+/// The share of a tile its picture covers before the tile reads as media.
+const MEDIA_TILE_FRACTION: f64 = 0.4;
 
 #[derive(Debug, Default)]
 struct PatchPlan {
@@ -54,15 +54,15 @@ pub(super) fn apply(sink: &mut dyn DocSink, root_id: &str) -> usize {
         add_animation(
             &mut plan,
             hero_id,
-            mount_fade_up(0, 16, HERO_DURATION_MS, "emphasizedDecelerate"),
+            if is_bleed(root, hero_id) {
+                Entrance::HeroZoom.declaration(0)
+            } else {
+                Entrance::HeroRise.declaration(0)
+            },
         );
     }
     if let Some(display_id) = find_display_id(root, first_screen_height) {
-        add_animation(
-            &mut plan,
-            &display_id,
-            mount_fade(DISPLAY_DURATION_MS, DISPLAY_DELAY_MS, "standard"),
-        );
+        add_animation(&mut plan, &display_id, Entrance::Display.declaration(0));
     }
 
     let mut order = HashMap::new();
@@ -76,6 +76,7 @@ pub(super) fn apply(sink: &mut dyn DocSink, root_id: &str) -> usize {
         &order,
         &resolved_sizes,
         &mut plan,
+        root_width <= MOBILE_MAX_WIDTH,
         true,
     );
     collect_interactive_patches(root, &mut plan, true);
@@ -112,7 +113,7 @@ fn eligible_root(root: &PenNode, motion: Option<MotionPreference>) -> bool {
     else {
         return false;
     };
-    if !(width <= 480.0 || width >= 960.0) {
+    if !(width <= MOBILE_MAX_WIDTH || width >= 960.0) {
         return false;
     }
     let form = crate::design_type::classify_root_form_node(root);
@@ -160,24 +161,6 @@ fn is_recipe_transition(transition: &jian_ops_schema::motion::Transition) -> boo
         })
 }
 
-fn is_recipe_animation(animation: &NodeAnimation) -> bool {
-    match animation.trigger {
-        MotionTrigger::InView => {
-            animation.duration_ms == CARD_DURATION_MS
-                && matches!(&animation.easing, Easing::Standard)
-        }
-        MotionTrigger::Mount => {
-            matches!(
-                (animation.duration_ms, &animation.easing),
-                (HERO_DURATION_MS, Easing::EmphasizedDecelerate)
-                    | (DISPLAY_DURATION_MS, Easing::Standard)
-            )
-        }
-        // Recipes never emit manually played motion, so it is always authored.
-        MotionTrigger::Manual => false,
-    }
-}
-
 fn clear_recipe_animations(node: &PenNode, plan: &mut PatchPlan) {
     let (_, animations) = node.motion_declarations();
     if animations.is_some_and(|animations| {
@@ -196,13 +179,7 @@ fn find_hero_id(root: &PenNode, root_width: f64, first_screen_height: f64) -> Op
     children
         .iter()
         .filter(|child| !is_chrome(child))
-        .find(|child| {
-            child
-                .base()
-                .name
-                .as_deref()
-                .is_some_and(|name| name.ends_with(" (bleed)"))
-        })
+        .find(|child| has_bleed_name(child))
         .or_else(|| {
             children
                 .iter()
@@ -210,6 +187,20 @@ fn find_hero_id(root: &PenNode, root_width: f64, first_screen_height: f64) -> Op
                 .find(|child| contains_large_media(child, screen_area))
         })
         .map(|node| node.id_str().to_string())
+}
+
+fn has_bleed_name(node: &PenNode) -> bool {
+    node.base()
+        .name
+        .as_deref()
+        .is_some_and(|name| name.ends_with(" (bleed)"))
+}
+
+fn is_bleed(root: &PenNode, hero_id: &str) -> bool {
+    root.children()
+        .into_iter()
+        .flatten()
+        .any(|child| child.id_str() == hero_id && has_bleed_name(child))
 }
 
 fn contains_large_media(section: &PenNode, screen_area: f64) -> bool {
@@ -290,6 +281,7 @@ fn resolved_size(
         })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn collect_card_family_patches(
     node: &PenNode,
     hero_id: Option<&str>,
@@ -297,6 +289,7 @@ fn collect_card_family_patches(
     order: &HashMap<String, usize>,
     resolved_sizes: &HashMap<String, (f64, f64)>,
     plan: &mut PatchPlan,
+    is_mobile: bool,
     is_root: bool,
 ) {
     if (!is_root && is_excluded_family_subtree(node)) || hero_id == Some(node.id_str()) {
@@ -323,14 +316,10 @@ fn collect_card_family_patches(
         }) {
             continue;
         }
+        let entrance = family_entrance(node, &family, resolved_sizes, is_mobile);
         for (index, member) in family.into_iter().enumerate() {
             animated_members.insert(member.id_str().to_string());
-            let delay = (CARD_STAGGER_MS * index as u64).min(CARD_MAX_DELAY_MS);
-            add_animation(
-                plan,
-                member.id_str(),
-                in_view_fade_up(delay, CARD_DURATION_MS),
-            );
+            add_animation(plan, member.id_str(), entrance.declaration(index));
             if is_tappable_card(member) {
                 add_transition(plan, member.id_str());
             }
@@ -347,9 +336,49 @@ fn collect_card_family_patches(
             order,
             resolved_sizes,
             plan,
+            is_mobile,
             false,
         );
     }
+}
+
+/// How a family enters, read from how it is laid out: a phone's sideways
+/// rail follows its scroll direction, picture tiles grow, the rest rise.
+fn family_entrance(
+    parent: &PenNode,
+    family: &[&PenNode],
+    resolved_sizes: &HashMap<String, (f64, f64)>,
+    is_mobile: bool,
+) -> Entrance {
+    let sideways = matches!(
+        parent,
+        PenNode::Frame(frame) if frame.container.layout == Some(LayoutMode::Horizontal)
+    );
+    if is_mobile && sideways {
+        Entrance::ItemFromTrailing
+    } else if family
+        .iter()
+        .all(|member| is_media_tile(member, resolved_sizes))
+    {
+        Entrance::ItemGrow
+    } else {
+        Entrance::ItemRise
+    }
+}
+
+fn is_media_tile(node: &PenNode, resolved_sizes: &HashMap<String, (f64, f64)>) -> bool {
+    let area = |node: &PenNode| {
+        resolved_size(node, resolved_sizes)
+            .or_else(|| node.width_px().zip(node.height_px()))
+            .map(|(width, height)| width * height)
+    };
+    let Some(tile) = area(node) else {
+        return false;
+    };
+    node.children().into_iter().flatten().any(|child| {
+        matches!(child, PenNode::Image(_))
+            && area(child).is_some_and(|picture| picture >= tile * MEDIA_TILE_FRACTION)
+    })
 }
 
 /// Find shell families without looking through the preview subtree. A shell
@@ -607,47 +636,4 @@ fn add_field(plan: &mut PatchPlan, node_id: &str, field: &str, value: Value) {
         .entry(node_id.to_string())
         .or_default()
         .insert(field.to_string(), value);
-}
-
-fn mount_fade_up(delay: u64, translate_y: i64, duration: u64, easing: &str) -> Value {
-    json!({
-        "trigger": "mount",
-        "keyframes": [
-            {"offset": 0, "values": {"opacity": 0, "translateY": translate_y}},
-            {"offset": 1, "values": {"opacity": 1, "translateY": 0}}
-        ],
-        "durationMs": duration,
-        "delayMs": delay,
-        "easing": easing,
-        "fillMode": "forwards"
-    })
-}
-
-fn mount_fade(duration: u64, delay: u64, easing: &str) -> Value {
-    json!({
-        "trigger": "mount",
-        "keyframes": [
-            {"offset": 0, "values": {"opacity": 0}},
-            {"offset": 1, "values": {"opacity": 1}}
-        ],
-        "durationMs": duration,
-        "delayMs": delay,
-        "easing": easing,
-        "fillMode": "forwards"
-    })
-}
-
-fn in_view_fade_up(delay: u64, duration: u64) -> Value {
-    json!({
-        "trigger": "inView",
-        "keyframes": [
-            {"offset": 0, "values": {"opacity": 0, "translateY": 12}},
-            {"offset": 1, "values": {"opacity": 1, "translateY": 0}}
-        ],
-        "durationMs": duration,
-        "delayMs": delay,
-        "easing": "standard",
-        "fillMode": "forwards",
-        "once": true
-    })
 }

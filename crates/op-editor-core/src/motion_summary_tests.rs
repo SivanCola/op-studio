@@ -45,6 +45,19 @@ fn every_preset_recognises_itself() {
 }
 
 #[test]
+fn earlier_preset_shapes_keep_their_name() {
+    let mut earlier = 0;
+    for preset in MotionPreset::ALL {
+        let Some(animation) = preset.earlier_animation(MotionTrigger::Mount) else {
+            continue;
+        };
+        assert_eq!(matching_preset(&animation), Some(preset), "{preset:?}");
+        earlier += 1;
+    }
+    assert_eq!(earlier, 7);
+}
+
+#[test]
 fn the_summary_carries_the_transition_and_whether_children_can_stagger() {
     let leaf = MotionSummary::of(&node(json!([]), json!({})));
     assert!(leaf.rows.is_empty() && leaf.transition.is_none() && !leaf.can_stagger);

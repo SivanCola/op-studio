@@ -640,6 +640,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "बाएँ स्लाइड",
         "motion.preset.slideRight" => "दाएँ स्लाइड",
         "motion.preset.scaleIn" => "स्केल इन",
+        "motion.preset.springUp" => "स्प्रिंग ऊपर",
+        "motion.preset.springIn" => "स्प्रिंग से प्रवेश",
         "motion.preset.pop" => "पॉप",
         "motion.preset.rotateIn" => "घूमकर आना",
         "motion.preset.pulse" => "पल्स",

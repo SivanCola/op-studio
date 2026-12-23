@@ -166,7 +166,7 @@ impl fmt::Display for ExportError {
                 f.write_str("MP4 export is unavailable on this platform.")
             }
             ExportError::InvalidMotionFps { fps } => {
-                write!(f, "motion fps must be in 1–60, got {fps}")
+                write!(f, "motion fps must be in 1–120 (1–60 for GIF), got {fps}")
             }
             ExportError::TooManyMotionFrames { frames, limit } => {
                 write!(

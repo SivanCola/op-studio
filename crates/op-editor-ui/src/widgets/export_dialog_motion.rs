@@ -10,7 +10,7 @@ pub(super) const SECTION_HEIGHT: f32 = 68.0;
 pub(super) const SETTINGS_HEIGHT: f32 = 204.0;
 const FIRST_ROW_Y: f32 = HEADER_HEIGHT + 2.0 * SECTION_HEIGHT;
 const ROW_WIDTH: f32 = DIALOG_WIDTH - 2.0 * PAD;
-const FRAME_RATES: [u32; 4] = [12, 24, 30, 60];
+const FRAME_RATES: [u32; 5] = [12, 24, 30, 60, 120];
 const DURATIONS: [Option<u64>; 4] = [None, Some(3_000), Some(5_000), Some(10_000)];
 
 impl ExportDialog {
@@ -27,6 +27,7 @@ impl ExportDialog {
             ExportDialogHit::MotionBackground(_) => {
                 ui.motion_export.format != Some(MotionExportFormat::Mp4)
             }
+            ExportDialogHit::FrameRate(rate) => frame_rate_available(rate, ui),
             _ => true,
         }
     }
@@ -87,7 +88,7 @@ impl ExportDialog {
         )))
         .chain(FRAME_RATES.into_iter().enumerate().map(|(index, rate)| {
             (
-                self.motion_row(2, index as f32 * 40.0, 34.0),
+                self.motion_row(2, index as f32 * 32.0, 28.0),
                 ExportDialogHit::FrameRate(rate),
             )
         }))
@@ -136,6 +137,7 @@ impl ExportDialog {
         match hit {
             ExportDialogHit::MotionFormat(format) => {
                 motion.format = Some(format);
+                motion.fps = motion.fps.min(format.max_fps());
                 ui.export_dialog_hover = None;
             }
             ExportDialogHit::PreviousClip => {
@@ -282,6 +284,9 @@ impl ExportDialog {
                         paint(backend, rect, hit, label, false);
                     }
                 }
+                ExportDialogHit::FrameRate(rate) if !frame_rate_available(rate, ui) => {
+                    self.paint_disabled_pill(backend, theme, rect, &rate.to_string());
+                }
                 ExportDialogHit::FrameRate(rate) => paint(
                     backend,
                     rect,
@@ -337,6 +342,12 @@ impl ExportDialog {
             }
         }
     }
+}
+
+fn frame_rate_available(rate: u32, ui: &EditorUiState) -> bool {
+    ui.motion_export
+        .format
+        .is_none_or(|format| rate <= format.max_fps())
 }
 
 #[cfg(test)]
@@ -409,6 +420,23 @@ mod tests {
         assert_eq!(request.background, MotionExportBackground::White);
         assert_eq!(request.reduced_motion, Some(true));
         assert_eq!(state.editor_ui.export_format, static_format);
+    }
+
+    #[test]
+    fn gif_stops_at_sixty_frames_a_second() {
+        let mut state = state();
+        select(
+            &mut state,
+            ExportDialogHit::MotionFormat(MotionExportFormat::Apng),
+        );
+        select(&mut state, ExportDialogHit::FrameRate(120));
+        assert_eq!(state.editor_ui.motion_export.fps, 120);
+        select(
+            &mut state,
+            ExportDialogHit::MotionFormat(MotionExportFormat::Gif),
+        );
+        assert_eq!(state.editor_ui.motion_export.fps, 60);
+        assert!(!frame_rate_available(120, &state.editor_ui));
     }
 
     #[test]

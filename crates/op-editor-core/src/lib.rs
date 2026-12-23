@@ -147,6 +147,7 @@ pub mod motion_export;
 pub mod motion_keyframe_edit;
 pub mod motion_panel_edit;
 pub mod motion_presets;
+pub mod motion_spring;
 pub mod motion_summary;
 pub mod motion_timeline_drag;
 pub mod motion_timeline_edit;

@@ -5,19 +5,38 @@ phase: [generation, maintenance]
 trigger:
   keywords: [motion, animation, animate, animated, transition, keyframes, 动效, 动画, 转场, 关键帧]
 priority: 29
-budget: 650
+budget: 950
 category: domain
 ---
 
 Use editable node animations for requested motion. Keep each node's authored
 layout and visible end state. When available, use `apply_motion_preset` for
 standard effects, inspect timing with `get_motion`, and sample the start,
-midpoint, and end of the clip with `get_motion_frames`. For a subtle
-entrance use a 200–500 ms `mount` or `inView` clip with opacity and a small
-translation. The latter starts when
-the node enters the viewport. A 60–100 ms stagger separates repeated items.
-Keep each screen under 32 motion tracks. Use `iterations:"infinite"` only for
-an intentional ambient loop, and respect reduced motion.
+midpoint, and end of the clip with `get_motion_frames`. Entrances use a `mount`
+or `inView` clip; the latter starts when the node enters the viewport. Keep
+each screen under 32 motion tracks and respect reduced motion.
+
+Make it feel designed, not generated:
+- Movement eases with `{"cubicBezier":[0.251,0.26,0.111,1]}` over 450–650 ms:
+  it gathers speed, then settles like a damped spring. Colour uses `standard`,
+  150 ms. Exits use `emphasizedAccelerate` and about 60% of the entrance time.
+  `linear` is for spins and sampled springs only.
+- Real bounce comes from the presets `springUp`, `springIn` and `pop`. Curves
+  are clamped at 1, so a cubicBezier cannot overshoot. One bounce per screen,
+  on the element that matters most.
+- Do not fade-up everything. Follow the layout: a full-bleed hero settles from
+  scale 1.04, a sideways rail enters on `translateX`, pictures grow from 0.94,
+  lists rise 16–28 px. Body copy and navigation stay still.
+- Overlap steps instead of queueing them, and let stagger gaps shrink:
+  `delayMs` 0, 60, 110, 150, 180. Finish a group within 300 ms.
+- No pulsing glows and no `iterations:"infinite"` unless the brief asks for an
+  ambient loop.
+
+Cursor demos: put one cursor layer on top and give it two `mount` clips, one
+for `translateX` (`standard`) and one for `translateY` (the curve above), so
+it travels in an arc for 450–700 ms. Rest about 100 ms, then scale the cursor
+to 0.9 and the button to 0.96 for 90 ms and release over 160 ms. Start the
+result on the release, not on arrival.
 
 For a user-triggered sequence, set `trigger:"manual"` and the same nonempty
 `id` on every participating layer. Use `delayMs` on each clip to stagger it.

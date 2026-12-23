@@ -648,6 +648,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "Trượt sang trái",
         "motion.preset.slideRight" => "Trượt sang phải",
         "motion.preset.scaleIn" => "Phóng to vào",
+        "motion.preset.springUp" => "Nảy lên trên",
+        "motion.preset.springIn" => "Xuất hiện đàn hồi",
         "motion.preset.pop" => "Bật lên",
         "motion.preset.rotateIn" => "Xoay vào",
         "motion.preset.pulse" => "Nhịp đập",

@@ -636,6 +636,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "Geser ke kiri",
         "motion.preset.slideRight" => "Geser ke kanan",
         "motion.preset.scaleIn" => "Membesar masuk",
+        "motion.preset.springUp" => "Pegas ke atas",
+        "motion.preset.springIn" => "Masuk dengan pegas",
         "motion.preset.pop" => "Meletup",
         "motion.preset.rotateIn" => "Berputar masuk",
         "motion.preset.pulse" => "Denyut",

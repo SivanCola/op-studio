@@ -636,6 +636,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "左滑",
         "motion.preset.slideRight" => "右滑",
         "motion.preset.scaleIn" => "缩放进入",
+        "motion.preset.springUp" => "弹性上滑",
+        "motion.preset.springIn" => "弹性进入",
         "motion.preset.pop" => "弹出",
         "motion.preset.rotateIn" => "旋入",
         "motion.preset.pulse" => "脉冲",

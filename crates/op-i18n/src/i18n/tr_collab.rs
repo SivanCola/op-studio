@@ -636,6 +636,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "Sola kaydır",
         "motion.preset.slideRight" => "Sağa kaydır",
         "motion.preset.scaleIn" => "Büyüyerek gir",
+        "motion.preset.springUp" => "Yaylanarak yukarı",
+        "motion.preset.springIn" => "Yaylanarak giriş",
         "motion.preset.pop" => "Zıplama",
         "motion.preset.rotateIn" => "Dönerek gir",
         "motion.preset.pulse" => "Nabız",

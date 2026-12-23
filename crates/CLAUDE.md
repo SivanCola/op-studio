@@ -329,6 +329,10 @@ MP4 uses the shared `op-motion-export` frame clock and in-process Rust H.264 enc
 
 The Live Canvas CLI exports an authored layer or board as GIF, APNG, numbered PNG frames in a ZIP, or MP4. For example, `op export --item hero --output reveal.apng --format apng --clip reveal --fps 30`. The export samples one trigger on a fixed crop and includes the exact end frame. Use `--duration-ms` to choose the export length for a looping clip.
 
+Exports take 1–120 fps. GIF stops at 60, because its frame delays are whole hundredths of a second.
+
+Document curves are clamped to [0, 1] and cannot overshoot. A bounce is a `motion_spring::Spring` sampled into linear keyframes, so Play, exports and older versions show it without a new easing kind. Movement without a bounce uses two keyframes on `motion_spring::SETTLE`. When a preset or a generated-design recipe (`motion_recipe_shapes.rs`) changes shape, keep recognising the old one: `earlier_animation` names existing presets, `is_earlier_recipe` lets a recipe be replaced.
+
 The full MCP catalog adds motion reads, presets, animation and transition edits, motion preference, frame samples, and export. `get_motion_frames` returns a PNG image and the timestamp and pixel bounds of each cell. The built-in design loop uses the same read, preset, and image-sampling tools.
 
 Container `audioTracks` embed recordings and generated narration in `.op`.

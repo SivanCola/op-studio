@@ -652,6 +652,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "左へスライド",
         "motion.preset.slideRight" => "右へスライド",
         "motion.preset.scaleIn" => "拡大して表示",
+        "motion.preset.springUp" => "スプリングで上へ",
+        "motion.preset.springIn" => "スプリングで登場",
         "motion.preset.pop" => "ポップ",
         "motion.preset.rotateIn" => "回転して表示",
         "motion.preset.pulse" => "パルス",

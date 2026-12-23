@@ -20,7 +20,7 @@ mod mp4;
 pub use mp4::Mp4Encoder;
 pub use scene::{collect_raster_bounds, MotionScene};
 
-use op_editor_core::motion_export::{motion_frame_count, MAX_MP4_DURATION_MS};
+use op_editor_core::motion_export::{motion_frame_count, MAX_MOTION_FPS, MAX_MP4_DURATION_MS};
 use op_editor_ui::Rect;
 
 pub const MAX_RASTER_SIDE_PX: i64 = 16_384;
@@ -56,7 +56,10 @@ impl std::fmt::Display for MotionError {
                 f,
                 "export dimensions {width_px}×{height_px} exceed the raster limit"
             ),
-            Self::InvalidFps(fps) => write!(f, "motion frame rate {fps} is outside 1–60 fps"),
+            Self::InvalidFps(fps) => write!(
+                f,
+                "motion frame rate {fps} is outside 1–{MAX_MOTION_FPS} fps"
+            ),
             Self::EmptyClip => f.write_str("there is no matching motion clip"),
             Self::DurationRequired => f.write_str("a looping clip needs an export duration"),
             Self::DurationTooLong {
@@ -113,7 +116,7 @@ pub struct FrameClock {
 
 impl FrameClock {
     pub fn validate_fps(fps: u32) -> Result<(), MotionError> {
-        if (1..=60).contains(&fps) {
+        if (1..=MAX_MOTION_FPS).contains(&fps) {
             Ok(())
         } else {
             Err(MotionError::InvalidFps(fps))

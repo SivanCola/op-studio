@@ -119,8 +119,8 @@ fn app_shape_gets_hero_display_cards_and_cta_motion() {
         node_json(&sink, "hero")["animations"][0]["trigger"],
         "mount"
     );
-    assert_eq!(node_json(&sink, "display")["animations"][0]["delayMs"], 120);
-    for (index, delay) in [0, 60, 120, 180, 240].into_iter().enumerate() {
+    assert_eq!(node_json(&sink, "display")["animations"][0]["delayMs"], 100);
+    for (index, delay) in [0, 62, 110, 147, 176].into_iter().enumerate() {
         let animation = &node_json(&sink, &format!("card-{index}"))["animations"][0];
         assert_eq!(animation["trigger"], "inView");
         assert_eq!(animation["delayMs"].as_u64().unwrap_or(0), delay);
@@ -201,7 +201,7 @@ fn landing_page_gets_feature_family_reveal() {
         "height": 800, "children": [card("feature-0"), card("feature-1"), card("feature-2")]
     }));
     apply(&mut sink, "landing");
-    for (index, delay) in [0, 60, 120].into_iter().enumerate() {
+    for (index, delay) in [0, 62, 110].into_iter().enumerate() {
         assert_eq!(
             node_json(&sink, &format!("feature-{index}"))["animations"][0]["delayMs"]
                 .as_u64()
@@ -236,7 +236,7 @@ fn card_shells_with_different_previews_form_one_family() {
     })]));
 
     apply(&mut sink, "root");
-    for (index, delay) in [0, 60, 120].into_iter().enumerate() {
+    for (index, delay) in [0, 62, 110].into_iter().enumerate() {
         let node = node_json(&sink, &format!("shell-{index}"));
         assert_eq!(node["animations"][0]["trigger"], "inView");
         assert_eq!(
@@ -341,4 +341,85 @@ fn outer_family_beats_inner_family_under_budget() {
             );
         }
     }
+}
+
+fn picture_tile(id: &str) -> Value {
+    json!({
+        "type": "frame", "id": id, "name": format!("Look {id}"),
+        "width": 160, "height": 200, "layout": "vertical", "children": [
+            {"type": "image", "id": format!("{id}-photo"), "src": "photo.png",
+                "width": 160, "height": 150},
+            text(&format!("{id}-label"), 14.0)
+        ]
+    })
+}
+
+fn first_values(sink: &VecDocSink, id: &str) -> Value {
+    node_json(sink, id)["animations"][0]["keyframes"][0]["values"].clone()
+}
+
+#[test]
+fn each_structure_enters_its_own_way() {
+    let mut sink = sink_with(mobile_root(vec![
+        json!({
+            "type": "frame", "id": "hero", "name": "Hero (bleed)",
+            "width": 390, "height": 240, "children": []
+        }),
+        text("display", 40.0),
+        json!({
+            "type": "frame", "id": "rail", "layout": "horizontal", "gap": 12,
+            "width": 390, "height": 96,
+            "children": (0..3).map(|i| card(&format!("rail-{i}"))).collect::<Vec<_>>()
+        }),
+        json!({
+            "type": "frame", "id": "list", "layout": "vertical", "gap": 12,
+            "width": 390, "height": 320,
+            "children": (0..3).map(|i| card(&format!("list-{i}"))).collect::<Vec<_>>()
+        }),
+        json!({
+            "type": "frame", "id": "looks", "layout": "vertical", "gap": 12,
+            "width": 390, "height": 624,
+            "children": (0..3).map(|i| picture_tile(&format!("look-{i}"))).collect::<Vec<_>>()
+        }),
+    ]));
+    apply(&mut sink, "root");
+
+    assert_eq!(first_values(&sink, "hero")["scaleX"], 1.04);
+    assert_eq!(first_values(&sink, "display")["translateY"], 16);
+    assert_eq!(first_values(&sink, "rail-0")["translateX"], 32);
+    assert_eq!(first_values(&sink, "list-0")["translateY"], 24);
+    assert_eq!(first_values(&sink, "look-0")["scaleX"], 0.94);
+}
+
+#[test]
+fn a_second_run_replaces_the_recipes_of_either_version() {
+    let mut root = mobile_root((0..3).map(|i| card(&format!("card-{i}"))).collect());
+    for child in root["children"].as_array_mut().expect("children") {
+        child["animations"] = json!([{
+            "trigger": "inView", "durationMs": 320, "easing": "standard",
+            "keyframes": [
+                {"offset": 0, "values": {"opacity": 0, "translateY": 12}},
+                {"offset": 1, "values": {"opacity": 1, "translateY": 0}}
+            ]
+        }]);
+    }
+    let mut sink = sink_with(root);
+    assert_eq!(apply(&mut sink, "root"), 3);
+    let upgraded = node_json(&sink, "card-1");
+    assert_eq!(first_values(&sink, "card-1")["translateY"], 24);
+
+    apply(&mut sink, "root");
+    assert_eq!(node_json(&sink, "card-1"), upgraded);
+}
+
+#[test]
+fn a_tuned_recipe_counts_as_authored() {
+    let mut sink = sink_with(mobile_root(
+        (0..3).map(|i| card(&format!("card-{i}"))).collect(),
+    ));
+    apply(&mut sink, "root");
+    let mut root = serde_json::to_value(&sink.state.active_children()[0]).expect("root json");
+    root["children"][0]["animations"][0]["durationMs"] = json!(700);
+    let mut sink = sink_with(root);
+    assert_eq!(apply(&mut sink, "root"), 0);
 }

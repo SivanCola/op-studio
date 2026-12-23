@@ -636,6 +636,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "Deslizar para a esquerda",
         "motion.preset.slideRight" => "Deslizar para a direita",
         "motion.preset.scaleIn" => "Ampliar ao entrar",
+        "motion.preset.springUp" => "Mola para cima",
+        "motion.preset.springIn" => "Entrada com mola",
         "motion.preset.pop" => "Saltar",
         "motion.preset.rotateIn" => "Girar ao entrar",
         "motion.preset.pulse" => "Pulsar",

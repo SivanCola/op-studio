@@ -157,23 +157,29 @@ impl MotionSummary {
 
 /// The preset `animation` still is: same keyframes, duration, curve and
 /// repeat. Trigger, delay, id, fill mode and `once` are free, since applying
-/// a preset leaves those to the person.
+/// a preset leaves those to the person. Shapes a preset had in earlier
+/// versions still count as that preset.
 pub fn matching_preset(animation: &NodeAnimation) -> Option<MotionPreset> {
     MotionPreset::ALL.into_iter().find(|preset| {
-        let shape = preset.animation(animation.trigger);
-        shape.duration_ms == animation.duration_ms
-            && shape.easing == animation.easing
-            && shape.iterations == animation.iterations
-            && shape.keyframes.len() == animation.keyframes.len()
-            && shape
-                .keyframes
-                .iter()
-                .zip(&animation.keyframes)
-                .all(|(expected, actual)| {
-                    expected.offset == actual.offset
-                        && same_values(&expected.values, &actual.values)
-                })
+        same_shape(&preset.animation(animation.trigger), animation)
+            || preset
+                .earlier_animation(animation.trigger)
+                .is_some_and(|earlier| same_shape(&earlier, animation))
     })
+}
+
+fn same_shape(shape: &NodeAnimation, animation: &NodeAnimation) -> bool {
+    shape.duration_ms == animation.duration_ms
+        && shape.easing == animation.easing
+        && shape.iterations == animation.iterations
+        && shape.keyframes.len() == animation.keyframes.len()
+        && shape
+            .keyframes
+            .iter()
+            .zip(&animation.keyframes)
+            .all(|(expected, actual)| {
+                expected.offset == actual.offset && same_values(&expected.values, &actual.values)
+            })
 }
 
 pub fn trigger_label(trigger: MotionTrigger) -> (&'static str, &'static str) {

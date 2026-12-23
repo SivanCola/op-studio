@@ -638,6 +638,8 @@ pub fn lookup(key: &str) -> Option<&'static str> {
         "motion.preset.slideLeft" => "เลื่อนซ้าย",
         "motion.preset.slideRight" => "เลื่อนขวา",
         "motion.preset.scaleIn" => "ขยายเข้า",
+        "motion.preset.springUp" => "สปริงขึ้น",
+        "motion.preset.springIn" => "ปรากฏแบบสปริง",
         "motion.preset.pop" => "เด้ง",
         "motion.preset.rotateIn" => "หมุนเข้า",
         "motion.preset.pulse" => "ชีพจร",

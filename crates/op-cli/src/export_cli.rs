@@ -64,8 +64,8 @@ fn motion_flags(flags: &Flags, format: &str) -> Result<Option<MotionExportFlags>
         Some(value) => value
             .parse::<u32>()
             .ok()
-            .filter(|fps| (1..=60).contains(fps))
-            .ok_or_else(|| CliError::usage("--fps must be an integer from 1 to 60"))?,
+            .filter(|fps| (1..=120).contains(fps))
+            .ok_or_else(|| CliError::usage("--fps must be an integer from 1 to 120"))?,
         None => 30,
     };
     let duration_ms = flag_value(flags, "duration-ms")

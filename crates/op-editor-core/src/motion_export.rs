@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 use crate::{pen_node_ext::PenNodeExt, walkers::find_node, EditorState};
 
 pub const MAX_MOTION_EXPORT_FRAMES: u32 = 600;
+/// The highest frame rate any motion export accepts.
+pub const MAX_MOTION_FPS: u32 = 120;
+/// GIF frame delays are whole hundredths of a second, so a faster clip would
+/// play back slower than it was authored.
+const MAX_GIF_FPS: u32 = 60;
 pub const MAX_MP4_DURATION_MS: u64 = 600_000;
 const DEFAULT_LOOP_DURATION_MS: u64 = 3_000;
 
@@ -53,6 +58,13 @@ impl MotionExportFormat {
 
     pub const fn supports_repeat(self) -> bool {
         matches!(self, Self::Gif | Self::Apng)
+    }
+
+    pub const fn max_fps(self) -> u32 {
+        match self {
+            Self::Gif => MAX_GIF_FPS,
+            Self::Apng | Self::PngSequence | Self::Mp4 | Self::Lottie => MAX_MOTION_FPS,
+        }
     }
 
     pub const fn extension(self) -> &'static str {
@@ -166,7 +178,7 @@ impl MotionExportDialogState {
             root_id: choice.root_id.clone(),
             format,
             trigger: choice.trigger.clone(),
-            fps: self.fps,
+            fps: self.fps.min(format.max_fps()),
             scale,
             duration_ms: self.duration_ms.or_else(|| {
                 choice

@@ -5,7 +5,7 @@ use std::io::{Seek, Write};
 use jian_core::motion::Clip;
 pub use jian_core::motion::ClipTrigger;
 use jian_ops_schema::node::PenNode;
-use op_editor_core::motion_export::MotionExportBackground;
+use op_editor_core::motion_export::{MotionExportBackground, MotionExportFormat};
 use op_editor_ui::layout_scene::LayoutScene;
 
 use crate::ExportError;
@@ -102,6 +102,9 @@ pub fn export_motion<W: Write + Seek>(
     options: &MotionExportOptions,
 ) -> Result<(), ExportError> {
     FrameClock::validate_fps(options.fps)?;
+    if format == MotionFormat::Gif && options.fps > MotionExportFormat::Gif.max_fps() {
+        return Err(ExportError::InvalidMotionFps { fps: options.fps });
+    }
     let clip = build_clip(root, &options.trigger)?;
     let clock = FrameClock::new(
         options.fps,

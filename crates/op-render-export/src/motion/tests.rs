@@ -100,6 +100,33 @@ fn apng_keeps_the_frame_count_and_final_short_step() {
 }
 
 #[test]
+fn high_frame_rates_reach_every_format_but_gif() {
+    let (root, scene) = fixture();
+    let export = |format, fps| {
+        let options = MotionExportOptions {
+            fps,
+            ..MotionExportOptions::default()
+        };
+        export_motion(
+            &mut Cursor::new(Vec::new()),
+            &scene,
+            &root,
+            format,
+            &options,
+        )
+    };
+    assert!(export(MotionFormat::Apng, 120).is_ok());
+    assert!(export(MotionFormat::PngSequence, 120).is_ok());
+    assert!(export(MotionFormat::Gif, 60).is_ok());
+    for (format, fps) in [(MotionFormat::Gif, 61), (MotionFormat::Apng, 121)] {
+        assert!(matches!(
+            export(format, fps),
+            Err(ExportError::InvalidMotionFps { fps: rejected }) if rejected == fps
+        ));
+    }
+}
+
+#[test]
 fn gif_rounds_at_frame_boundaries_and_repeats() {
     let mut decoder = gif::DecodeOptions::new()
         .read_info(Cursor::new(export(MotionFormat::Gif)))
