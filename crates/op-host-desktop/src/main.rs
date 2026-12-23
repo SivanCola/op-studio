@@ -119,6 +119,8 @@ mod voiceover_preview;
 mod window_resize;
 mod window_state;
 #[cfg(target_os = "windows")]
+mod windows_icon;
+#[cfg(target_os = "windows")]
 mod windows_title_bar;
 mod workspace_phase;
 

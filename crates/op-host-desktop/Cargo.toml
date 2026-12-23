@@ -350,3 +350,7 @@ wl-clipboard-rs = "0.9"
 
 [dev-dependencies]
 static_assertions = "1"
+
+# Embeds the icon + version details in the Windows executable (`build.rs`).
+[build-dependencies]
+winresource = { version = "0.1.34", default-features = false }
