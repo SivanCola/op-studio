@@ -533,6 +533,10 @@ pub enum EditorCommand {
     Undo,
     /// Redo the last undone change.
     Redo,
+    /// Undo the last change and drop it instead of pushing it onto the redo
+    /// stack. Intended for rolling back a batch cancelled right after apply
+    /// so `Redo` cannot resurrect canceled work.
+    UndoDiscardingRedo,
     /// Duplicate the selection + select the clone.
     DuplicateSelected {
         offset_px: i32,

@@ -119,6 +119,7 @@ pub(crate) fn command_marks_document_dirty(cmd: &EditorCommand) -> bool {
             | C::SetViewport { .. }
             | C::Undo
             | C::Redo
+            | C::UndoDiscardingRedo
             | C::CopySelected
             | C::ClearSelection
             | C::SetSelection { .. }

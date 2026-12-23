@@ -132,11 +132,8 @@ fn extract_request_id_recovers_id_before_later_truncation_only() {
         ),
         // `id` itself is truncated or unterminated -> cannot recover.
         (r#"{"id":"unterminated,"#, None),
-        (
-            r#"{"id":#, None),
-        (r#"{"id":"unterminated"#,
-            None,
-        ),
+        (r#"{"id":"#, None),
+        (r#"{"id":"unterminated"#, None),
         // `id` sits inside an unclosed nested object, never at depth 0 -> None.
         (r#"{"params":{"arguments":{"id":99},"name":"foo"#, None),
     ] {

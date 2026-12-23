@@ -586,3 +586,136 @@ fn unaborted_staged_merge_and_subtree_replay_land_atomically_together() {
     assert_eq!(sink.state.active_children().len(), 1);
     assert!(doc_has_state_key(&sink.state, "keepState"));
 }
+
+#[test]
+fn redo_after_aborted_replay_does_not_resurrect_canceled_batch() {
+    let mut sink = AbortDuringApplySink {
+        inner: VecDocSink::new(),
+        abort: AbortFlag::new(),
+        apply_to_inner: true,
+        fired: false,
+    };
+    // Seed an earlier, unrelated edit so the undo stack already has one entry
+    // from before this worker's replay.
+    assert!(sink.inner.apply(staged_frame_command("PriorCard")));
+    sink.inner.applied.clear();
+
+    let mut buffer = BufferDocSink::new(op_editor_core::EditorState::new());
+    assert!(buffer.apply(staged_merge_command("canceledState", 1)));
+    assert!(buffer.apply(staged_frame_command("CanceledCard")));
+
+    let abort = sink.abort.clone();
+    let results = replay_spawned_buffers(
+        vec![(0, buffer, staged_outcome("a"))],
+        &mut sink,
+        None,
+        &abort,
+    );
+
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0].node_count, 0);
+    assert_eq!(results[0].error.as_deref(), Some("aborted"));
+    assert!(results[0].inserted_root_ids.is_empty());
+    assert_eq!(sink.inner.state.active_children().len(), 1);
+    assert!(!doc_has_state_key(&sink.inner.state, "canceledState"));
+    assert_eq!(sink.inner.state.history.past.len(), 1);
+    assert!(!sink.inner.state.history.can_redo());
+
+    // Redo must be a no-op: the canceled batch must not sit on the redo stack.
+    assert!(!sink.inner.apply(EditorCommand::Redo));
+    let names: Vec<&str> = sink
+        .inner
+        .state
+        .active_children()
+        .iter()
+        .map(|n| n.base().name.as_deref().unwrap_or(""))
+        .collect();
+    assert_eq!(names, vec!["PriorCard"]);
+    assert!(!doc_has_state_key(&sink.inner.state, "canceledState"));
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BrokenRollbackMode {
+    /// Sink refuses the rollback command (`apply` returns `false`).
+    Reject,
+    /// Sink acks the rollback command (`true`) without reverting state.
+    AckWithoutReverting,
+}
+
+/// A sink that applies the first command (the worker's `Batch`), fires abort
+/// immediately after, and then fails or fakes the rollback command.
+struct BrokenRollbackSink {
+    inner: VecDocSink,
+    abort: AbortFlag,
+    mode: BrokenRollbackMode,
+    calls: usize,
+    rollback_seen: bool,
+}
+
+impl DocSink for BrokenRollbackSink {
+    fn state(&self) -> &op_editor_core::EditorState {
+        self.inner.state()
+    }
+
+    fn apply(&mut self, cmd: EditorCommand) -> bool {
+        self.calls += 1;
+        if self.calls == 1 {
+            let applied = self.inner.apply(cmd);
+            self.abort.set();
+            return applied;
+        }
+        self.rollback_seen = true;
+        match self.mode {
+            BrokenRollbackMode::Reject => false,
+            BrokenRollbackMode::AckWithoutReverting => true,
+        }
+    }
+
+    fn begin_undo_batch(&mut self) {}
+    fn end_undo_batch(&mut self) {}
+}
+
+#[test]
+fn rejected_rollback_after_abort_reports_applied_state_honestly() {
+    for mode in [
+        BrokenRollbackMode::Reject,
+        BrokenRollbackMode::AckWithoutReverting,
+    ] {
+        let mut buffer = BufferDocSink::new(op_editor_core::EditorState::new());
+        assert!(buffer.apply(staged_merge_command("survivingState", 3)));
+        assert!(buffer.apply(staged_frame_command("SurvivingCard")));
+
+        let mut sink = BrokenRollbackSink {
+            inner: VecDocSink::new(),
+            abort: AbortFlag::new(),
+            mode,
+            calls: 0,
+            rollback_seen: false,
+        };
+        let abort = sink.abort.clone();
+        let results = replay_spawned_buffers(
+            vec![(0, buffer, staged_outcome("a"))],
+            &mut sink,
+            None,
+            &abort,
+        );
+
+        assert!(sink.rollback_seen, "rollback must have been attempted");
+        assert_eq!(results.len(), 1);
+        assert_eq!(
+            results[0].node_count, 1,
+            "batch is still applied in the document; must not report 0 nodes"
+        );
+        assert_eq!(
+            results[0].error.as_deref(),
+            Some("aborted: batch rollback rejected; batch left applied")
+        );
+        assert_eq!(results[0].inserted_root_ids.len(), 1);
+        assert_eq!(sink.inner.state.active_children().len(), 1);
+        assert_eq!(
+            results[0].inserted_root_ids[0],
+            sink.inner.state.active_children()[0].id_str()
+        );
+        assert!(doc_has_state_key(&sink.inner.state, "survivingState"));
+    }
+}

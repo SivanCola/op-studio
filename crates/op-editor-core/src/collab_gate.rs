@@ -497,7 +497,7 @@ impl EditorCommand {
             | C::SetNodeFontWeight { .. }
             | C::ReplaceFontFamily { .. } => A::Document(D::NodePropertyBatch),
 
-            C::Undo => A::GlobalUndo,
+            C::Undo | C::UndoDiscardingRedo => A::GlobalUndo,
             C::Redo => A::GlobalRedo,
             C::NudgeSelected { .. } | C::AlignSelected { .. } => A::Document(D::NodePropertyBatch),
             C::GroupSelected => A::Document(D::Group),

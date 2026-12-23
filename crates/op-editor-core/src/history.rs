@@ -272,6 +272,18 @@ impl EditorState {
         true
     }
 
+    /// Undo the last change WITHOUT pushing the current state onto the redo
+    /// stack. Used to discard an in-flight batch that was cancelled right
+    /// after apply so `Redo` cannot resurrect canceled work. Returns false
+    /// when the undo stack is empty (leaving history untouched).
+    pub fn undo_discarding_redo(&mut self) -> bool {
+        let Some(previous) = self.history.past.pop_back() else {
+            return false;
+        };
+        self.restore(previous);
+        true
+    }
+
     /// Redo the last undone change. Returns false when redo is empty.
     pub fn redo(&mut self) -> bool {
         let Some(next) = self.history.future.pop_back() else {
@@ -293,5 +305,39 @@ mod tests {
         let h = History::new();
         assert!(!h.can_undo());
         assert!(!h.can_redo());
+    }
+
+    #[test]
+    fn undo_discarding_redo_reverts_last_edit_without_leaving_redo() {
+        let mut state = EditorState::new();
+        assert!(!state.apply(crate::EditorCommand::UndoDiscardingRedo));
+
+        let node = serde_json::from_value(serde_json::json!({
+            "type": "frame",
+            "id": "discardable",
+            "name": "Discardable",
+            "width": 100,
+            "height": 100
+        }))
+        .expect("valid frame");
+        assert!(state.apply(crate::EditorCommand::InsertSubtree {
+            nodes: vec![node],
+            parent_id: NodeId::NONE,
+            page_id: None,
+        }));
+        assert_eq!(state.active_children().len(), 1);
+        assert!(state.history.can_undo());
+
+        assert!(state.apply(crate::EditorCommand::UndoDiscardingRedo));
+        assert!(state.active_children().is_empty());
+        assert!(!state.history.can_undo());
+        assert!(!state.history.can_redo());
+        assert!(!state.apply(crate::EditorCommand::Redo));
+        assert!(state.active_children().is_empty());
+
+        // Must be rejected inside an atomic Batch like plain Undo/Redo.
+        assert!(!state.apply(crate::EditorCommand::Batch {
+            commands: vec![crate::EditorCommand::UndoDiscardingRedo],
+        }));
     }
 }

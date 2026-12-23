@@ -287,6 +287,10 @@ fn replay_spawned_buffers(
             results.push(outcome.into());
             continue;
         }
+        // Snapshot taken right before the batch apply: `cmd_batch` pushes
+        // this exact `snapshot_for_history()` onto `history.past` as the
+        // batch's single undo entry (when it marks the document dirty).
+        let pre_batch_snapshot = sink.state().snapshot_for_history();
         let parents = insert_parents(&commands);
         let before_children: Vec<Vec<String>> = parents
             .iter()
@@ -302,13 +306,16 @@ fn replay_spawned_buffers(
             reveal_now_millis(),
         );
         if abort.is_set() {
-            // Abort fired mid-replay: undo the single atomic batch step so
-            // neither the subtree nor its hoisted app state survives, and
-            // never report positive node counts for an aborted worker.
             if applied {
-                let _ = sink.apply(EditorCommand::Undo);
+                if rollback_aborted_batch(sink, &pre_batch_snapshot) {
+                    mark_outcome_aborted(&mut outcome);
+                } else {
+                    report_unrolled_aborted_batch(&mut outcome, sink, &parents, &before_children);
+                }
+            } else {
+                // Rejected `Batch` rolled back atomically: nothing landed.
+                mark_outcome_aborted(&mut outcome);
             }
-            mark_outcome_aborted(&mut outcome);
             results.push(outcome.into());
             continue;
         }
@@ -347,6 +354,56 @@ fn mark_outcome_aborted(outcome: &mut SubtaskOutcome) {
     outcome.node_count = 0;
     outcome.error = Some("aborted".into());
     outcome.inserted_root_ids.clear();
+}
+
+/// Roll back an aborted batch that already committed to `sink`, discarding
+/// its undo entry WITHOUT pushing a redo entry (plain `Undo` would push the
+/// canceled state onto `history.future`, so `Redo` would resurrect it).
+///
+/// Only pops the undo entry this batch itself pushed (guarded by matching
+/// `history.past.back()` against `pre_batch`, so a batch that pushed no undo
+/// entry or an intervening user edit never causes an unrelated entry to be
+/// popped), and verifies the restored state matches the pre-batch state
+/// instead of trusting the `apply` bool alone.
+fn rollback_aborted_batch(
+    sink: &mut dyn DocSink,
+    pre_batch: &op_editor_core::EditorSnapshot,
+) -> bool {
+    if sink.state().history.past.back() != Some(pre_batch) {
+        return false;
+    }
+    if !sink.apply(EditorCommand::UndoDiscardingRedo) {
+        return false;
+    }
+    let current = sink.state().snapshot_for_history();
+    current.doc == pre_batch.doc
+        && current.app_state_owner == pre_batch.app_state_owner
+        && current.selection == pre_batch.selection
+        && current.active_page_index == pre_batch.active_page_index
+}
+
+/// Rollback after an aborted batch was rejected (or did not restore the
+/// pre-batch state): report what is ACTUALLY present in the live document
+/// instead of claiming `node_count = 0` while canceled nodes remain.
+fn report_unrolled_aborted_batch(
+    outcome: &mut SubtaskOutcome,
+    sink: &dyn DocSink,
+    parents: &[op_editor_core::NodeId],
+    before_children: &[Vec<String>],
+) {
+    let mut inserted_root_ids: Vec<String> = Vec::new();
+    for (idx, parent_id) in parents.iter().enumerate() {
+        for id in crate::types::child_ids_under(sink.state(), parent_id) {
+            if !before_children[idx].contains(&id) {
+                inserted_root_ids.push(id);
+            }
+        }
+    }
+    if !inserted_root_ids.is_empty() {
+        outcome.node_count = inserted_root_ids.len();
+    }
+    outcome.inserted_root_ids = inserted_root_ids;
+    outcome.error = Some("aborted: batch rollback rejected; batch left applied".into());
 }
 
 /// `EditorCommand::Batch` rejects nested batches, so flatten any nested batch

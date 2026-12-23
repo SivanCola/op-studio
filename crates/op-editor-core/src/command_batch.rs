@@ -61,6 +61,7 @@ fn batchable(cmd: &EditorCommand) -> bool {
         | C::PasteClipboard { .. }
         | C::Undo
         | C::Redo
+        | C::UndoDiscardingRedo
         | C::SetActiveAxisValue { .. }
         | C::CycleActiveAxisValue { .. }
         | C::Batch { .. } => false,
