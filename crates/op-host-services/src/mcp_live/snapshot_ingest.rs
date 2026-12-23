@@ -191,6 +191,7 @@ pub(super) fn rest_reply(response: &str) -> (&'static str, String) {
 /// `cors_origin` is the one origin the boundary accepted for this request
 /// (`admission::cors_origin_for`); every reply below echoes exactly that
 /// and nothing else.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn serve_snapshot_ingest<S: std::io::Read + std::io::Write>(
     stream: &mut S,
     req_tx: &Sender<UiRequest>,
@@ -198,6 +199,8 @@ pub(super) fn serve_snapshot_ingest<S: std::io::Read + std::io::Write>(
     stateful_lock: &Mutex<()>,
     req: &crate::mcp_serve::HttpRequest,
     cors_origin: Option<&str>,
+    current_path: &Mutex<Option<PathBuf>>,
+    document_epoch: &AtomicU64,
 ) -> Result<(), McpLiveError> {
     if !content_type_is_json(req.content_type.as_deref()) {
         return write_http_with_origin(
@@ -223,6 +226,16 @@ pub(super) fn serve_snapshot_ingest<S: std::io::Read + std::io::Write>(
     let _guard = stateful_lock
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
+    // Snapshot the live-document epoch at routing time (under the same
+    // current_path serialization as the /mcp write path) and pass it into
+    // every live apply so a document switch mid-ingest is rejected on the UI
+    // thread instead of inserting into the newly active document.
+    let expected_epoch = {
+        let _path_guard = current_path
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        document_epoch.load(Ordering::Acquire)
+    };
     let mut state = request_snapshot(req_tx, wake_ui)?;
     let response = crate::mcp_serve::process_message_with_applier(
         &mut state,
@@ -232,7 +245,7 @@ pub(super) fn serve_snapshot_ingest<S: std::io::Read + std::io::Write>(
             wake_ui,
             tool_name.to_string(),
             cmd.clone(),
-            None,
+            Some(expected_epoch),
         ) {
             Ok(ack) => {
                 if ack.applied {

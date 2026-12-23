@@ -127,3 +127,151 @@ fn rest_reply_reports_an_unreadable_reply_as_a_server_fault() {
     assert_eq!(status, "500 Internal Server Error");
     assert!(body.contains(r#""ok":false"#), "{body}");
 }
+
+const INGEST_SNAPSHOT: &str = r#"{"version":1,"source":"https://example.com/","title":"Example","viewport":{"width":800,"height":600},"root":{"kind":"element","tag":"body","rect":{"x":0,"y":0,"w":800,"h":600},"styles":{"background-color":"rgb(255, 255, 255)"},"children":[{"kind":"element","tag":"div","rect":{"x":10,"y":10,"w":100,"h":40},"styles":{"background-color":"rgb(0, 0, 0)"},"children":[]}]}}"#;
+
+struct IngestMockStream {
+    input: std::io::Cursor<Vec<u8>>,
+    output: Vec<u8>,
+}
+
+impl std::io::Read for IngestMockStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        std::io::Read::read(&mut self.input, buf)
+    }
+}
+
+impl std::io::Write for IngestMockStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.output.extend_from_slice(buf);
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Drive a real POST through `serve_connection` to the snapshot ingest route
+/// while a mock UI pump serves Snapshot and applies (or refuses) Apply using
+/// the same epoch gate as `McpLiveServer::pump`. `switch_document_midflight`
+/// simulates the user opening another document after Snapshot is served but
+/// before Apply arrives on the UI pump.
+fn run_ingest_with_optional_midflight_switch(
+    switch_document_midflight: bool,
+) -> (String, Option<u64>) {
+    use std::io::Cursor;
+    use std::sync::mpsc;
+
+    let (req_tx, req_rx) = mpsc::channel::<UiRequest>();
+    let (observed_tx, observed_rx) = mpsc::channel::<Option<u64>>();
+    let shared_current_path = Arc::new(Mutex::new(Some(std::path::PathBuf::from(
+        "/tmp/ingest-a.op",
+    ))));
+    let shared_epoch = Arc::new(AtomicU64::new(100));
+    let ui_paths = Arc::clone(&shared_current_path);
+    let ui_epoch = Arc::clone(&shared_epoch);
+
+    let ui = thread::spawn(move || {
+        let mut live_doc = EditorState::starter();
+        for _ in 0..8 {
+            let Ok(request) = req_rx.recv_timeout(Duration::from_secs(5)) else {
+                break;
+            };
+            match request {
+                UiRequest::Snapshot { ack } => {
+                    let _ = ack.send(live_doc.clone());
+                    if switch_document_midflight {
+                        *ui_paths.lock().expect("path lock") =
+                            Some(std::path::PathBuf::from("/tmp/ingest-b.op"));
+                        ui_epoch.fetch_add(1, Ordering::AcqRel);
+                        live_doc = EditorState::new();
+                    }
+                }
+                UiRequest::Apply {
+                    expected_epoch,
+                    cmd,
+                    ack,
+                    ..
+                } => {
+                    let _ = observed_tx.send(expected_epoch);
+                    // Same epoch gate as McpLiveServer::pump.
+                    let allowed = expected_epoch == Some(ui_epoch.load(Ordering::Acquire));
+                    let before_len = live_doc.active_children().len();
+                    if allowed {
+                        let _ = live_doc.apply(cmd);
+                    }
+                    let _ = ack.send(ApplyAck { applied: allowed });
+                    if switch_document_midflight {
+                        assert!(!allowed, "switched document epoch must refuse apply");
+                        assert_eq!(
+                            live_doc.active_children().len(),
+                            before_len,
+                            "stale ingest must not mutate the switched document"
+                        );
+                    }
+                    break;
+                }
+                _ => {}
+            }
+        }
+    });
+
+    let request_thread = thread::spawn(move || {
+        let admission = LiveAdmission::new("tok".to_string(), 51234);
+        let stateful_lock = Mutex::new(());
+        let quit_flag = AtomicBool::new(false);
+        let wake_ui: UiWake = Arc::new(|| {});
+        let client_identity = Mutex::new(None);
+        let raw = format!(
+            "POST {SNAPSHOT_INGEST_PATH} HTTP/1.1\r\nHost: 127.0.0.1:51234\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{INGEST_SNAPSHOT}",
+            INGEST_SNAPSHOT.len()
+        );
+        let mut stream = IngestMockStream {
+            input: Cursor::new(raw.into_bytes()),
+            output: Vec::new(),
+        };
+        serve_connection(
+            &mut stream,
+            &req_tx,
+            &admission,
+            &stateful_lock,
+            &quit_flag,
+            &wake_ui,
+            &client_identity,
+            shared_current_path.as_ref(),
+            shared_epoch.as_ref(),
+        )
+        .expect("serve snapshot ingest");
+        String::from_utf8_lossy(&stream.output).into_owned()
+    });
+
+    let response = request_thread.join().expect("request thread");
+    ui.join().expect("ui thread");
+    let observed = observed_rx.try_recv().ok().flatten();
+    (response, observed)
+}
+
+#[test]
+fn snapshot_ingest_passes_routing_epoch_and_rejects_after_document_switch() {
+    let (response, observed_epoch) = run_ingest_with_optional_midflight_switch(true);
+    assert_eq!(
+        observed_epoch,
+        Some(100),
+        "snapshot ingest must pass the epoch captured at routing time (not None)"
+    );
+    assert!(
+        response.starts_with("HTTP/1.1 400") && response.contains(r#""ok":false"#),
+        "stale snapshot ingest must surface a failure: {response}"
+    );
+
+    let (ok_response, ok_epoch) = run_ingest_with_optional_midflight_switch(false);
+    assert_eq!(
+        ok_epoch,
+        Some(100),
+        "unchanged document still routes with its epoch"
+    );
+    assert!(
+        ok_response.starts_with("HTTP/1.1 200") && ok_response.contains(r#""ok":true"#),
+        "non-stale snapshot ingest applies normally: {ok_response}"
+    );
+}

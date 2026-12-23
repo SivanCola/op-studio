@@ -203,6 +203,8 @@ pub(super) fn serve_connection<S: std::io::Read + std::io::Write>(
             stateful_lock,
             &req,
             cors_origin,
+            current_path,
+            document_epoch,
         );
     }
     // `/mcp` (and `/`) serve the full catalog; `/mcp/lean` the six-tool lean
