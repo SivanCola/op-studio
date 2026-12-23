@@ -28,6 +28,7 @@ pub type ImageTransform<'a> = dyn Fn(&[u8]) -> Option<Vec<u8>> + 'a;
 
 const PLACEHOLDER_GRAY_PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 const MAX_FETCHED_IMAGE_RESOURCES: usize = 2_048;
+const MAX_FETCHED_STYLESHEET_RESOURCES: usize = 1_024;
 const MAX_SOURCE_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_CACHED_IMAGE_DATA_URL_BYTES: usize = 64 * 1024 * 1024;
 const MAX_RESOURCE_URL_BYTES: usize = 8 * 1024;
@@ -35,6 +36,7 @@ const OVERSIZED_IMAGE_URL_LABEL: &str = "image URL exceeds importer limit";
 
 pub(crate) struct ResourceBudget {
     fetched_images: usize,
+    fetched_stylesheets: usize,
     cached_image_bytes: usize,
     max_fetched_images: usize,
     max_source_image_bytes: usize,
@@ -52,6 +54,7 @@ impl Default for ResourceBudget {
     fn default() -> Self {
         Self {
             fetched_images: 0,
+            fetched_stylesheets: 0,
             cached_image_bytes: 0,
             max_fetched_images: MAX_FETCHED_IMAGE_RESOURCES,
             max_source_image_bytes: MAX_SOURCE_IMAGE_BYTES,
@@ -69,6 +72,10 @@ impl Default for ResourceBudget {
 
 impl ResourceBudget {
     pub(crate) fn take(&mut self, _warnings: &mut Vec<ImportWarning>) -> bool {
+        if self.fetched_stylesheets >= MAX_FETCHED_STYLESHEET_RESOURCES {
+            return false;
+        }
+        self.fetched_stylesheets += 1;
         true
     }
 

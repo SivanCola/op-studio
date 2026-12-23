@@ -73,6 +73,8 @@ mod e2e_content_tests;
 mod gradient_text_tests;
 
 #[cfg(test)]
+mod resources_budget_tests;
+#[cfg(test)]
 mod stylesheet_resource_tests;
 
 #[cfg(test)]
