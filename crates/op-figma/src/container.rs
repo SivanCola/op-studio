@@ -112,7 +112,16 @@ fn decompress_chunk(bytes: &[u8], max_output: usize) -> Result<Vec<u8>, Containe
 
 fn zstd_decompress(bytes: &[u8], max_output: usize) -> Result<Option<Vec<u8>>, ContainerError> {
     let limit = max_output.min(MAX_CHUNK_SIZE);
-    let Ok(mut decoder) = ruzstd::decoding::StreamingDecoder::new(bytes) else {
+    // Parse and cap the frame window before ruzstd allocates its decode ring
+    // buffer: a crafted descriptor can otherwise request terabytes of window.
+    if let Some(window_size) = zstd_frame_window_size(bytes) {
+        if window_size > limit as u64 {
+            return Err(ContainerError::LimitExceeded);
+        }
+    }
+    let Ok(mut decoder) =
+        ruzstd::decoding::StreamingDecoder::new_with_max_window_size(bytes, limit as u64)
+    else {
         return Ok(None);
     };
     let mut out = Vec::new();
@@ -128,6 +137,48 @@ fn zstd_decompress(bytes: &[u8], max_output: usize) -> Result<Option<Vec<u8>>, C
         return Err(ContainerError::LimitExceeded);
     }
     Ok(Some(out))
+}
+
+/// Reads `Window_Size` from a Zstandard frame header per RFC 8878:
+/// single-segment frames use `Frame_Content_Size`, others derive it from
+/// `Window_Descriptor`. Returns `None` if the magic or header is incomplete.
+fn zstd_frame_window_size(bytes: &[u8]) -> Option<u64> {
+    if !is_zstd(bytes) {
+        return None;
+    }
+    let desc = *bytes.get(4)?;
+    let single_segment = desc & 0x20 != 0;
+    let fcs_flag = desc >> 6;
+    let dict_id_len = [0usize, 1, 2, 4][usize::from(desc & 0x03)];
+    let mut offset = 5usize;
+    let mut window_descriptor = 0u8;
+    if !single_segment {
+        window_descriptor = *bytes.get(offset)?;
+        offset += 1;
+    }
+    offset = offset.checked_add(dict_id_len)?;
+    let fcs_len = match fcs_flag {
+        0 if single_segment => 1,
+        0 => 0,
+        1 => 2,
+        2 => 4,
+        _ => 8,
+    };
+    let fcs_bytes = bytes.get(offset..offset.checked_add(fcs_len)?)?;
+    let mut frame_content_size = 0u64;
+    for (i, byte) in fcs_bytes.iter().enumerate() {
+        frame_content_size |= u64::from(*byte) << (8 * i);
+    }
+    if fcs_len == 2 {
+        frame_content_size += 256;
+    }
+    if single_segment {
+        return Some(frame_content_size);
+    }
+    let window_log = 10 + u32::from(window_descriptor >> 3);
+    let window_base = 1u64.checked_shl(window_log)?;
+    let window_add = (window_base / 8) * u64::from(window_descriptor & 0x7);
+    Some(window_base + window_add)
 }
 
 /// Split a `.fig` file buffer into schema + data binary parts and
@@ -267,6 +318,29 @@ mod tests {
             zstd_decompress(b"\x28\xb5\x2f\xfd\x20\x05\x29\x00\x00he", MAX_CHUNK_SIZE)
                 .unwrap()
                 .is_none()
+        );
+    }
+
+    #[test]
+    fn rejects_zstd_window_larger_than_remaining_budget_before_allocating() {
+        // Non-single-segment frame with maximum window descriptor (0xff):
+        // windowLog = 41, ~2.2 TiB window — refused before StreamingDecoder.
+        let huge_window: &[u8] = b"\x28\xb5\x2f\xfd\x00\xff\x29\x00\x00hello";
+        assert!(matches!(
+            zstd_decompress(huge_window, 64),
+            Err(ContainerError::LimitExceeded)
+        ));
+
+        // A 1 KiB window frame fits a 1 KiB budget and decodes, but is refused
+        // when only 64 bytes of aggregate budget remain.
+        let one_kib_window: &[u8] = b"\x28\xb5\x2f\xfd\x00\x00\x29\x00\x00hello";
+        assert!(matches!(
+            zstd_decompress(one_kib_window, 64),
+            Err(ContainerError::LimitExceeded)
+        ));
+        assert_eq!(
+            zstd_decompress(one_kib_window, 1024).unwrap(),
+            Some(b"hello".to_vec())
         );
     }
 
