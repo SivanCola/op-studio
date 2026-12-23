@@ -24,6 +24,8 @@ mod codegen_motion_css_parity_tests;
 mod codegen_motion_css_tests;
 #[cfg(test)]
 mod codegen_motion_sfc_tests;
+#[cfg(test)]
+mod codegen_style_escape_tests;
 mod codegen_tailwind;
 mod codegen_targets;
 mod codegen_variable_refs;
@@ -141,7 +143,13 @@ fn render_css_variables(doc: &PenDocument, global: impl Fn(&str) -> String) -> S
         } else {
             let sel = axes
                 .iter()
-                .map(|(k, v)| format!("[data-{}=\"{}\"]", k, v))
+                .map(|(k, v)| {
+                    format!(
+                        "[data-{}=\"{}\"]",
+                        theme_axis_ident(k),
+                        css_selector_string(v)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("");
             let root = global(&format!(":root{sel}"));
@@ -409,8 +417,57 @@ fn scalar_to_css(s: &VariableScalar) -> String {
     match s {
         VariableScalar::Bool(b) => b.to_string(),
         VariableScalar::Num(n) => fmt_num(*n),
-        VariableScalar::Str(s) => s.clone(),
+        VariableScalar::Str(s) => sanitize_css_value(s),
     }
+}
+
+/// Strip characters that could close a CSS declaration or the enclosing
+/// `<style>` element (`;`, braces, `<`, `>`, quotes, backslashes) from an
+/// untrusted string value such as a keyframe fill, stroke colour, or CSS
+/// custom-property value. Keeps colour, length, `var()`, and font tokens.
+pub(crate) fn sanitize_css_value(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| {
+            ch.is_ascii_alphanumeric()
+                || matches!(
+                    ch,
+                    '#' | '(' | ')' | ',' | '.' | '%' | '-' | '_' | '+' | ' ' | '/'
+                )
+        })
+        .collect()
+}
+
+/// Restrict a theme axis key in `data-<axis>` to attribute-name ident chars.
+fn theme_axis_ident(axis: &str) -> String {
+    let ident: String = axis
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    if ident.is_empty() {
+        "axis".to_string()
+    } else {
+        ident
+    }
+}
+
+/// Escape a value inside a double-quoted CSS selector string so quotes,
+/// backslashes, and `<` (hence `</style>`) cannot break out into markup.
+fn css_selector_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '<' => out.push_str("\\3c "),
+            '>' => out.push_str("\\3e "),
+            ch if ch.is_control() => {
+                out.push_str(&format!("\\{:x} ", ch as u32));
+            }
+            ch => out.push(ch),
+        }
+    }
+    out
 }
 
 /// Format an `f64` the way the TS generators print numbers — drop a

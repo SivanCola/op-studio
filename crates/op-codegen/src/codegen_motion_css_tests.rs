@@ -247,3 +247,57 @@ fn motion_payloads_cannot_break_out_of_style_attributes_or_style_blocks() {
     stripped.push_str(rest);
     assert!(!stripped.contains("onclick"), "smuggled markup: {stripped}");
 }
+
+fn first_inline_style(html: &str) -> &str {
+    let attr_start = html.find("style=\"").expect("inline style") + "style=\"".len();
+    let attr_end = html[attr_start..].find('"').expect("style end quote") + attr_start;
+    &html[attr_start..attr_end]
+}
+
+fn transition_html(properties_json: &str) -> String {
+    let doc = jian_ops_schema::load_str(&format!(
+        r#"{{"version":"1.0","children":[
+            {{"type":"rectangle","id":"box","width":100,"height":50,
+              "transition":{{"durationMs":200,"easing":"linear"{properties_json}}}}}
+        ]}}"#
+    ))
+    .expect("transition document")
+    .value;
+    Html.generate(&doc)
+}
+
+#[test]
+fn transition_omits_declaration_when_all_explicit_properties_rejected() {
+    let html =
+        transition_html(r#","properties":["opacity\" onclick=\"alert(1)","color;background:red"]"#);
+    let style = first_inline_style(&html);
+    assert!(
+        !style.contains("transition:"),
+        "all-rejected explicit properties must omit transition: {style}"
+    );
+}
+
+#[test]
+fn transition_keeps_all_when_properties_none_or_empty() {
+    for suffix in ["", r#","properties":[]"#] {
+        let html = transition_html(suffix);
+        let style = first_inline_style(&html);
+        assert!(
+            style.contains("transition:all 200ms linear"),
+            "expected transition:all for {suffix}: {style}"
+        );
+    }
+}
+
+#[test]
+fn transition_emits_comma_separated_shorthand_for_multiple_properties() {
+    let html = transition_html(r#","properties":["opacity","transform"]"#);
+    let style = first_inline_style(&html);
+    assert!(
+        style.contains("transition:opacity 200ms linear, transform 200ms linear"),
+        "expected per-property transition shorthand: {style}"
+    );
+
+    let partial = transition_html(r#","properties":["opacity","bad\"prop"]"#);
+    assert!(first_inline_style(&partial).contains("transition:opacity 200ms linear"));
+}
