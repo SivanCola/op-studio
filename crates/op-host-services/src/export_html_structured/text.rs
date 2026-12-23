@@ -102,6 +102,7 @@ pub fn emit(out: &mut String, n: &SceneNode, rect: Rect) {
         if n.text_wrap { "pre-wrap" } else { "pre" },
     );
 
+    let style = escape_html(&style);
     let _ = write!(
         out,
         r#"<div class="n t" style="{style}">{}</div>"#,
@@ -212,5 +213,36 @@ fn align(align: SceneTextAlign) -> &'static str {
         SceneTextAlign::Center => "center",
         SceneTextAlign::Right => "right",
         SceneTextAlign::Justify => "justify",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use op_editor_ui::layout_scene::NodeKind;
+
+    #[test]
+    fn authored_font_family_cannot_inject_html_markup() {
+        let mut node = SceneNode::leaf("t1", NodeKind::Text);
+        node.bounds = Rect::xywh(0.0, 0.0, 160.0, 40.0);
+        node.text = Some("Hello".to_string());
+        node.font_family = r#"x"><img src=x onerror=alert(1)>"#.to_string();
+
+        let mut out = String::new();
+        emit(&mut out, &node, node.bounds);
+
+        assert!(!out.contains("<img"), "{out}");
+        assert!(out.contains("&quot;&gt;&lt;img"), "{out}");
+        assert_eq!(out.matches("style=\"").count(), 1, "{out}");
+        let style_attr = out
+            .split_once("style=\"")
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(attr, _)| attr)
+            .expect("style attribute closes");
+        assert!(
+            !style_attr.contains('<') && !style_attr.contains('>'),
+            "{style_attr}"
+        );
+        assert!(out.ends_with(">Hello</div>"), "{out}");
     }
 }
