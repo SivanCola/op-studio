@@ -119,14 +119,9 @@ fn read_zip_with_limits(
         if total_size > max_total_size {
             return Err(ZipError::TooLarge);
         }
-        let data = read_entry_data(
-            buf,
-            local_off,
-            method,
-            comp_size,
-            uncomp_size,
-            max_entry_size,
-        )?;
+        let remaining = max_total_size.saturating_sub(actual_total_size);
+        let entry_limit = max_entry_size.min(remaining);
+        let data = read_entry_data(buf, local_off, method, comp_size, uncomp_size, entry_limit)?;
         actual_total_size = actual_total_size
             .checked_add(data.len())
             .ok_or(ZipError::TooLarge)?;
@@ -410,5 +405,37 @@ mod tests {
             read_zip(b"not a zip at all"),
             Err(ZipError::NotZip)
         ));
+    }
+
+    #[test]
+    fn clamps_each_entry_inflation_to_remaining_aggregate_budget() {
+        // First entry consumes 60 of a 100-byte aggregate budget; the second
+        // entry's central directory claims only 1 byte, but actually inflates
+        // to 4 KiB. With the remaining budget (40 bytes) passed into the
+        // reader, inflation stops at byte 41 instead of reading 4 KiB first.
+        let part_a = vec![b'a'; 60];
+        let part_b = vec![b'b'; 4096];
+        let mut buf = Vec::new();
+        let mut central = Vec::new();
+        for (name, raw) in [
+            (b"a.bin".as_slice(), part_a.as_slice()),
+            (b"b.bin".as_slice(), part_b.as_slice()),
+        ] {
+            let comp = deflate_bytes(raw);
+            let local_off = buf.len() as u32;
+            push_local_entry(&mut buf, name, &comp, raw.len() as u32, true);
+            push_central_entry(&mut central, name, &comp, 1, local_off, true);
+        }
+        let cd_off = buf.len() as u32;
+        let cd_size = central.len() as u32;
+        buf.extend_from_slice(&central);
+        push_eocd(&mut buf, cd_off, cd_size, 2);
+
+        assert!(matches!(
+            read_zip_with_limits(&buf, 1024 * 1024, 100),
+            Err(ZipError::TooLarge)
+        ));
+        let entries = read_zip_with_limits(&buf, 1024 * 1024, 64 + 4096).expect("fits full budget");
+        assert_eq!(entries[1].data, part_b);
     }
 }

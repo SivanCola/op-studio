@@ -33,6 +33,8 @@ pub enum ContainerError {
     /// ZIP wrapper present but `canvas.fig` is missing.
     NoCanvasFig,
     Zip(ZipError),
+    /// Decompressed output exceeded the per-chunk or aggregate ceiling.
+    LimitExceeded,
 }
 
 impl std::fmt::Display for ContainerError {
@@ -45,6 +47,9 @@ impl std::fmt::Display for ContainerError {
                 write!(f, "invalid .fig archive: no canvas.fig inside")
             }
             ContainerError::Zip(e) => write!(f, "{e}"),
+            ContainerError::LimitExceeded => {
+                write!(f, "fig container exceeds decompressed size limit")
+            }
         }
     }
 }
@@ -71,44 +76,58 @@ fn u32_le(b: &[u8], off: usize) -> Option<u32> {
 /// schema chunk and may use zstd for the data chunk; PNG payloads are
 /// passed through untouched. Mirrors `decompressChunk` exactly,
 /// including the deflate→zstd→raw fallback chain.
-fn decompress_chunk(bytes: &[u8]) -> Vec<u8> {
+fn decompress_chunk(bytes: &[u8], max_output: usize) -> Result<Vec<u8>, ContainerError> {
+    let limit = max_output.min(MAX_CHUNK_SIZE);
     if is_png(bytes) {
-        return bytes.to_vec();
+        if bytes.len() > limit {
+            return Err(ContainerError::LimitExceeded);
+        }
+        return Ok(bytes.to_vec());
     }
     if is_zstd(bytes) {
-        if let Some(out) = zstd_decompress(bytes) {
-            return out;
+        if let Some(out) = zstd_decompress(bytes, limit)? {
+            return Ok(out);
         }
     }
-    // Try raw deflate.
+    // Try raw deflate, capped at the remaining budget + 1 byte so an
+    // over-budget stream aborts before inflating into memory.
     let mut out = Vec::new();
-    if flate2::read::DeflateDecoder::new(bytes)
-        .take(MAX_CHUNK_SIZE as u64 + 1)
+    match flate2::read::DeflateDecoder::new(bytes)
+        .take(limit as u64 + 1)
         .read_to_end(&mut out)
-        .is_ok()
-        && out.len() <= MAX_CHUNK_SIZE
     {
-        return out;
+        Ok(_) if out.len() <= limit => return Ok(out),
+        Ok(_) => return Err(ContainerError::LimitExceeded),
+        Err(_) => {}
     }
     // Deflate failed — fall back to zstd, then to the raw bytes.
-    if let Some(out) = zstd_decompress(bytes) {
-        return out;
+    if let Some(out) = zstd_decompress(bytes, limit)? {
+        return Ok(out);
     }
-    bytes.to_vec()
+    if bytes.len() > limit {
+        return Err(ContainerError::LimitExceeded);
+    }
+    Ok(bytes.to_vec())
 }
 
-fn zstd_decompress(bytes: &[u8]) -> Option<Vec<u8>> {
-    let mut decoder = ruzstd::decoding::StreamingDecoder::new(bytes).ok()?;
+fn zstd_decompress(bytes: &[u8], max_output: usize) -> Result<Option<Vec<u8>>, ContainerError> {
+    let limit = max_output.min(MAX_CHUNK_SIZE);
+    let Ok(mut decoder) = ruzstd::decoding::StreamingDecoder::new(bytes) else {
+        return Ok(None);
+    };
     let mut out = Vec::new();
-    decoder
+    if decoder
         .by_ref()
-        .take(MAX_CHUNK_SIZE as u64 + 1)
+        .take(limit as u64 + 1)
         .read_to_end(&mut out)
-        .ok()?;
-    if out.len() > MAX_CHUNK_SIZE {
-        return None;
+        .is_err()
+    {
+        return Ok(None);
     }
-    Some(out)
+    if out.len() > limit {
+        return Err(ContainerError::LimitExceeded);
+    }
+    Ok(Some(out))
 }
 
 /// Split a `.fig` file buffer into schema + data binary parts and
@@ -170,11 +189,12 @@ fn fig_to_binary_parts_with_limit(
             break;
         }
         let raw_chunk = &canvas[start..end];
-        let part = decompress_chunk(raw_chunk);
-        total_decompressed = match total_decompressed.checked_add(part.len()) {
-            Some(total) if total <= max_total_decompressed => total,
-            _ => break,
-        };
+        let remaining = max_total_decompressed.saturating_sub(total_decompressed);
+        let part = decompress_chunk(raw_chunk, remaining)?;
+        total_decompressed = total_decompressed
+            .checked_add(part.len())
+            .filter(|total| *total <= max_total_decompressed)
+            .ok_or(ContainerError::LimitExceeded)?;
         parts.push(part);
         start = end;
     }
@@ -243,7 +263,11 @@ mod tests {
 
     #[test]
     fn rejects_truncated_zstd_chunk() {
-        assert!(zstd_decompress(b"\x28\xb5\x2f\xfd\x20\x05\x29\x00\x00he").is_none());
+        assert!(
+            zstd_decompress(b"\x28\xb5\x2f\xfd\x20\x05\x29\x00\x00he", MAX_CHUNK_SIZE)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -286,12 +310,44 @@ mod tests {
         let b = vec![b'b'; 64];
         let fig = make_fig_container(&[&a, &b]);
         // Each chunk fits individually (64 bytes), but the two together
-        // exceed a 100-byte cumulative ceiling, so only the first is kept.
-        let result = fig_to_binary_parts_with_limit(&fig, 100).expect("parses");
-        assert_eq!(result.parts, vec![a]);
+        // exceed a 100-byte cumulative ceiling: the container fails closed
+        // instead of silently returning a partial parts list.
+        assert!(matches!(
+            fig_to_binary_parts_with_limit(&fig, 100),
+            Err(ContainerError::LimitExceeded)
+        ));
         // A cumulative ceiling that fits both keeps both chunks.
         let full = fig_to_binary_parts_with_limit(&fig, 128).expect("parses");
         assert_eq!(full.parts.len(), 2);
+    }
+
+    #[test]
+    fn aborts_inflation_and_errors_when_aggregate_budget_exhausts() {
+        // Second chunk is a 64 KiB deflate stream that would exceed a 100-byte
+        // remaining budget after the first 64-byte chunk.
+        let a = vec![b'a'; 64];
+        let b = vec![b'b'; 65_536];
+        let fig = make_fig_container(&[&a, &b]);
+        assert!(matches!(
+            fig_to_binary_parts_with_limit(&fig, 100),
+            Err(ContainerError::LimitExceeded)
+        ));
+
+        // Zstandard chunk path also respects the remaining budget before
+        // inflating (RLE block expanding to 100 bytes, budget only 10).
+        let zstd_frame: &[u8] = b"\x28\xb5\x2f\xfd\x20\x64\x23\x03\x00a";
+        let mut zfig = FIG_KIWI_MAGIC.to_vec();
+        zfig.extend_from_slice(&[0; 4]);
+        zfig.extend_from_slice(&(zstd_frame.len() as u32).to_le_bytes());
+        zfig.extend_from_slice(zstd_frame);
+        assert!(matches!(
+            fig_to_binary_parts_with_limit(&zfig, 10),
+            Err(ContainerError::LimitExceeded)
+        ));
+        assert_eq!(
+            fig_to_binary_parts_with_limit(&zfig, 100).unwrap().parts[0],
+            vec![b'a'; 100]
+        );
     }
 
     /// Minimal multi-entry stored ZIP builder for tests.
