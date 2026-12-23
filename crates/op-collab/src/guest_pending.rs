@@ -214,14 +214,11 @@ impl GuestSessionCore {
                     txn,
                 }))])
             }
-            PendingRebase::AlreadySatisfied { desired } => {
-                self.displayed_document = Some(Arc::new(desired));
-                Ok(vec![GuestEffect::PendingCancelled {
-                    client_op_id: pending.client_op_id,
-                    reason: PendingCancelReason::AlreadySatisfied,
-                    changes: pending.changes,
-                }])
-            }
+            PendingRebase::AlreadySatisfied { .. } => self.stage_pending_rollback(
+                pending.client_op_id,
+                PendingCancelReason::AlreadySatisfied,
+                pending.changes,
+            ),
             PendingRebase::Conflict(reason) => {
                 self.stage_pending_rollback(pending.client_op_id, reason, pending.changes)
             }
@@ -386,26 +383,59 @@ fn property_conflict(
     Ok(PendingCancelReason::StructuralConflict)
 }
 
+/// Re-project an in-flight pending edit onto a newer confirmed document for
+/// optimistic display. `resume_verdict_pending` is true only when the caller
+/// will immediately replay the pending Submit after this install to fetch a
+/// cached owner verdict.
 pub(crate) fn carry_pending_over_confirmed(
     pending: &PendingEdit,
     confirmed: &Arc<PenDocument>,
     policy: &RebasePolicy,
+    resume_verdict_pending: bool,
 ) -> Result<CarriedPending, GuestError> {
     match rebase_pending(pending, confirmed, policy)? {
         PendingRebase::Rebased {
-            desired, changes, ..
+            desired,
+            txn,
+            changes,
         } => {
             let mut rebased = pending.clone();
             rebased.before = confirmed.clone();
             rebased.desired_after = Arc::new(desired);
             rebased.changes = changes;
+            if !resume_verdict_pending {
+                rebased.submitted_txn = txn;
+            }
+            // When a resume replay is about to run, keep the ORIGINAL wire
+            // `submitted_txn` for that replay: the owner deduplicates by
+            // `client_op_id` and rejects a changed `txn` with `ClientOpReuse`.
+            // Its StaleBase verdict then re-enters `retry_stale_pending`, which
+            // submits the rebased txn under a fresh counter and `base_seq`.
             Ok((rebased.desired_after.clone(), Some(rebased), None))
         }
         PendingRebase::AlreadySatisfied { desired } => {
-            let mut rebased = pending.clone();
-            rebased.before = confirmed.clone();
-            rebased.desired_after = Arc::new(desired);
-            Ok((rebased.desired_after.clone(), Some(rebased), None))
+            if resume_verdict_pending && pending.status == PendingEditStatus::Submitted {
+                // Keep the original `submitted_txn` untouched for this one
+                // replay: the cached Commit carries the owner's committed
+                // txn, and matching it recovers `seq` for the undo index.
+                let mut rebased = pending.clone();
+                rebased.before = confirmed.clone();
+                rebased.desired_after = Arc::new(desired);
+                return Ok((rebased.desired_after.clone(), Some(rebased), None));
+            }
+            // The authoritative document already contains this edit's values.
+            // Keeping it pending without an upcoming replay would block
+            // `document_mutation_allowed` indefinitely waiting for a verdict
+            // that may never arrive. Resolve it silently via `AlreadySatisfied`.
+            Ok((
+                confirmed.clone(),
+                None,
+                Some(crate::CancelledPendingEdit {
+                    client_op_id: pending.client_op_id.clone(),
+                    reason: PendingCancelReason::AlreadySatisfied,
+                    changes: pending.changes.clone(),
+                }),
+            ))
         }
         PendingRebase::Conflict(reason) => Ok((
             confirmed.clone(),

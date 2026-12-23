@@ -142,9 +142,15 @@ impl GuestSessionCore {
         } else {
             GuestInstallReason::Snapshot
         };
+        let resume_verdict_pending = self.replay_pending_after_resume && !self.pending_replay_sent;
         let unresolved = self.pending.as_ref().filter(|_| accepted.is_none());
         let (displayed, pending, pending_cancel) = if let Some(pending) = unresolved {
-            carry_pending_over_confirmed(pending, &confirmed, &self.rebase_policy())?
+            carry_pending_over_confirmed(
+                pending,
+                &confirmed,
+                &self.rebase_policy(),
+                resume_verdict_pending,
+            )?
         } else {
             (confirmed.clone(), None, None)
         };
@@ -267,8 +273,14 @@ impl GuestSessionCore {
                 )
             }
         } else if let Some(pending) = &self.pending {
-            let (displayed, pending, cancel) =
-                carry_pending_over_confirmed(pending, &candidate_confirmed, &self.rebase_policy())?;
+            let resume_verdict_pending =
+                self.replay_pending_after_resume && !self.pending_replay_sent;
+            let (displayed, pending, cancel) = carry_pending_over_confirmed(
+                pending,
+                &candidate_confirmed,
+                &self.rebase_policy(),
+                resume_verdict_pending,
+            )?
             (
                 displayed,
                 pending,
