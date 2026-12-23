@@ -157,6 +157,7 @@ fn emit_node(
             ";object-fit:{}",
             image_object_fit(node).expect("image fit")
         ));
+        let style = html_escape(&style);
         out.push_str(&format!(
             "{indent}<img src=\"{}\" alt=\"{}\"{motion_attr} style=\"{style}\" />\n",
             html_escape(image.src.as_ref()),
@@ -164,6 +165,9 @@ fn emit_node(
         ));
         return;
     }
+    // Escape the assembled inline style so authored strings (including motion
+    // declarations) cannot close the attribute or open new markup.
+    let style = html_escape(&style);
     // First-class widgets win over the generic div/span heuristic: nest the
     // real form element inside the positioned wrapper.
     if let Some(widget) = widget_markup(node) {

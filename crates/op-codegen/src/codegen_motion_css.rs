@@ -215,7 +215,18 @@ pub(super) fn inline_style(node: &PenNode) -> String {
         let properties = transition
             .properties
             .as_ref()
-            .map(|properties| properties.join(" "))
+            .map(|properties| {
+                let valid: Vec<&str> = properties
+                    .iter()
+                    .map(String::as_str)
+                    .filter(|property| is_valid_css_property(property))
+                    .collect();
+                if valid.is_empty() {
+                    "all".to_string()
+                } else {
+                    valid.join(" ")
+                }
+            })
             .unwrap_or_else(|| "all".to_string());
         style.push_str(&format!(
             ";transition:{properties} {}ms {}",
@@ -408,13 +419,38 @@ impl TransformParts {
     }
 }
 
+/// Only CSS custom-ident characters are allowed in transition property names,
+/// so an authored string cannot smuggle quotes or declarations into `style="..."`.
+fn is_valid_css_property(property: &str) -> bool {
+    !property.is_empty()
+        && property
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
+}
+
 fn css_value(value: &Value) -> String {
     match value {
-        Value::String(value) => value.clone(),
+        Value::String(value) => sanitize_css_value(value),
         Value::Number(value) => value.to_string(),
         Value::Bool(value) => value.to_string(),
         _ => String::new(),
     }
+}
+
+/// Strip characters that could close a CSS declaration or the enclosing
+/// `<style>` element (`;`, braces, `<`, `>`, quotes, backslashes) from an
+/// untrusted string value such as a keyframe fill or stroke colour.
+fn sanitize_css_value(value: &str) -> String {
+    value
+        .chars()
+        .filter(|ch| {
+            ch.is_ascii_alphanumeric()
+                || matches!(
+                    ch,
+                    '#' | '(' | ')' | ',' | '.' | '%' | '-' | '_' | '+' | ' ' | '/'
+                )
+        })
+        .collect()
 }
 
 fn css_number(value: &Value, suffix: &str) -> String {

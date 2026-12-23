@@ -13,7 +13,7 @@ fn html_style_block(html: &str) -> &str {
 #[test]
 fn html_motion_export_matches_the_golden_css() {
     let doc = jian_ops_schema::load_str(
-        r#"{
+        r##"{
           "version":"1.0",
           "children":[
             {"type":"rectangle","id":"hero","width":320,"height":180,
@@ -28,7 +28,7 @@ fn html_motion_export_matches_the_golden_css() {
                {"offset":1,"values":{"opacity":1,"translateY":0}}
              ],"durationMs":320,"delayMs":60,"easing":"standard","once":true}]}
           ]
-        }"#,
+        }"##,
     )
     .expect("motion document")
     .value;
@@ -188,4 +188,62 @@ fn html_manual_motion_waits_for_an_interaction() {
     assert!(html.contains("class=\"op-motion-pulse\""));
     assert!(html.contains("data-op-manual=\""));
     assert!(html.contains("window.opPlayMotion"));
+}
+
+#[test]
+fn motion_payloads_cannot_break_out_of_style_attributes_or_style_blocks() {
+    let doc = jian_ops_schema::load_str(
+        r##"{
+          "version":"1.0",
+          "children":[
+            {"type":"rectangle","id":"card","width":120,"height":80,
+             "fill":[{"type":"solid","color":"red\" onclick=\"alert(2)"}],
+             "transition":{"durationMs":150,"easing":"ease",
+               "properties":["opacity","opacity\" onclick=\"alert(1)"]},
+             "animations":[{"trigger":"mount","keyframes":[
+               {"offset":0,"values":{"fill":"red;</style><script>alert(1)</script>"}},
+               {"offset":1,"values":{"fill":"#ff0000"}}
+             ],"durationMs":300}]}
+          ]
+        }"##,
+    )
+    .expect("motion document")
+    .value;
+
+    for html in [
+        Html.generate(&doc),
+        crate::Vue.generate(&doc),
+        crate::Svelte.generate(&doc),
+    ] {
+        assert!(!html.contains("<script>alert(1)</script>"), "{html}");
+        assert_eq!(
+            html.matches("</style>").count(),
+            1,
+            "authored fill must not close the style block: {html}"
+        );
+        assert!(!html.contains("\" onclick="), "{html}");
+    }
+
+    let html = Html.generate(&doc);
+    assert!(
+        html.contains("style=\"position:absolute;") && html.contains("transition:opacity 150ms"),
+        "valid transition property survives: {html}"
+    );
+    // The invalid mixed transition property name is dropped by the
+    // sanitizer and any fill string is HTML-escaped inside style="...".
+    assert!(
+        html.contains("&quot;"),
+        "quotes in style are escaped: {html}"
+    );
+    // Strip every quoted style attribute, then ensure no attribute event
+    // handler survives in the remaining tag markup.
+    let mut stripped = String::new();
+    let mut rest = html.as_str();
+    while let Some((before, after)) = rest.split_once("style=\"") {
+        stripped.push_str(before);
+        let end = after.find('"').expect("closing style quote");
+        rest = &after[end + 1..];
+    }
+    stripped.push_str(rest);
+    assert!(!stripped.contains("onclick"), "smuggled markup: {stripped}");
 }
