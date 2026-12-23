@@ -137,6 +137,13 @@ impl WidgetHost {
     }
 
     pub fn apply_backspace(&mut self) -> bool {
+        if self.is_preview_active() {
+            let _ = self.apply_preview_key("Backspace", false);
+            // Preview text widgets may mutate without emitting semantic
+            // events; always report consumed so the browser default (and
+            // canvas node deletion) never runs.
+            return true;
+        }
         if let Some(consumed) = self.home_backspace() {
             return consumed;
         }
@@ -312,6 +319,10 @@ impl WidgetHost {
     /// drafts unless rename / text-edit owns the keyboard. Mirrors
     /// the native shell's `apply_delete`.
     pub fn apply_delete(&mut self) -> bool {
+        if self.is_preview_active() {
+            let _ = self.apply_preview_key("Delete", false);
+            return true;
+        }
         if let Some(consumed) = self.home_delete() {
             return consumed;
         }

@@ -9,6 +9,20 @@ use web_sys::KeyboardEvent;
 use super::inner::ShellInner;
 use crate::listener::{add_listener, now_ms_perf, now_unix_secs, Listener};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SaveShortcutRoute {
+    VsCodeParent,
+    LocalFile,
+}
+
+fn save_shortcut_route(embed: op_editor_core::EmbedHost) -> SaveShortcutRoute {
+    if embed == op_editor_core::EmbedHost::VsCode {
+        SaveShortcutRoute::VsCodeParent
+    } else {
+        SaveShortcutRoute::LocalFile
+    }
+}
+
 pub(super) fn register_keyboard_listeners(
     inner: &Rc<RefCell<ShellInner>>,
     win_target: &web_sys::EventTarget,
@@ -186,8 +200,14 @@ pub(super) fn register_keyboard_listeners(
                         || b.host.apply_redo()
                 }
                 "s" | "S" if is_mod && !shift => {
-                    if b.host.editor_state().editor_ui.embed == op_editor_core::EmbedHost::VsCode {
-                        crate::web_clipboard::post_save_to_parent();
+                    match save_shortcut_route(b.host.editor_state().editor_ui.embed) {
+                        SaveShortcutRoute::VsCodeParent => {
+                            crate::web_clipboard::post_save_to_parent();
+                        }
+                        SaveShortcutRoute::LocalFile => {
+                            b.host.editor_state_mut().editor_ui.pending_file_action =
+                                Some(op_editor_core::editor_ui_state::FileAction::Save);
+                        }
                     }
                     consumed = true;
                 }
@@ -225,6 +245,7 @@ pub(super) fn register_keyboard_listeners(
                 crate::repaint_coalescer::request();
             }
             drop(b);
+            crate::dom_io::drain_pending_file_action(&inner);
             crate::studio_web::drain_home_replace_confirm(&inner);
             crate::web_chat::drain_chat_flags(&inner);
             crate::web_image_panel::drain_image_jobs(&inner);
@@ -248,4 +269,21 @@ pub(super) fn register_keyboard_listeners(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_shortcut_routes_vscode_to_parent_and_standalone_to_local_save() {
+        assert_eq!(
+            save_shortcut_route(op_editor_core::EmbedHost::VsCode),
+            SaveShortcutRoute::VsCodeParent
+        );
+        assert_eq!(
+            save_shortcut_route(op_editor_core::EmbedHost::None),
+            SaveShortcutRoute::LocalFile
+        );
+    }
 }

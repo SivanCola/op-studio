@@ -560,3 +560,52 @@ fn delete_edits_focused_settings_input_and_keeps_nodes() {
         "Delete in a settings field must never remove canvas nodes"
     );
 }
+
+#[test]
+fn backspace_and_delete_in_preview_never_delete_canvas_selection() {
+    let doc = jian_ops_schema::load_str(
+        r#"{"version":"1.0","children":[
+            {"type":"frame","id":"screen","x":0,"y":0,"width":390,"height":844,"children":[
+                {"type":"rectangle","id":"card","x":10,"y":10,"width":100,"height":50},
+                {"type":"text_input","id":"input","x":10,"y":80,"width":200,"height":40,"value":"abc"}
+            ]}
+        ]}"#,
+    )
+    .expect("preview fixture")
+    .value;
+    let mut host = WidgetHost::new();
+    host.editor_state = EditorState::from_document(doc);
+    host.editor_state.set_single_selection(NodeId::new("card"));
+    let session = op_preview_core::PreviewSession::enter(
+        &host.editor_state.doc,
+        (390.0, 844.0),
+        &std::collections::BTreeMap::new(),
+        0,
+        false,
+        false,
+        jian_core::layout::measure::default_backend(),
+        0,
+    )
+    .expect("preview session");
+    host.editor_state.editor_ui.enter_preview();
+    host.preview = Some(session);
+
+    assert!(host.is_preview_active());
+    let before = serde_json::to_value(host.editor_state.active_children()).unwrap();
+    assert!(host.apply_backspace());
+    assert!(host.apply_delete());
+    assert_eq!(
+        serde_json::to_value(host.editor_state.active_children()).unwrap(),
+        before,
+        "underlying canvas subtree must be untouched in preview mode"
+    );
+
+    host.editor_state.editor_ui.exit_preview();
+    assert!(!host.is_preview_active());
+    assert!(host.apply_delete());
+    assert!(op_editor_core::walkers::find_node(
+        host.editor_state.active_children(),
+        &NodeId::new("card")
+    )
+    .is_none());
+}
