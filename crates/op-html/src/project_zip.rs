@@ -323,7 +323,9 @@ fn read_entry<R: Read + Seek>(
 }
 
 /// Reads one entry capped by both the per-entry ceiling and the remaining
-/// cumulative budget, then atomically charges the budget on success.
+/// cumulative budget. Decompressed bytes read are charged against the budget
+/// even when decoding fails partway through (for example on a CRC mismatch at
+/// EOF), so repeated corrupt-entry reads cannot bypass `max_total_bytes`.
 fn read_entry_within_budget<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     index: usize,
@@ -332,7 +334,19 @@ fn read_entry_within_budget<R: Read + Seek>(
 ) -> Result<Vec<u8>, HtmlProjectError> {
     let used = total_used.load(Ordering::Relaxed);
     let remaining = max_total_bytes.saturating_sub(used);
-    let bytes = read_entry_with_limit(archive, index, MAX_ZIP_ENTRY_BYTES.min(remaining))?;
+    let limit = MAX_ZIP_ENTRY_BYTES.min(remaining);
+    let mut bytes = Vec::new();
+    let result = read_entry_into(archive, index, limit, &mut bytes);
+    if let Err(error) = result {
+        if !bytes.is_empty() {
+            total_used
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+                    Some(current.saturating_add(bytes.len()))
+                })
+                .ok();
+        }
+        return Err(error);
+    }
     total_used
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
             current
@@ -352,6 +366,17 @@ fn read_entry_with_limit<R: Read + Seek>(
     index: usize,
     max_bytes: usize,
 ) -> Result<Vec<u8>, HtmlProjectError> {
+    let mut bytes = Vec::new();
+    read_entry_into(archive, index, max_bytes, &mut bytes)?;
+    Ok(bytes)
+}
+
+fn read_entry_into<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    index: usize,
+    max_bytes: usize,
+    bytes: &mut Vec<u8>,
+) -> Result<(), HtmlProjectError> {
     let mut entry = archive
         .by_index(index)
         .map_err(|error| HtmlProjectError::InvalidZip(error.to_string()))?;
@@ -361,18 +386,17 @@ fn read_entry_with_limit<R: Read + Seek>(
             entry.size()
         )));
     }
-    let mut bytes = Vec::new();
     entry
         .by_ref()
         .take(max_bytes as u64 + 1)
-        .read_to_end(&mut bytes)
+        .read_to_end(bytes)
         .map_err(|error| HtmlProjectError::InvalidZip(error.to_string()))?;
     if bytes.len() > max_bytes {
         return Err(HtmlProjectError::InvalidZip(format!(
             "entry uncompressed size exceeds limit {max_bytes}"
         )));
     }
-    Ok(bytes)
+    Ok(())
 }
 
 fn preflight_zip_directory<R: Read + Seek>(reader: &mut R) -> Result<(), HtmlProjectError> {
@@ -648,6 +672,26 @@ mod tests {
         // With headroom for both, the second entry loads normally.
         assert!(read_entry_within_budget(&mut archive, 2, &used, 168).is_ok());
         assert_eq!(used.load(Ordering::Relaxed), 168);
+    }
+
+    #[test]
+    fn lazy_crc_failures_still_charge_the_cumulative_budget() {
+        let payload = vec![b'x'; 40];
+        let mut bytes = archive(&[
+            ("index.html", b"<p>ok</p>", CompressionMethod::Stored),
+            ("bad.bin", &payload, CompressionMethod::Deflated),
+        ]);
+        // Corrupt only the central-directory CRC so all 40 bytes inflate and
+        // `read_to_end` then fails with a checksum error at EOF.
+        let central = central_offsets(&bytes)[1];
+        bytes[central + 16] ^= 0xff;
+
+        let mut archive = open_archive(Cursor::new(bytes)).unwrap();
+        let used = AtomicUsize::new(0);
+        for expected in [40, 80, 80] {
+            assert!(read_entry_within_budget(&mut archive, 1, &used, 100).is_err());
+            assert_eq!(used.load(Ordering::Relaxed), expected);
+        }
     }
 
     #[test]
