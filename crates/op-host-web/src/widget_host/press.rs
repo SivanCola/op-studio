@@ -187,6 +187,16 @@ impl WidgetHost {
         // 0-pre. Commit any in-flight rename + canvas text-edit on
         // first press anywhere. Tracked so the final return reports
         // the visible change.
+        if op_editor_ui::widgets::canvas_prototype_connections::press_editor(
+            &mut self.editor_state,
+            &self.layout_scene,
+            op_editor_ui::Point2D::new(viewport_width, viewport_height),
+            op_editor_ui::Point2D::new(x, y),
+            self.now_ms,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         let rename_committed =
             self.editor_state.ui.layer_rename.is_some() && self.editor_state.rename_commit();
         let text_edit_was_active = self.editor_state.ui.text_editing.is_some();

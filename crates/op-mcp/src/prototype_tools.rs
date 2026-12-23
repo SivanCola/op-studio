@@ -8,7 +8,7 @@ use op_editor_core::{EditorCommand, EditorState, NodeId};
 use serde_json::{json, Value};
 
 use crate::{McpTool, ToolErrorCode, ToolOutcome};
-use op_editor_core::prototype::Routing;
+use op_editor_core::prototype::{AnnotationDetails, AnnotationEdit, Routing};
 
 #[cfg(test)]
 mod tests;
@@ -165,11 +165,17 @@ fn inspect(roots: &[PenNode], links: &[Link], validate_only: bool, writable: boo
                 issues.push(json!({"code":"invalid_annotation","nodeId":id}));
                 continue;
             };
-            if let LinkKind::Annotation { label, style, .. } = &link.kind {
+            if let LinkKind::Annotation {
+                label,
+                style,
+                details,
+                ..
+            } = &link.kind
+            {
                 let from = link.source.as_str();
                 let to = link.target.as_str();
                 for endpoint in [from, to] {
-                    if from == to
+                    if (from == to && !details.element)
                         || by_id
                             .get(endpoint)
                             .is_none_or(|item| item.node.base().role.as_deref() == Some(FLOW_ROLE))
@@ -188,8 +194,10 @@ fn inspect(roots: &[PenNode], links: &[Link], validate_only: bool, writable: boo
                     )
                 };
                 notes.push(json!({
-                    "annotationId": id, "sourceId": from, "targetId": to,
-                    "source": describe(from), "target": describe(to), "label": label,
+                    "annotationId": id, "sourceId": from, "targetId": (!details.element).then_some(to),
+                    "source": describe(from), "target": (!details.element).then(||describe(to)), "label": label,
+                    "kind":if details.element { "element" } else { "relationship" },
+                    "description":details.description,"maxWidth":details.max_width,
                     "dashed": style.dashed, "arrow": style.arrow, "executable": false,"routing": link.routing
                 }));
             }
@@ -362,8 +370,45 @@ impl Snapshot {
             })
             .transpose()?;
         if matches!(self.tool, UpsertNote) {
-            let target = endpoint("targetId", original.map(|link| &link.target))?;
-            if target == source {
+            let mut details = match original.map(|link| &link.kind) {
+                Some(LinkKind::Annotation { details, .. }) => details.clone(),
+                _ => AnnotationDetails {
+                    element: !args.contains_key("targetId"),
+                    ..Default::default()
+                },
+            };
+            if let Some(value) = args.get("description") {
+                details.description = value.clone();
+            }
+            if let Some(value) = args.get("maxWidth") {
+                let width = value
+                    .parse::<f32>()
+                    .map_err(|_| "maxWidth must be a number")?;
+                details.max_width = (width != 0.).then_some(width);
+            }
+            if !details.valid() || details.description.chars().count() > 4096 {
+                return none(
+                    "Use up to 4096 description characters and maxWidth 120–480 or 0 to reset",
+                );
+            }
+            if details.element
+                && (args.contains_key("targetId")
+                    || args.contains_key("arrow")
+                    || args.contains_key("dashed")
+                    || routing.as_ref().is_some_and(|route| {
+                        route.custom_curve() || route.label_position.is_some()
+                    }))
+            {
+                return none(
+                    "Element notes accept only routing.labelOffset and no target or line style",
+                );
+            }
+            let target = if details.element {
+                source.clone()
+            } else {
+                endpoint("targetId", original.map(|link| &link.target))?
+            };
+            if target == source && !details.element {
                 return none("targetId must differ from sourceId");
             }
             let mut style = FlowStyle {
@@ -388,6 +433,7 @@ impl Snapshot {
                     id,
                     label: previous,
                     style: old,
+                    details: previous_details,
                 } = &link.kind
                 {
                     if !state.is_subtree_unlocked(id) {
@@ -396,6 +442,7 @@ impl Snapshot {
                     if link.source == source
                         && link.target == target
                         && *old == style
+                        && *previous_details == details
                         && label.is_none_or(|text| text == previous)
                         && routing.as_ref().is_none_or(|value| value == &link.routing)
                     {
@@ -406,7 +453,17 @@ impl Snapshot {
                 }
             }
             let (id, command) = state
-                .routed_annotation_command(&source, &target, original, style, label, routing)
+                .annotation_edit_command(
+                    &source,
+                    &target,
+                    original,
+                    AnnotationEdit {
+                        style,
+                        label,
+                        routing,
+                        details,
+                    },
+                )
                 .ok_or("Cannot edit annotation. Check the original source and its parent locks")?;
             return result(command, json!({"annotationId":id.as_str(),"changed":true}));
         }

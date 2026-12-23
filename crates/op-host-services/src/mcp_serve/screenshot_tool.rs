@@ -55,6 +55,7 @@ impl McpTool for GetScreenshot {
                     | "maxHeight"
                     | "includePrototypeConnections"
                     | "includeFlowAnnotations"
+                    | "expandFlowAnnotations"
             )
         }) {
             return self.capture(args).unwrap_or_else(|message| {

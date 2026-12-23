@@ -200,7 +200,7 @@ impl Route {
                 || top + rect.size.y + pad < canvas.origin.y
         };
         !outside(self.bounds, 14.)
-            || (label && !outside(square(self.curve.middle, 0.), 110. * scale.max(1.)))
+            || (label && !outside(square(self.curve.middle, 0.), 260. * scale.max(1.)))
     }
 }
 
@@ -218,7 +218,7 @@ pub(super) fn paths<'link>(
             .iter()
             .zip(&mut retained.routes)
             .filter_map(|(link, slot)| {
-                if !visible.shows(link.annotation()) {
+                if !visible.shows(link) {
                     return None;
                 }
                 let source = *geometry.rects.get(link.source.as_str())?;

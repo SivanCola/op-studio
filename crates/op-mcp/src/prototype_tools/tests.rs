@@ -110,7 +110,7 @@ fn partial_note_edit_preserves_omitted_endpoints_and_style() {
     assert_eq!(updated["arrow"], true);
     assert_eq!(updated["routing"]["via"], json!([[200.0, 70.0]]));
     for invalid in [
-        json!({"sourceId":"buy","label":"New"}),
+        json!({"sourceId":"buy","targetId":"buy","label":"New"}),
         json!({"annotationId":id,"sourceId":""}),
         json!({"annotationId":id,"sourceId":"locked"}),
         json!({"annotationId":"missing","label":"No"}),
@@ -315,4 +315,53 @@ fn validation_reports_missing_and_ambiguous_destinations_and_broken_notes() {
             "{report}"
         );
     }
+}
+
+#[test]
+fn element_note_preserves_details_without_fabricating_a_route() {
+    let mut state = state();
+    let result = call(
+        &mut state,
+        UpsertNote,
+        json!({"sourceId":"buy","label":"付款","description":"切换币种\n重新计价","maxWidth":180}),
+    )
+    .unwrap();
+    let id = &result["annotationId"];
+    call(
+        &mut state,
+        UpsertNote,
+        json!({"annotationId":id,"label":"付款说明","routing":{"labelOffset":[12,16]}}),
+    )
+    .unwrap();
+    let graph = call(&mut state, Get, json!({})).unwrap();
+    let note = &graph["annotations"][0];
+    assert_eq!(note["kind"], "element");
+    assert_eq!(note["description"], "切换币种\n重新计价");
+    assert_eq!(note["maxWidth"], 180.0);
+    assert!(note["targetId"].is_null() && note["target"].is_null());
+    assert_eq!(note["executable"], false);
+    assert_eq!(
+        call(&mut state, Validate, json!({})).unwrap()["valid"],
+        true
+    );
+    for bad in [
+        json!({"annotationId":id,"maxWidth":80}),
+        json!({"annotationId":id,"targetId":"pay"}),
+        json!({"annotationId":id,"routing":{"via":[[2,3]]}}),
+    ] {
+        assert!(call(&mut state, UpsertNote, bad).is_err());
+    }
+    call(
+        &mut state,
+        UpsertNote,
+        json!({"annotationId":id,"description":"","maxWidth":0}),
+    )
+    .unwrap();
+    let graph = call(&mut state, Get, json!({})).unwrap();
+    assert!(graph["annotations"][0]["maxWidth"].is_null());
+    assert_eq!(graph["annotations"][0]["description"], "");
+    call(&mut state, RemoveNote, json!({"annotationId":id})).unwrap();
+    assert!(connections(state.active_children())
+        .iter()
+        .all(|link| !link.annotation()));
 }

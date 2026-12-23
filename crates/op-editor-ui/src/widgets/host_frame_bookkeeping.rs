@@ -129,6 +129,9 @@ pub fn base_animation_deadline_ms(
     now_ms: u64,
 ) -> Option<u64> {
     let mut next = op_editor_core::agent_indicators::next_reveal_deadline_ms(now_ms);
+    if state.editor_ui.prototype.navigation.is_some() {
+        next = earliest(next, now_ms.saturating_add(16));
+    }
     if let Some((_, until)) = &state.page_nav.emphasis {
         if *until > now_ms {
             next = earliest(next, *until);

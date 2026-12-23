@@ -157,6 +157,17 @@ impl WidgetHost {
         }
         self.last_viewport_w = viewport_width;
         // Studio Home is a takeover: its overlays and page own every wheel.
+        if op_editor_ui::widgets::canvas_prototype_connections::wheel(
+            &mut self.editor_state,
+            &self.layout_scene,
+            op_editor_ui::Point2D::new(viewport_width, viewport_height),
+            op_editor_ui::Point2D::new(x, y),
+            delta_y,
+            self.now_ms,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         if let Some(scrolled) = self.wheel_home(x, y, delta_y, viewport_width, viewport_height) {
             return scrolled;
         }

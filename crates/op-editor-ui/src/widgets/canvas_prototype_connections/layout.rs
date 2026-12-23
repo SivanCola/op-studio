@@ -5,26 +5,12 @@ use op_editor_core::prototype::{Anchor, ConnectionVisibility};
 mod diagnostics;
 
 pub struct Overlay<'a> {
+    expanded: bool,
     paths: Vec<(&'a Link, Curve)>,
 }
 
 pub(super) fn label_rect(link: &Link, point: Point2D, scale: f32) -> Rect {
-    let LinkKind::Annotation { label, .. } = &link.kind else {
-        return square(point, 0.);
-    };
-    let width = label
-        .chars()
-        .map(|character| if character.is_ascii() { 9. } else { 14. })
-        .sum::<f32>()
-        .min(172.)
-        + 22.;
-    let width = width * scale;
-    Rect::xywh(
-        point.x - width / 2.,
-        point.y - 13. * scale,
-        width,
-        26. * scale,
-    )
+    labels::compact_rect(link, point, scale)
 }
 
 fn intersects(left: Rect, right: Rect) -> bool {
@@ -104,6 +90,7 @@ impl Geometry<'_> {
         let (left, top) = drag.cursor;
         let mut routing = link.routing.clone();
         match mode {
+            Adjustment::Resize => return None,
             Adjustment::Label => {
                 if (left - drag.pressed_at.0).hypot(top - drag.pressed_at.1) < 3. {
                     return None;
@@ -112,7 +99,11 @@ impl Geometry<'_> {
                 let midpoint = curve::at(&path.points, 0.5);
                 let dx = left - start_x;
                 let dy = top - start_y;
-                let snapped = path.snap_fraction(Point2D::new(midpoint.x + dx, midpoint.y + dy));
+                let snapped = if link.element_note() {
+                    None
+                } else {
+                    path.snap_fraction(Point2D::new(midpoint.x + dx, midpoint.y + dy))
+                };
                 routing.label_position = snapped.filter(|fraction| *fraction != 0.5);
                 routing.label_offset = snapped
                     .is_none()
@@ -143,6 +134,16 @@ impl Geometry<'_> {
     }
     pub(super) fn route(&self, link: &Link) -> Option<Curve> {
         let source = *self.rects.get(link.source.as_str())?;
+        if link.element_note() {
+            let anchor = Point2D::new(source.origin.x + source.size.x, source.origin.y);
+            let [dx, dy] = link.routing.label_offset.unwrap_or_default();
+            return Some(Curve {
+                points: vec![anchor],
+                end: anchor,
+                middle: Point2D::new(anchor.x + dx * self.zoom, anchor.y + dy * self.zoom),
+                axis: Point2D::ZERO,
+            });
+        }
         let target = *self.rects.get(link.target.as_str())?;
         let original = Curve::between(source, target)?;
         let route = &link.routing;
@@ -206,7 +207,7 @@ impl Geometry<'_> {
     ) -> Vec<(&'link Link, Curve)> {
         links
             .iter()
-            .filter(|link| visible.shows(link.annotation()))
+            .filter(|link| visible.shows(link))
             .filter_map(|link| self.route(link).map(|curve| (link, curve)))
             .collect()
     }
@@ -221,13 +222,21 @@ impl<'a> Overlay<'a> {
         zoom: f32,
     ) -> Self {
         if links.is_empty() {
-            return Self { paths: Vec::new() };
+            return Self {
+                expanded: false,
+                paths: Vec::new(),
+            };
         }
         let mut geometry = Geometry::default();
         geometry.collect(nodes, None, origin, zoom);
         Self {
+            expanded: false,
             paths: geometry.paths(links, visible),
         }
+    }
+
+    pub fn expand_notes(&mut self, expanded: bool) {
+        self.expanded = expanded;
     }
 
     pub fn overlaps(&self) -> Vec<(String, String)> {
@@ -258,6 +267,10 @@ impl<'a> Overlay<'a> {
                     .iter()
                     .map(|point| square(*point, 10.))
                     .chain(link.annotation().then(|| label_rect(link, path.middle, 1.)))
+                    .chain(
+                        (self.expanded && link.annotation())
+                            .then(|| labels::Card::new(link, path.middle, 1., None).rect),
+                    )
             })
             .reduce(|first, second| {
                 let left = first.origin.x.min(second.origin.x);
@@ -296,11 +309,16 @@ impl<'a> Overlay<'a> {
                     },
                 ),
             };
-            path.paint(cx, color, style, false);
+            if !link.element_note() {
+                path.paint(cx, color, style, false);
+            }
         }
         for (link, path) in &self.paths {
-            if let LinkKind::Annotation { label, .. } = &link.kind {
-                show_label(cx, path.middle, label);
+            if link.annotation() {
+                labels::paint(cx, path.middle, link, false);
+                if self.expanded {
+                    labels::Card::new(link, path.middle, 1., None).paint(cx, 0);
+                }
             }
         }
     }
@@ -331,6 +349,7 @@ mod tests {
                 id: NodeId::new(source),
                 label: source.to_owned(),
                 style: DEFAULT_NOTE,
+                details: Default::default(),
             },
         };
         let links = [
@@ -414,6 +433,7 @@ mod tests {
                     id: NodeId::new("note"),
                     label: String::new(),
                     style: DEFAULT_NOTE,
+                    details: Default::default(),
                 },
             };
             let path = geometry.route(&link).unwrap();

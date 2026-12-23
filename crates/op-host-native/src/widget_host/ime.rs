@@ -103,6 +103,14 @@ impl WidgetHostNative {
         if state.editor_ui.home_composer_owns_keyboard() {
             return state.editor_ui.home.input.composition().is_some();
         }
+        if let Some(rename) = state
+            .ui
+            .layer_rename
+            .as_ref()
+            .filter(|rename| rename.note.is_some())
+        {
+            return rename.input.composition().is_some();
+        }
         state.chat.input.composition().is_some() && self.chat_input_owns_keyboard_pub()
     }
 
@@ -189,6 +197,24 @@ impl WidgetHostNative {
                 self.mark_dirty();
             }
             return changed || had;
+        }
+        if let Some(rename) = self
+            .editor_state
+            .ui
+            .layer_rename
+            .as_mut()
+            .filter(|rename| rename.note.is_some())
+        {
+            if text.is_empty() {
+                rename.input.clear_composition();
+            } else {
+                let (start, end) = cursor.unwrap_or((text.len(), text.len()));
+                rename
+                    .input
+                    .set_composing_text(text, start, end, self.now_ms);
+            }
+            self.mark_dirty();
+            return true;
         }
         if self.chat_input_owns_keyboard_pub() {
             let input = &mut self.editor_state.chat.input;
@@ -307,6 +333,21 @@ impl WidgetHostNative {
             }
             return consumed;
         }
+        if let Some(rename) = self
+            .editor_state
+            .ui
+            .layer_rename
+            .as_mut()
+            .filter(|rename| rename.note.is_some())
+        {
+            if text.is_empty() {
+                rename.input.clear_composition();
+            } else {
+                rename.input.commit_text(text, self.now_ms);
+            }
+            self.mark_dirty();
+            return true;
+        }
         if self.chat_input_owns_keyboard_pub() {
             let had_composition = self.editor_state.chat.input.composition().is_some();
             if text.is_empty() {
@@ -347,6 +388,13 @@ impl WidgetHostNative {
                 viewport_w,
                 viewport_h,
             ));
+        }
+        if let Some(anchor) = op_editor_ui::widgets::canvas_prototype_connections::note_ime_anchor(
+            &self.editor_state,
+            &self.layout_scene,
+            op_editor_ui::Point2D::new(viewport_w, viewport_h),
+        ) {
+            return Some(anchor);
         }
         if self.editor_state.editor_ui.home_composer_owns_keyboard() {
             let home =

@@ -263,9 +263,16 @@ pub struct PathAnchorMenuState {
     pub menu: crate::editor_ui_state::pickers::ContextMenuState,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct NoteDraft {
+    pub other: jian_core::text_input::TextInputState,
+    pub editing_description: bool,
+}
+
 /// Inline rename in progress on a layer or page row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LayerRenameState {
+    pub note: Option<NoteDraft>,
     pub target: LayerContextTarget,
     pub input: jian_core::text_input::TextInputState,
 }

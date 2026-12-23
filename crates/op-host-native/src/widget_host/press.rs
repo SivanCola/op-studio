@@ -294,6 +294,16 @@ impl WidgetHostNative {
             return true;
         }
         // Blur-commit rename + text-edit; track to repaint on click.
+        if op_editor_ui::widgets::canvas_prototype_connections::press_editor(
+            &mut self.editor_state,
+            &self.layout_scene,
+            op_editor_ui::Point2D::new(viewport_width, viewport_height),
+            op_editor_ui::Point2D::new(x, y),
+            self.now_ms,
+        ) {
+            self.mark_dirty();
+            return true;
+        }
         let rename_mutation =
             self.editor_state
                 .ui

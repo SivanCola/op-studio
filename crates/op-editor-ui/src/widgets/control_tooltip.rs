@@ -230,7 +230,8 @@ fn target(
                 StatusBarButton::Connections
                 | StatusBarButton::ConnectionMenu
                 | StatusBarButton::ShowJumps
-                | StatusBarButton::ShowNotes
+                | StatusBarButton::ShowRelationships
+                | StatusBarButton::ShowElements
                 | StatusBarButton::ScaleFlowLabels
                 | StatusBarButton::ShowAll
                 | StatusBarButton::HideAll => return None,

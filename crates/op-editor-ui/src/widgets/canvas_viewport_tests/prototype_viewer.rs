@@ -8,6 +8,101 @@ use op_editor_core::{
     prototype::FlowStyle, AuthenticatedCollabSession, CollabConnectionPhase, CollabUiRole,
 };
 
+#[test]
+fn long_jump_toolbar_follows_both_ends_without_editing_or_zooming() {
+    let (mut state, mut scene, canvas) = editable();
+    assert!(state.edit_jump(&NodeId::new("n2"), None, Some(&NodeId::new("detail"))));
+    state.clear_selection();
+    state.editor_ui.home.visible = false;
+    state.viewport.zoom = 2.;
+    scene.pages[0]
+        .children
+        .iter_mut()
+        .find(|node| node.id.as_str() == "detail")
+        .unwrap()
+        .bounds
+        .origin
+        .x = 2440.;
+    let revision = state.document_revision();
+    let original = state.doc.clone();
+    let hint = |state: &EditorState, point| {
+        wire::tooltip::hit(state, &scene, canvas, point).map(|(_, key)| key)
+    };
+    assert!(wire::press_at(
+        &mut state,
+        &scene,
+        canvas,
+        Point2D::new(490., 220.),
+        50
+    ));
+    let link = state.editor_ui.prototype.selected.clone().unwrap();
+    let right = Point2D::new(486., 188.);
+    assert_eq!(hint(&state, right), Some("flow.goTarget"));
+    assert!(wire::press_at(&mut state, &scene, canvas, right, 100));
+    state.tick_connection_navigation(225);
+    assert!(state.viewport.pan_x < 0. && state.viewport.pan_x > -4630.);
+    state.tick_connection_navigation(350);
+    assert_eq!((state.viewport.pan_x, state.viewport.pan_y), (-4630., 100.));
+    assert_eq!(
+        state
+            .editor_ui
+            .prototype
+            .navigation
+            .as_ref()
+            .unwrap()
+            .highlight(350),
+        1.
+    );
+    let left = Point2D::new(140., 288.);
+    assert_eq!(hint(&state, left), Some("flow.goSource"));
+    assert!(wire::press_at(&mut state, &scene, canvas, left, 400));
+    state.tick_connection_navigation(650);
+    assert_eq!((state.viewport.pan_x, state.viewport.pan_y), (50., 20.));
+    state.tick_connection_navigation(1500);
+    assert!(state.editor_ui.prototype.navigation.is_none());
+    assert_eq!(state.viewport.zoom, 2.);
+    assert_eq!(state.editor_ui.prototype.selected, Some(link));
+    assert_eq!(state.document_revision(), revision);
+    assert_eq!(state.doc, original);
+    assert!(state.undo());
+    assert!(connections(state.active_children()).is_empty());
+}
+
+#[test]
+fn relations_focus_the_field_and_manual_pan_interrupts_the_animation() {
+    let (mut state, scene, canvas) = editable();
+    state
+        .edit_annotation(&NodeId::new("n2"), &NodeId::new("detail"), None, NOTE)
+        .unwrap();
+    state.clear_selection();
+    state.editor_ui.home.visible = false;
+    state.editor_ui.prototype.selected = connections(state.active_children()).into_iter().next();
+    let find = |state: &EditorState, key| {
+        (60..120)
+            .step_by(6)
+            .find_map(|top| {
+                (160..450).step_by(6).find_map(|left| {
+                    wire::tooltip::hit(state, &scene, canvas, Point2D::new(left as f32, top as f32))
+                        .filter(|(_, name)| *name == key)
+                        .map(|(point, _)| point)
+                })
+            })
+            .unwrap()
+    };
+    let right = find(&state, "flow.goTarget");
+    assert!(wire::press_at(&mut state, &scene, canvas, right, 100));
+    state.viewport.pan_x = 20.;
+    state.tick_connection_navigation(200);
+    assert!(state.editor_ui.prototype.navigation.is_none());
+    assert_eq!(state.viewport.pan_x, 20.);
+    state.editor_ui.reduced_motion = true;
+    let left = find(&state, "flow.goSource");
+    assert!(wire::press_at(&mut state, &scene, canvas, left, 300));
+    assert_eq!((state.viewport.pan_x, state.viewport.pan_y), (330., 200.));
+    state.tick_connection_navigation(1150);
+    assert!(state.editor_ui.prototype.navigation.is_none());
+}
+
 const NOTE: FlowStyle = FlowStyle {
     dashed: true,
     arrow: true,
@@ -110,7 +205,8 @@ fn filtered_links_leave_no_labels_handles_or_hit_targets() {
     for jumps in [true, false] {
         let filter = ConnectionVisibility {
             jumps,
-            notes: !jumps,
+            relationships: !jumps,
+            elements: false,
         };
         for endpoint in [&mut state, &mut viewer] {
             endpoint.editor_ui.set_connection_visibility(filter);
@@ -255,4 +351,54 @@ fn becoming_a_viewer_during_a_drag_or_rename_discards_the_edit() {
     activate(&mut state, CollabUiRole::Viewer);
     state.rename_commit();
     assert_eq!(state.doc, before);
+}
+
+#[test]
+fn prototype_note_filters_limit_rendering_hit_testing_and_creation() {
+    use op_editor_core::prototype::ConnectionVisibility;
+    let (mut state, scene, canvas) = editable();
+    let source = NodeId::new("n2");
+    state.add_element_note(&source, "Required").unwrap();
+    state
+        .edit_annotation(&source, &NodeId::new("end"), None, NOTE)
+        .unwrap();
+    state.clear_selection();
+    let before = state.doc.clone();
+    let pin = Point2D::new(190., 100.);
+    let pencil = Point2D::new(210., 133.);
+    for elements in [true, false] {
+        let mask = ConnectionVisibility {
+            jumps: false,
+            relationships: !elements,
+            elements,
+        };
+        state.editor_ui.set_connection_visibility(mask);
+        let rendered = paint(&state, &scene, None);
+        assert_eq!(
+            rendered.texts.iter().any(|value| value == "Flow"),
+            !elements
+        );
+        assert_eq!(wire::press(&mut state, &scene, canvas, pin), elements);
+        wire::release(&mut state, &scene);
+        state.set_single_selection(source.clone());
+        let hint = wire::tooltip::hit(&state, &scene, canvas, pencil)
+            .unwrap()
+            .1;
+        assert_eq!(
+            hint,
+            if elements {
+                "flow.clickElement"
+            } else {
+                "flow.dragRelationship"
+            }
+        );
+        assert!(wire::press(&mut state, &scene, canvas, pencil));
+        if elements {
+            wire::move_drag(&mut state, 490., 110.);
+        }
+        assert!(wire::release(&mut state, &scene));
+        assert!(state.ui.layer_rename.is_none());
+        assert_eq!(state.doc, before);
+        state.clear_selection();
+    }
 }

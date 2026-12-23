@@ -114,6 +114,9 @@ impl Overlay<'_> {
                 let attached = endpoints.contains(&id)
                     || (kind == "board"
                         && endpoints.iter().any(|key| owners.get(key) == Some(&id)));
+                if attached && link.element_note() {
+                    continue;
+                }
                 let code = if label.is_some_and(|area| intersects(area, rect)) {
                     "label_obstruction"
                 } else if !attached && path.points.windows(2).any(|pair| segment_hits(pair, rect)) {
@@ -142,7 +145,10 @@ impl Overlay<'_> {
                         .any(|pair| segment_hits(pair, label_rect(other, prior.middle, 1.))))
                 {
                     "label_on_path"
-                } else if square(path.end, 10.).contains(prior.end) {
+                } else if !link.element_note()
+                    && !other.element_note()
+                    && square(path.end, 10.).contains(prior.end)
+                {
                     "close_endpoints"
                 } else if crosses(path, prior) {
                     "path_crossing"

@@ -88,10 +88,26 @@ fn prototype_tooltip_handles_and_annotation_controls_follow_the_current_style() 
             }
         }
     }
+    let resize = buttons
+        .iter()
+        .find(|(_, key)| *key == "flow.resizeNote")
+        .unwrap()
+        .0;
+    buttons.retain(|(_, key)| *key != "flow.resizeNote");
+    assert_eq!(label(&state, resize), Some("flow.resizeNote"));
     let names: Vec<_> = buttons.iter().map(|button| button.1).collect();
     assert_eq!(
         names,
-        ["flow.edit", "flow.solid", "flow.dot", "flow.deleteNote"]
+        [
+            "flow.goSource",
+            "flow.goTarget",
+            "flow.edit",
+            "flow.solid",
+            "flow.dot",
+            "flow.expandNote",
+            "flow.copyNote",
+            "flow.deleteNote"
+        ]
     );
     for (point, key) in &buttons {
         state.editor_ui.prototype.hover = Some(op_editor_core::prototype::PrototypeHover {
@@ -108,12 +124,12 @@ fn prototype_tooltip_handles_and_annotation_controls_follow_the_current_style() 
                 && pair[0].1.a == 1.
                 && pair[1].1.a < 1.));
     }
-    assert!(wire::press(&mut state, &scene, canvas, buttons[1].0));
-    assert_eq!(label(&state, buttons[1].0), Some("flow.dashed"));
-    assert!(wire::press(&mut state, &scene, canvas, buttons[2].0));
-    assert_eq!(label(&state, buttons[2].0), Some("flow.arrow"));
+    assert!(wire::press(&mut state, &scene, canvas, buttons[3].0));
+    assert_eq!(label(&state, buttons[3].0), Some("flow.dashed"));
+    assert!(wire::press(&mut state, &scene, canvas, buttons[4].0));
+    assert_eq!(label(&state, buttons[4].0), Some("flow.arrow"));
     state.editor_ui.touch = true;
-    assert_eq!(label(&state, buttons[2].0), None);
+    assert_eq!(label(&state, buttons[4].0), None);
 }
 
 #[test]
@@ -317,8 +333,8 @@ fn toolbar_reset_preserves_jump_and_trash_follows_waypoint_selection() {
     let hint = |state: &EditorState, point| {
         wire::tooltip::hit(state, &scene, canvas, point).map(|(_, key)| key)
     };
-    let trash = Point2D::new(334., 88.);
-    let reset = Point2D::new(306., 88.);
+    let trash = Point2D::new(366., 88.);
+    let reset = Point2D::new(338., 88.);
     assert_eq!(hint(&state, trash), Some("flow.deleteJump"));
     assert!(wire::press_at(
         &mut state,
@@ -333,7 +349,7 @@ fn toolbar_reset_preserves_jump_and_trash_follows_waypoint_selection() {
     assert!(wire::press(&mut state, &scene, canvas, reset));
     assert_eq!(connections(state.active_children()), [original]);
     assert_eq!(
-        hint(&state, Point2D::new(320., 88.)),
+        hint(&state, Point2D::new(352., 88.)),
         Some("flow.deleteJump")
     );
     assert!(state.undo());
@@ -681,4 +697,43 @@ fn replace_tracks_vertical_layout_and_dynamic_actions_do_not_guess_targets() {
     }))
     .unwrap();
     assert!(!has_link(&state));
+}
+
+#[test]
+fn click_annotation_handle_binds_a_note_to_only_the_selected_layer() {
+    let (mut state, scene, canvas) = editable();
+    assert!(wire::press(
+        &mut state,
+        &scene,
+        canvas,
+        Point2D::new(210., 133.)
+    ));
+    assert!(wire::release(&mut state, &scene));
+    assert!(state.rename_append("必填"));
+    let draft = state
+        .ui
+        .layer_rename
+        .as_mut()
+        .unwrap()
+        .note
+        .as_mut()
+        .unwrap();
+    draft.other.set_text("离开时校验\n允许撤销");
+    assert!(state.rename_commit());
+    let saved = serde_json::to_string(&state.doc).unwrap();
+    let mut reopened = EditorState::from_document(jian_ops_schema::load_str(&saved).unwrap().value);
+    let links = connections(reopened.active_children());
+    assert_eq!(links.len(), 1);
+    assert!(links[0].element_note());
+    assert_eq!(links[0].source, NodeId::new("n2"));
+    assert!(
+        matches!(&links[0].kind,LinkKind::Annotation{details,label,..} if details.description=="离开时校验\n允许撤销" && label=="必填")
+    );
+    reopened.set_single_selection(NodeId::new("n2"));
+    assert!(
+        op_editor_core::host_keyboard_transitions::delete_selection_with_history(&mut reopened)
+    );
+    assert!(connections(reopened.active_children()).is_empty());
+    assert!(reopened.undo());
+    assert_eq!(connections(reopened.active_children()), links);
 }

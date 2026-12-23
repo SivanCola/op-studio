@@ -10,7 +10,7 @@ use crate::widgets::top_bar_tooltip::TOOLTIP_DWELL_MS;
 use op_editor_core::editor_ui_state::EditorUiState;
 use op_editor_core::prototype::PrototypeHover;
 
-fn eligible(ui: &EditorUiState) -> bool {
+pub(super) fn eligible(ui: &EditorUiState) -> bool {
     !ui.touch_chrome()
         && !ui.hint_pointer_down
         && !ui.prototype.menu_open
@@ -62,27 +62,27 @@ pub(crate) fn hit(
             if square(center, 12.).contains(point) {
                 return Some((
                     center,
-                    if note {
-                        "flow.dragNote"
-                    } else {
+                    if !note {
                         "flow.dragJump"
+                    } else {
+                        let visible = ui.connection_visibility();
+                        match (visible.relationships, visible.elements) {
+                            (true, true) => "flow.dragNote",
+                            (true, false) => "flow.dragRelationship",
+                            _ => "flow.clickElement",
+                        }
                     },
                 ));
             }
         }
     }
     let link = selected?;
-    if !state
-        .editor_ui
-        .connection_visibility()
-        .shows(link.annotation())
-        || !links.contains(link)
-    {
+    if !state.editor_ui.connection_visibility().shows(link) || !links.contains(link) {
         return None;
     }
     let path = &geometry.route(link)?;
     let scale = super::label_scale(state, geometry.zoom);
-    for (center, icon) in tools(link, path, canvas, scale) {
+    for (center, icon) in tools(state, link, path, canvas, scale) {
         if !square(center, 13.).contains(point) {
             continue;
         }
@@ -94,13 +94,18 @@ pub(crate) fn hit(
                     "flow.dashed"
                 }
             }
-            (LinkKind::Annotation { style, .. }, Icon::ArrowRight) => {
+            (_, Icon::ArrowLeft) => "flow.goSource",
+            (_, Icon::ArrowRight) => "flow.goTarget",
+            (LinkKind::Annotation { style, .. }, Icon::ArrowUpRight) => {
                 if style.arrow {
                     "flow.dot"
                 } else {
                     "flow.arrow"
                 }
             }
+            (_, Icon::Maximize) => "flow.expandNote",
+            (_, Icon::Minimize) => "flow.collapseNote",
+            (_, Icon::Copy) => "flow.copyNote",
             (_, Icon::Pencil) => "flow.edit",
             (_, Icon::RotateCw) => "flow.resetCurve",
             (_, Icon::Trash) if ui.prototype.selected_waypoint.is_some() => "flow.deleteWaypoint",
@@ -109,6 +114,12 @@ pub(crate) fn hit(
             _ => return None,
         };
         return Some((center, label));
+    }
+    if link.annotation()
+        && !link.element_note()
+        && super::labels::edge(super::layout::label_rect(link, path.middle, scale), point)
+    {
+        return Some((point, "flow.resizeNote"));
     }
     if link.annotation() && super::layout::label_rect(link, path.middle, scale).contains(point) {
         return None;
@@ -141,6 +152,7 @@ pub fn update(
         crate::widgets::StatusBar::for_editor(state).connection_hint(rect, point)
     } else {
         hit(state, scene, canvas, point)
+            .or_else(|| super::labels::peek(state, scene, canvas, point, now_ms))
     }
     .map(|(center, label)| PrototypeHover {
         center: (center.x, center.y),
@@ -149,6 +161,9 @@ pub fn update(
             .filter(|hover| hover.label == label && hover.center == (center.x, center.y))
             .map_or(now_ms, |hover| hover.since_ms),
     });
+    if next != previous && next.is_some_and(|hit| hit.label == "flow.peek") {
+        state.editor_ui.prototype.note_scroll = 0;
+    }
     state.editor_ui.prototype.hover = next;
     previous != next
 }
@@ -170,18 +185,32 @@ pub(crate) fn paint(
         return;
     };
     let anchor = square(Point2D::new(hover.center.0, hover.center.1), 13.);
-    let side = if anchor.origin.y - TOOLTIP_HEIGHT - TOOLTIP_ANCHOR_GAP >= canvas.origin.y {
+    let placement = if anchor.origin.y - TOOLTIP_HEIGHT - TOOLTIP_ANCHOR_GAP >= canvas.origin.y {
         TooltipPlacement::Above
     } else {
         TooltipPlacement::Below
     };
+    let title = translate(ui, hover.label);
+    let side = match hover.label {
+        "flow.goSource" => Some(super::Endpoint::Source),
+        "flow.goTarget" => Some(super::Endpoint::Target),
+        _ => None,
+    };
+    let hint = side
+        .and_then(|endpoint| super::navigation::destination_name(state, endpoint))
+        .map(|name| {
+            let text = format!("{title} · {name}");
+            crate::util::ellipsize_to_width(&text, (canvas.size.x - 40.).clamp(60., 380.), |part| {
+                super::text_metrics::measure_chrome(cx.backend, part, 13.)
+            })
+        });
     paint_tooltip(
         cx,
         &theme_for(ui),
         anchor,
-        translate(ui, hover.label),
+        hint.as_deref().unwrap_or(title),
         None,
-        side,
+        placement,
         Some((canvas.origin.x + 4., canvas.origin.x + canvas.size.x - 4.)),
     );
 }

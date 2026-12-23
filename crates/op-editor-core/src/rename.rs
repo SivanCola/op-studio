@@ -31,6 +31,7 @@ impl EditorState {
         }
         let draft = node.base().name.clone().unwrap_or_default();
         self.ui.layer_rename = Some(LayerRenameState {
+            note: None,
             target: LayerContextTarget::Layer(id),
             input: TextInputState::with_text(draft),
         });
@@ -49,6 +50,7 @@ impl EditorState {
         };
         let draft = page.name.clone();
         self.ui.layer_rename = Some(LayerRenameState {
+            note: None,
             target: LayerContextTarget::Page(idx),
             input: TextInputState::with_text(draft),
         });
@@ -112,6 +114,17 @@ impl EditorState {
         let Some(state) = self.ui.layer_rename.take() else {
             return false;
         };
+        if let Some(note) = state.note {
+            if let LayerContextTarget::Layer(id) = state.target {
+                let (title, description) = if note.editing_description {
+                    (note.other.text(), state.input.text())
+                } else {
+                    (state.input.text(), note.other.text())
+                };
+                self.commit_note_text(&id, title, description);
+            }
+            return true;
+        }
         let draft = state.input.text().to_owned();
         if draft.trim().is_empty() {
             return true;
@@ -228,6 +241,7 @@ mod tests {
     fn rename_caret_is_char_based_for_cjk() {
         let mut s = doc();
         s.ui.layer_rename = Some(crate::ui_draft::LayerRenameState {
+            note: None,
             target: crate::ui_draft::LayerContextTarget::Layer(NodeId::new("n1")),
             input: jian_core::text_input::TextInputState::with_text("首页"),
         });

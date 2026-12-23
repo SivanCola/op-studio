@@ -73,6 +73,18 @@ impl WidgetHostNative {
         if let Some(handled) = self.apply_settings_or_home_paste_shared(text) {
             return handled;
         }
+        if let Some(draft) = self.editor_state.ui.layer_rename.as_mut().filter(|draft| {
+            draft
+                .note
+                .as_ref()
+                .is_some_and(|note| note.editing_description)
+        }) {
+            draft
+                .input
+                .insert_str(&text.replace("\r\n", "\n").replace('\r', "\n"), self.now_ms);
+            self.mark_dirty();
+            return true;
+        }
         let mut inserted = false;
         for c in text.chars() {
             if c.is_control() {

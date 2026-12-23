@@ -46,9 +46,12 @@ impl GetScreenshot {
         {
             return Err("Choose exactly one of nodeId, nodeIds or pageId".into());
         }
+        let annotations =
+            flag(args, "includeFlowAnnotations")? || flag(args, "expandFlowAnnotations")?;
         let visibility = ConnectionVisibility {
             jumps: flag(args, "includePrototypeConnections")?,
-            notes: flag(args, "includeFlowAnnotations")?,
+            relationships: annotations,
+            elements: annotations,
         };
         let mut state = self.state.clone();
         let other_scene;
@@ -110,7 +113,7 @@ impl GetScreenshot {
             .filter_map(node_bounds)
             .reduce(merge)
             .ok_or("Empty capture")?;
-        let links = if visibility.jumps || visibility.notes {
+        let links = if visibility != ConnectionVisibility::NONE {
             connections(
                 &state
                     .as_ref()
@@ -128,6 +131,7 @@ impl GetScreenshot {
         }
         let zero = Point2D::new(0., 0.);
         let mut overlay = Overlay::new(nodes, &links, visibility, zero, 1.);
+        overlay.expand_notes(flag(args, "expandFlowAnnotations")?);
         let crop = overlay
             .bounds()
             .map_or(bounds, |extra| merge(bounds, extra));

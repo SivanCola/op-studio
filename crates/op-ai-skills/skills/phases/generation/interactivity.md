@@ -136,10 +136,9 @@ on back controls: `{ "pop": null }`. Routes are expression strings including lit
 `events:{onTap:[{push:'"/details"'}]}`, never `{push:'/details'}`.
 
 `get_prototype_connections` reads links. `set_prototype_connection` adds navigation.
-Use `upsert_flow_annotation` beyond navigation: link related fields or controls
-for data flow, boards for workflow rules. Avoid unrelated anchors.
-Keep existing boards and links. Arrange new boards for flow. New links can use
-one `routing.via` point for clarity.
+`upsert_flow_annotation`: rules, not comments. Use sourceId, label and optional
+description for a control. Add targetId for field data flow or board transitions.
+Keep existing layouts. Arrange new boards for flow. One `routing.via` point can help.
 
 PLACEMENT / CORRECTNESS:
 - Declare state at the lowest common ancestor; document-root state for shared
