@@ -341,3 +341,92 @@ fn patch_node_data_rejects_implicit_subtree_drop_without_explicit_children() {
     assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
     assert!(find_node(s.active_children(), &id("old-child")).is_some());
 }
+
+#[test]
+fn patch_node_data_rejects_nested_icon_font_with_nonempty_children() {
+    let mut s = state_with(vec![frame_with_children("n1", "old-child")]);
+    let before = serde_json::to_value(&s.doc).unwrap();
+
+    // A nested `icon_font` inside the patched children array silently drops
+    // its own `children` field on decode, so a root-level count check alone
+    // would miss the discarded grandchild.
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [{
+                "type": "frame",
+                "id": "wrap",
+                "width": 50,
+                "height": 50,
+                "children": [{
+                    "type": "icon_font",
+                    "id": "icon",
+                    "iconFontName": "star",
+                    "width": 24,
+                    "height": 24,
+                    "children": [{
+                        "type": "rectangle",
+                        "id": "lost-grandchild",
+                        "width": 8,
+                        "height": 8
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+    assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
+
+    // Also refused one level deeper (leaf nested two containers below root).
+    assert!(!s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [{
+                "type": "frame",
+                "id": "outer",
+                "width": 50,
+                "height": 50,
+                "children": [{
+                    "type": "frame",
+                    "id": "inner",
+                    "width": 30,
+                    "height": 30,
+                    "children": [{
+                        "type": "icon_font",
+                        "id": "deep-icon",
+                        "iconFontName": "heart",
+                        "children": [{
+                            "type": "rectangle",
+                            "id": "lost-deep",
+                            "width": 4,
+                            "height": 4
+                        }]
+                    }]
+                }]
+            }]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+    assert_eq!(serde_json::to_value(&s.doc).unwrap(), before);
+
+    // An explicit empty `children` array on a nested icon_font drops nothing
+    // and still applies.
+    assert!(s.apply(EditorCommand::PatchNodeData {
+        node_id: id("n1"),
+        patch_json: serde_json::json!({
+            "children": [{
+                "type": "icon_font",
+                "id": "ok-icon",
+                "iconFontName": "star",
+                "width": 24,
+                "height": 24,
+                "children": []
+            }]
+        })
+        .to_string(),
+        page_id: None,
+    }));
+    assert!(find_node(s.active_children(), &id("ok-icon")).is_some());
+}

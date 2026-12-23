@@ -210,7 +210,8 @@ impl EditorState {
         match children_patch {
             Some(serde_json::Value::Null) => {}
             Some(serde_json::Value::Array(items)) => {
-                if replacement.children().map_or(0, Vec::len) != items.len() {
+                let decoded = replacement.children().map(Vec::as_slice).unwrap_or(&[]);
+                if !children_arrays_preserved(items, decoded) {
                     return false;
                 }
             }
@@ -655,6 +656,25 @@ fn collect_unique_non_empty_ids<'a>(node: &'a PenNode, seen: &mut HashSet<&'a st
         }
     }
     true
+}
+
+/// Every `"children"` array supplied in `items` must survive decoding with
+/// the exact same length at every depth, checked pairwise with the decoded
+/// children. Leaf variants such as `icon_font` silently drop a `children`
+/// field during deserialization, so a root-only length check would let a
+/// nested leaf discard its supplied descendants.
+fn children_arrays_preserved(items: &[serde_json::Value], decoded: &[PenNode]) -> bool {
+    items.len() == decoded.len()
+        && items
+            .iter()
+            .zip(decoded)
+            .all(|(item, child)| match item.get("children") {
+                Some(serde_json::Value::Array(sub_items)) => {
+                    let sub_decoded = child.children().map(Vec::as_slice).unwrap_or(&[]);
+                    children_arrays_preserved(sub_items, sub_decoded)
+                }
+                _ => true,
+            })
 }
 
 /// Collect `node` and all descendant ids into `out` (no duplicate check).
