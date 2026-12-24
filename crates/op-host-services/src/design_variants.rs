@@ -51,6 +51,9 @@ pub fn start_variants<L: LlmClient + Send + 'static>(
     let failure_tx = delta_tx.clone();
     if let Err(err) = thread::Builder::new()
         .name("op-design-variants".into())
+        // Each direction owns an editor snapshot and polls the full design
+        // pipeline. Debug builds can exceed the default 2 MiB worker stack.
+        .stack_size(8 * 1024 * 1024)
         .spawn(move || {
             run_variants_worker(
                 llm,

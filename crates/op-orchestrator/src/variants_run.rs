@@ -178,7 +178,15 @@ pub async fn run_design_variants(
 ) -> Result<RunSummary, OrchestratorError> {
     let jobs = variant_jobs(request, plans, base_state);
     run_variants_with(jobs, sink, on_progress, |job, tap| {
-        run_variant_job(job, tap, llm, abort, providers, indicator_epoch)
+        // Keep the orchestration state machine off the driver's poll stack.
+        Box::pin(run_variant_job(
+            job,
+            tap,
+            llm,
+            abort,
+            providers,
+            indicator_epoch,
+        ))
     })
     .await
 }
