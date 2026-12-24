@@ -767,3 +767,23 @@ fn css_variables_emit_dark_class_block() {
     let dark_block = css.split(".dark").nth(1).expect(".dark block");
     assert!(dark_block.contains("--background: #0f172a;"), "css: {css}");
 }
+
+#[test]
+fn flat_mobile_exports_accumulate_ancestor_origins_without_moving_siblings() {
+    let doc = jian_ops_schema::load_str(
+        r#"{"version":"1.0","children":[
+      {"id":"outer","type":"frame","x":64,"y":51,"children":[
+        {"id":"inner","type":"group","x":-4,"y":4,"children":[
+          {"id":"box","type":"rectangle","x":20,"y":20,"width":100,"height":90}]}]},
+      {"id":"sibling","type":"rectangle","x":1,"y":2,"width":10,"height":10}]}"#,
+    )
+    .unwrap()
+    .value;
+    let flutter = Flutter.generate(&doc);
+    assert!(flutter.contains("Positioned(left: 80, top: 75,"));
+    assert!(flutter.contains("Positioned(left: 1, top: 2,"));
+    assert!(SwiftUi.generate(&doc).contains(".position(x: 130, y: 120)"));
+    assert!(Compose
+        .generate(&doc)
+        .contains("Modifier.offset(x = 80.dp, y = 75.dp)"));
+}

@@ -430,7 +430,7 @@ impl Codegen for Flutter {
         out.push_str("import 'package:flutter/material.dart';\n\n");
         out.push_str("Widget buildPage() {\n  return Stack(children: [\n");
         for n in root_nodes(&doc) {
-            emit_node_flutter(&mut out, n, 2);
+            emit_node_flutter(&mut out, n, 2, (0.0, 0.0));
         }
         out.push_str("  ]);\n}\n");
         out
@@ -474,12 +474,13 @@ fn flutter_color(color: &str) -> String {
     }
 }
 
-fn emit_node_flutter(out: &mut String, node: &PenNode, depth: usize) {
+fn emit_node_flutter(out: &mut String, node: &PenNode, depth: usize, parent: (f64, f64)) {
     if node_hidden(node) {
         return;
     }
     let indent = "  ".repeat(depth);
-    let (x, y) = node_origin(node);
+    let (dx, dy) = node_origin(node);
+    let (x, y) = (parent.0 + dx, parent.1 + dy);
     let (w, h) = node_size(node);
     let inner = if node_is_text(node) {
         let body = node_text(node).unwrap_or_default();
@@ -502,7 +503,7 @@ fn emit_node_flutter(out: &mut String, node: &PenNode, depth: usize) {
         inner
     ));
     for c in node_children(node) {
-        emit_node_flutter(out, c, depth);
+        emit_node_flutter(out, c, depth, (x, y));
     }
 }
 
@@ -522,14 +523,14 @@ impl Codegen for SwiftUi {
         out.push_str("import SwiftUI\n\nstruct Page: View {\n  var body: some View {\n");
         out.push_str("    ZStack {\n");
         for n in root_nodes(&doc) {
-            emit_node_swiftui(&mut out, n, 3);
+            emit_node_swiftui(&mut out, n, 3, (0.0, 0.0));
         }
         out.push_str("    }\n  }\n}\n");
         out
     }
 }
 
-fn emit_node_swiftui(out: &mut String, node: &PenNode, depth: usize) {
+fn emit_node_swiftui(out: &mut String, node: &PenNode, depth: usize, parent: (f64, f64)) {
     if node_hidden(node) {
         return;
     }
@@ -551,7 +552,8 @@ fn emit_node_swiftui(out: &mut String, node: &PenNode, depth: usize) {
             )
         })
         .unwrap_or_default();
-    let (x, y) = node_origin(node);
+    let (dx, dy) = node_origin(node);
+    let (x, y) = (parent.0 + dx, parent.1 + dy);
     let (w, h) = node_size(node);
     let cx = x + w / 2.0;
     let cy = y + h / 2.0;
@@ -563,7 +565,7 @@ fn emit_node_swiftui(out: &mut String, node: &PenNode, depth: usize) {
         fmt_num(cy)
     ));
     for c in node_children(node) {
-        emit_node_swiftui(out, c, depth);
+        emit_node_swiftui(out, c, depth, (x, y));
     }
 }
 
@@ -589,19 +591,20 @@ impl Codegen for Compose {
         out.push_str("import androidx.compose.ui.unit.dp\n\n");
         out.push_str("@Composable\nfun Page() {\n  Box(modifier = Modifier.fillMaxSize()) {\n");
         for n in root_nodes(&doc) {
-            emit_node_compose(&mut out, n, 2);
+            emit_node_compose(&mut out, n, 2, (0.0, 0.0));
         }
         out.push_str("  }\n}\n");
         out
     }
 }
 
-fn emit_node_compose(out: &mut String, node: &PenNode, depth: usize) {
+fn emit_node_compose(out: &mut String, node: &PenNode, depth: usize, parent: (f64, f64)) {
     if node_hidden(node) {
         return;
     }
     let indent = "  ".repeat(depth);
-    let (x, y) = node_origin(node);
+    let (dx, dy) = node_origin(node);
+    let (x, y) = (parent.0 + dx, parent.1 + dy);
     let (w, h) = node_size(node);
     if node_is_text(node) {
         let body = node_text(node).unwrap_or_default();
@@ -635,7 +638,7 @@ fn emit_node_compose(out: &mut String, node: &PenNode, depth: usize) {
         ));
     }
     for c in node_children(node) {
-        emit_node_compose(out, c, depth);
+        emit_node_compose(out, c, depth, (x, y));
     }
 }
 
