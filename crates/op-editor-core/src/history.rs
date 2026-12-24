@@ -92,6 +92,26 @@ pub struct History {
     pub future: VecDeque<EditorSnapshot>,
 }
 
+/// Tamper-proof token naming a specific position on an [`EditorState`]'s
+/// undo stack. Captured via [`EditorState::undo_history_token`] and checked
+/// atomically by `EditorCommand::UndoDiscardingRedo` right before undoing.
+///
+/// Every component is monotonic (never rolled back by `undo` / `restore` /
+/// batch rollback), so an intervening edit+undo or same-label edit cannot
+/// forge a match (ABA-safe):
+/// - `document_generation` bumps on every `replace_document*` (open / revert / sync).
+/// - `push_count` counts every `history_push_past` call and never decreases.
+/// - `revision_counter` is the monotonic allocator behind `revision` (unlike
+///   `revision` itself, `restore` never rewrites it).
+/// - `past_len` catches the batch entry itself already having been undone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UndoHistoryToken {
+    document_generation: u64,
+    push_count: u64,
+    revision_counter: u64,
+    past_len: usize,
+}
+
 impl History {
     /// An empty history — no undo, no redo.
     pub fn new() -> Self {
@@ -272,11 +292,29 @@ impl EditorState {
         true
     }
 
+    /// Capture the current undo-stack position for a guarded
+    /// [`Self::undo_discarding_redo`].
+    pub fn undo_history_token(&self) -> UndoHistoryToken {
+        UndoHistoryToken {
+            document_generation: self.document_generation,
+            push_count: self.history_push_count,
+            revision_counter: self.revision_counter,
+            past_len: self.history.past.len(),
+        }
+    }
+
     /// Undo the last change WITHOUT pushing the current state onto the redo
     /// stack. Used to discard an in-flight batch that was cancelled right
-    /// after apply so `Redo` cannot resurrect canceled work. Returns false
-    /// when the undo stack is empty (leaving history untouched).
-    pub fn undo_discarding_redo(&mut self) -> bool {
+    /// after apply so `Redo` cannot resurrect canceled work. When `expected`
+    /// is `Some`, verifies it against the live state atomically immediately
+    /// before popping; returns false (leaving history and document untouched)
+    /// when it mismatches or the undo stack is empty.
+    pub fn undo_discarding_redo(&mut self, expected: Option<UndoHistoryToken>) -> bool {
+        if let Some(expected) = expected {
+            if self.undo_history_token() != expected {
+                return false;
+            }
+        }
         let Some(previous) = self.history.past.pop_back() else {
             return false;
         };
@@ -310,7 +348,7 @@ mod tests {
     #[test]
     fn undo_discarding_redo_reverts_last_edit_without_leaving_redo() {
         let mut state = EditorState::new();
-        assert!(!state.apply(crate::EditorCommand::UndoDiscardingRedo));
+        assert!(!state.apply(crate::EditorCommand::UndoDiscardingRedo { expected: None }));
 
         let node = serde_json::from_value(serde_json::json!({
             "type": "frame",
@@ -328,7 +366,10 @@ mod tests {
         assert_eq!(state.active_children().len(), 1);
         assert!(state.history.can_undo());
 
-        assert!(state.apply(crate::EditorCommand::UndoDiscardingRedo));
+        let token = state.undo_history_token();
+        assert!(state.apply(crate::EditorCommand::UndoDiscardingRedo {
+            expected: Some(token)
+        }));
         assert!(state.active_children().is_empty());
         assert!(!state.history.can_undo());
         assert!(!state.history.can_redo());
@@ -337,7 +378,43 @@ mod tests {
 
         // Must be rejected inside an atomic Batch like plain Undo/Redo.
         assert!(!state.apply(crate::EditorCommand::Batch {
-            commands: vec![crate::EditorCommand::UndoDiscardingRedo],
+            commands: vec![crate::EditorCommand::UndoDiscardingRedo { expected: None }],
         }));
+    }
+
+    fn insert_frame(state: &mut EditorState, id: &str) -> bool {
+        let node = serde_json::from_value(serde_json::json!({
+            "type": "frame",
+            "id": id,
+            "name": id,
+            "width": 100,
+            "height": 100
+        }))
+        .expect("valid frame");
+        state.apply(crate::EditorCommand::InsertSubtree {
+            nodes: vec![node],
+            parent_id: NodeId::NONE,
+            page_id: None,
+        })
+    }
+
+    #[test]
+    fn guarded_undo_discarding_redo_succeeds_when_top_matches() {
+        let mut state = EditorState::new();
+        assert!(insert_frame(&mut state, "user-earlier"));
+        let token_before_batch = state.undo_history_token();
+        assert!(insert_frame(&mut state, "batch"));
+        let token_after_batch = state.undo_history_token();
+
+        assert_ne!(token_before_batch, token_after_batch);
+        assert!(state.apply(crate::EditorCommand::UndoDiscardingRedo {
+            expected: Some(token_after_batch)
+        }));
+        let names: Vec<String> = state
+            .active_children()
+            .iter()
+            .map(|n| crate::PenNodeExt::base(n).name.clone().unwrap_or_default())
+            .collect();
+        assert_eq!(names, vec!["user-earlier".to_string()]);
     }
 }

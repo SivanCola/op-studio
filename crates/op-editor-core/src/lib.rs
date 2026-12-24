@@ -459,7 +459,7 @@ pub use fills::{
 };
 pub use geometry::{aggregate_bounds, own_bounds, union_aggregate_bounds, DocRect};
 pub use git_button_state::GitButton;
-pub use history::{EditorSnapshot, History, HISTORY_CAP};
+pub use history::{EditorSnapshot, History, UndoHistoryToken, HISTORY_CAP};
 pub use history_snapshot::{SharedComponents, SharedDoc};
 pub use hoist_app_state::{hoist_app_state, UNPLANNED_APP_STATE_IDX};
 pub use hosted_model_catalog::{

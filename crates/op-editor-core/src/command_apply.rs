@@ -721,7 +721,7 @@ impl EditorState {
             }
             EditorCommand::Undo => self.undo(),
             EditorCommand::Redo => self.redo(),
-            EditorCommand::UndoDiscardingRedo => self.undo_discarding_redo(),
+            EditorCommand::UndoDiscardingRedo { expected } => self.undo_discarding_redo(expected),
             // --- Component commands -------------------------------
             EditorCommand::InstantiateComponent { component_id } => self
                 .instantiate_component_with_allocator(&component_id, allocator)?

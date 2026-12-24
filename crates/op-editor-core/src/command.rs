@@ -535,8 +535,13 @@ pub enum EditorCommand {
     Redo,
     /// Undo the last change and drop it instead of pushing it onto the redo
     /// stack. Intended for rolling back a batch cancelled right after apply
-    /// so `Redo` cannot resurrect canceled work.
-    UndoDiscardingRedo,
+    /// so `Redo` cannot resurrect canceled work. `expected` carries a token
+    /// captured after that batch committed; when present it is verified
+    /// atomically on the live state right before popping so an intervening
+    /// user edit is never discarded.
+    UndoDiscardingRedo {
+        expected: Option<crate::UndoHistoryToken>,
+    },
     /// Duplicate the selection + select the clone.
     DuplicateSelected {
         offset_px: i32,
