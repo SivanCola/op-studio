@@ -79,7 +79,7 @@ impl McpLiveServer {
         let ids_before = (tool_name == "batch_design")
             .then(|| crate::design_agent_tools::collect_active_node_ids(state));
         let repair_scope = crate::mcp_serve::mobile_repair_scope(&tool_name, state);
-        let applied = state.apply(cmd);
+        let applied = crate::mcp_serve::apply_tool_edit(state, cmd);
         let repaired =
             applied && crate::mcp_serve::run_write_repairs_after_apply(state, &repair_scope);
         let kept = editor.close(edit);

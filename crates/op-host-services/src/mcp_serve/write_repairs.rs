@@ -5,6 +5,30 @@ use std::collections::HashSet;
 
 use op_editor_core::{EditorState, PenNodeExt};
 
+/// A single MCP request is an edit boundary. Raw CRUD commands only bump
+/// the revision so callers can compose them into a transaction. Give those
+/// commands the same undo boundary as a subtree insertion at the host edge.
+pub(crate) fn apply_tool_edit(state: &mut EditorState, cmd: op_editor_core::EditorCommand) -> bool {
+    use op_editor_core::EditorCommand as C;
+    match cmd {
+        C::InsertNode { .. }
+        | C::UpdateNode { .. }
+        | C::PatchNodeData { .. }
+        | C::MoveNode { .. }
+        | C::CopyNode { .. }
+        | C::DeleteNode { .. }
+        | C::ReplaceNode { .. }
+        | C::ReplaceSubtree { .. }
+        | C::BatchInsert { .. }
+        | C::AddPage { .. }
+        | C::RenamePage { .. }
+        | C::DeletePage { .. }
+        | C::DuplicatePage { .. }
+        | C::ReorderPage { .. } => state.with_history_group(|state| state.apply(cmd)),
+        _ => state.apply(cmd),
+    }
+}
+
 /// Which top-level screens a write may bring to the canonical mobile shape
 /// (status bar, viewport height).
 ///
@@ -152,4 +176,55 @@ mod tests {
         run_write_repairs_after_apply(&mut state, &scope);
         assert_ne!(first_child_name(&state).as_deref(), Some("Nav"));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn standalone_edits_preserve_undo_boundaries_and_invalidate_stale_redo() {
+    use op_editor_core::{EditorCommand as C, NodeId};
+    let mut state = EditorState::from_document(
+        jian_ops_schema::load_str(
+            r#"{"version":"1.0","children":[{"type":"rectangle","id":"box","name":"Blue"}]}"#,
+        )
+        .unwrap()
+        .value,
+    );
+    let rename = |id: &str, label: &str| C::UpdateNode {
+        node_id: NodeId::new(id),
+        name: Some(label.into()),
+        x: None,
+        y: None,
+        width: None,
+        height: None,
+        fill_hex: None,
+        page_id: None,
+    };
+    assert!(apply_tool_edit(&mut state, rename("box", "Second")));
+    assert!(apply_tool_edit(
+        &mut state,
+        C::DeleteNode {
+            node_id: NodeId::new("box"),
+            page_id: None
+        }
+    ));
+    assert!(apply_tool_edit(&mut state, C::Undo));
+    assert_eq!(
+        state.active_children()[0].base().name.as_deref(),
+        Some("Second")
+    );
+    assert!(!apply_tool_edit(&mut state, rename("missing", "none")));
+    assert!(state.history.can_redo());
+    assert!(apply_tool_edit(&mut state, rename("box", "Third")));
+    assert!(!apply_tool_edit(&mut state, C::Redo));
+    assert_eq!(
+        state.active_children()[0].base().name.as_deref(),
+        Some("Third")
+    );
+    assert!(apply_tool_edit(&mut state, C::Undo));
+    assert!(apply_tool_edit(&mut state, C::Undo));
+    assert!(!state.history.can_undo());
+    assert_eq!(
+        state.active_children()[0].base().name.as_deref(),
+        Some("Blue")
+    );
 }

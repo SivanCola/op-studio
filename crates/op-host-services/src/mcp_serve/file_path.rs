@@ -37,7 +37,7 @@ pub fn process_message_for_file_path_arg(
         profile,
         |tool_name, state, cmd| {
             let repair_scope = super::mobile_repair_scope(tool_name, state);
-            if !state.apply(cmd.clone()) {
+            if !super::apply_tool_edit(state, cmd.clone()) {
                 return false;
             }
             super::run_write_repairs_after_apply(state, &repair_scope);

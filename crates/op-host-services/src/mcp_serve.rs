@@ -106,7 +106,9 @@ fn save_editor_state(state: &EditorState, path: &Path) -> Result<(), McpServeErr
 }
 
 mod write_repairs;
-pub(crate) use write_repairs::{mobile_repair_scope, run_write_repairs_after_apply};
+pub(crate) use write_repairs::{
+    apply_tool_edit, mobile_repair_scope, run_write_repairs_after_apply,
+};
 
 /// Process one JSON-RPC message line against the editor state.
 #[cfg(test)]
@@ -150,7 +152,7 @@ fn process_message_with_auto_finalize(
             // discipline; `false` means the command rejected and the
             // document was NOT changed.
             let repair_scope = mobile_repair_scope(tool, state);
-            if !state.apply(cmd.clone()) {
+            if !apply_tool_edit(state, cmd.clone()) {
                 apply_rejected = true;
                 return false;
             }
