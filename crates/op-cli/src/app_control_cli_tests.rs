@@ -86,3 +86,17 @@ fn config_store_paths_keep_live_port_and_session_names() {
         root.join("cli-session.op")
     );
 }
+
+#[test]
+fn stop_respects_the_pinned_endpoint_even_when_a_live_window_exists() {
+    let candidates = [51734, 37944];
+    let target = |port| {
+        candidates
+            .into_iter()
+            .find(|&p| super::stop_matches(port, p))
+    };
+    assert_eq!(target(None), Some(51734));
+    assert_eq!(target(Some(51734)), Some(51734));
+    assert_eq!(target(Some(37944)), Some(37944));
+    assert_eq!(target(Some(37945)), None);
+}

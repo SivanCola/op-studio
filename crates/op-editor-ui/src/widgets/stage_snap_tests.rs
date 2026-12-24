@@ -32,6 +32,30 @@ fn panel_model() -> Model3d {
 }
 
 #[test]
+fn model3d_ruler_fit_preserves_orthographic_target_and_restores_framing() {
+    let mut spec = panel_model();
+    let target = Vec3::new(23., 17., 4.);
+    spec.camera_target = Some(target.to_array());
+    spec.orthographic_height = Some(120.);
+    spec.zoom = 2.;
+    for p in &mut spec.parts {
+        p.at = (Vec3::from(p.at) + target).to_array();
+    }
+    let (mut state, full) = setup(spec);
+    let original = view(&state, full).1.camera;
+    assert_eq!(original.orthographic_height, Some(60.));
+    toggle(&mut state, full, 3);
+    let (_, scene, r) = view(&state, full);
+    assert_eq!(scene.camera.target, target);
+    let span = scene.camera.orthographic_height.unwrap();
+    assert!((8.0..16.0).contains(&span), "{span}");
+    let p = scene.camera.project(r, target).unwrap();
+    assert!(p.distance(r.origin + r.size * 0.5) < 0.01);
+    toggle(&mut state, full, 3);
+    assert_eq!(view(&state, full).1.camera, original);
+}
+
+#[test]
 fn model3d_snap_panel_matches_nominal_hole_spacing_and_full_edges() {
     let (mut state, full) = setup(panel_model());
     let before = serde_json::to_vec(&state.doc).unwrap();

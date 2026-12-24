@@ -185,13 +185,14 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Mesh3d, &'static str> {
     let [u, v, r, g, b, shade, strand] = std::array::from_fn(|_| planes.bytes(n));
     let [first, second, third] = std::array::from_fn(|_| planes.words(faces));
     let axis = |v: u16| (f32::from(v as i16) / (2. * HALF)).max(-0.5);
-    let indices = (0..faces)
+    let indices: Vec<u32> = (0..faces)
         .flat_map(|i| {
             let a = first[i];
             [a, a.wrapping_add(second[i]), a.wrapping_add(third[i])].map(u32::from)
         })
         .collect();
-    Mesh3d::new(
+    let ribbons = strand.iter().all(|v| *v != 0) && paired_ribbons(n, &indices);
+    let mesh = Mesh3d::new(
         (0..n)
             .map(|i| [axis(x[i]), axis(y[i]), axis(z[i])])
             .collect(),
@@ -203,7 +204,35 @@ pub(super) fn decode(bytes: &[u8]) -> Result<Mesh3d, &'static str> {
             .collect(),
     )?
     .with_occlusion(shade.into_iter().map(|v| f32::from(v) / 255.).collect())?
-    .with_colors((0..n).map(|i| [r[i], g[i], b[i], strand[i]]).collect())
+    .with_colors((0..n).map(|i| [r[i], g[i], b[i], strand[i]]).collect())?;
+    if ribbons {
+        // The U derivative runs along the ribbon. The two vertices at
+        // each station have distinct V, even when scattered in 3D.
+        mesh.with_uvs((0..n).map(|i| [(i / 2) as f32, (i % 2) as f32]).collect())
+    } else {
+        Ok(mesh)
+    }
+}
+
+// Only infer a tangent on an unambiguous paired strip. Do not invent
+// UVs for sculpted fur shells or arbitrary painted triangle soups.
+fn paired_ribbons(n: usize, indices: &[u32]) -> bool {
+    n.is_multiple_of(2)
+        && !indices.is_empty()
+        && indices.len().is_multiple_of(6)
+        && indices.chunks_exact(6).all(|pair| {
+            let start = *pair.iter().min().unwrap();
+            if !start.is_multiple_of(2) || start as usize + 3 >= n {
+                return false;
+            }
+            let mut a = [pair[0], pair[1], pair[2]];
+            let mut b = [pair[3], pair[4], pair[5]];
+            a.sort_unstable();
+            b.sort_unstable();
+            let l = [start, start + 1, start + 2];
+            let r = [start + 1, start + 2, start + 3];
+            (a == l && b == r) || (a == r && b == l)
+        })
 }
 
 #[cfg(test)]
@@ -212,6 +241,31 @@ mod tests {
     use crate::model3d::Model3d;
     use serde_json::json;
 
+    #[test]
+    fn painted_strand_tangents_require_valid_pairing() {
+        let ribbon = [1, 2, 0, 3, 2, 1];
+        assert!(paired_ribbons(4, &ribbon));
+        assert!(!paired_ribbons(3, &ribbon));
+        assert!(!paired_ribbons(4, &[0, 1, 2, 0, 1, 2]));
+        assert!(!paired_ribbons(4, &[0, 1, 2]));
+        for strands in [false, true] {
+            let layer: crate::model_surface::Surface = serde_json::from_value(json!({
+                "vertices":[[-0.5,-0.5,0.],[-0.5,0.5,0.],[0.5,-0.5,0.],[0.5,0.5,0.]],
+                "faces":[[1,2,0],[3,2,1]],
+                "colors":vec![[25,23,20];4],
+                "strands":strands
+            }))
+            .unwrap();
+            assert_eq!(layer.mesh.has_strands(), strands);
+            assert_eq!(layer.mesh.uvs().is_some(), strands);
+            if strands {
+                assert_eq!(
+                    layer.mesh.uvs().unwrap(),
+                    &[[0., 0.], [0., 1.], [1., 0.], [1., 1.]]
+                )
+            }
+        }
+    }
     fn leaf() -> serde_json::Value {
         json!({"parts":[{"id":"leaf","kind":"box","smooth":60,"surface":{
             "vertices":[[-0.5,-0.5,0.],[0.5,-0.5,0.1],[0.,0.5,-0.25]],

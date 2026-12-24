@@ -272,16 +272,20 @@ impl Stage {
         let mut spec = state.stage_spec()?;
         let ui = &state.editor_ui.stage;
         spec.zoom = if let Some(offset) = ui.ruler_fit {
-            // A physical 80 mm panel is just eight stage units wide. Fit its
-            // bounding sphere locally, independent of the serialized zoom cap.
-            let radius = model3d::radius(&spec).max(1.);
-            432. * 18_f32.to_radians().tan()
-                * (spec.fov.to_radians() * 0.5).cos()
-                * 0.85
-                * offset.exp()
-                / radius
+            // Fit the bounding sphere independently of the serialized zoom cap.
+            // A parallel projection uses its physical span, not the lens angle.
+            let half_span = match spec.orthographic_height {
+                Some(height) => height * 0.5,
+                None => 432. * 18_f32.to_radians().tan() * (spec.fov.to_radians() * 0.5).cos(),
+            };
+            half_span * 0.85 * offset.exp() / model3d::radius(&spec).max(1.)
         } else {
-            (spec.zoom * 0.86 * ui.wheel_zoom.exp()).clamp(0.05, 4.)
+            let inset = if spec.orthographic_height.is_some() {
+                1.
+            } else {
+                0.86
+            };
+            (spec.zoom * inset * ui.wheel_zoom.exp()).clamp(0.05, 4.)
         };
         let transport = rig::transport(state, &spec);
         Some(Self {
@@ -331,9 +335,7 @@ impl Stage {
                     let rot = [Quat::IDENTITY, rx, rxy][axis];
                     let a = rot * XYZ[(axis + 1) % 3];
                     let b = rot * XYZ[(axis + 2) % 3];
-                    let span = 2.
-                        * (c.fov_y * 0.5).tan()
-                        * (center - c.eye).dot((c.target - c.eye).normalize());
+                    let span = c.vertical_span_at(center);
                     let length = radius * span / r.size.y;
                     let points = (0..=72)
                         .map(|i| {

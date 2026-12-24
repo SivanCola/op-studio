@@ -129,6 +129,7 @@ fn camera(m: &Model, cad: &CadSession, r: Rect) -> Camera3d {
         up,
         target: Vec3::ZERO,
         fov_y: fov,
+        orthographic_height: None,
         near: dist * 0.001,
         far: dist + half.length() * 2.,
     }

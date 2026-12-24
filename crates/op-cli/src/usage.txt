@@ -15,7 +15,7 @@ COMMON COMMANDS:
                                            --host 0.0.0.0 binds for LAN/Docker
   op start --headless [--file path.op]     run the windowless file-backed MCP server
                                            (CI / display-less agents)
-  op stop                                  stop the running editor / MCP server
+  op [--port N] stop                       stop the editor / MCP server on the selected port
   op install [--target T]                  install openpencil-skill for AI agents
   op uninstall [--target T]                uninstall openpencil-skill
   op skill:export <skill> [--out DIR]       export embedded skill as DIR/<skill>/SKILL.md

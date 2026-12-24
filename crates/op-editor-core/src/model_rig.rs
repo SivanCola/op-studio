@@ -7,6 +7,9 @@ use std::collections::HashSet;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rig {
+    /// Opt into dual quaternion blending for rigid palettes.
+    #[serde(default, skip_serializing_if = "super::off")]
+    pub preserve_volume: bool,
     pub bones: Vec<Bone>,
     pub clips: Vec<Clip>,
     #[serde(default)]

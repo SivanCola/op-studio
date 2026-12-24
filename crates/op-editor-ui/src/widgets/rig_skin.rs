@@ -22,12 +22,14 @@ struct Cached {
 /// The latest deformation. A paused rig is painted again for every hover and
 /// camera move; reusing its meshes also spares uploading them to the GPU.
 struct Posed {
+    bind_frame: Option<Mat4>,
     normals: Option<usize>,
     palette: Vec<Mat4>,
     mesh: Mesh3d,
 }
 /// One object waiting to be deformed.
 struct Job {
+    bind_frame: Option<Mat4>,
     object: usize,
     source: Mesh3d,
     weights: Arc<[VertexWeights]>,
@@ -112,6 +114,7 @@ pub(in crate::widgets) fn apply_at(
                 .find(|h| Arc::ptr_eq(&h.weights, &job.weights))
             {
                 entry.posed = Some(Posed {
+                    bind_frame: job.bind_frame,
                     normals: normals_key(&job.source),
                     palette: job.palette,
                     mesh,
@@ -131,13 +134,19 @@ fn prepare(
     target: Target,
 ) -> Option<Job> {
     let (weights, binding) = weights(obj, skin, rig);
-    let inv = obj.transform.inverse();
-    let palette: Vec<_> = pose
-        .matrices
-        .iter()
-        .map(|&m| inv * m * obj.transform)
-        .collect();
-    if target == Target::Viewport {
+    // Blend rigid poses before applying the often nonuniform part size.
+    let bind_frame = rig.preserve_volume.then_some(obj.transform);
+    let palette: Vec<_> = if rig.preserve_volume {
+        pose.matrices.clone()
+    } else {
+        let inv = obj.transform.inverse();
+        pose.matrices
+            .iter()
+            .map(|&m| inv * m * obj.transform)
+            .collect()
+    };
+    // The viewport shader blends matrices; preserve-volume poses use the CPU.
+    if target == Target::Viewport && !rig.preserve_volume {
         let mut preview = obj.mesh.clone();
         if preview.reuse_skin(&binding).is_ok() && preview.pose_skin(&palette).is_ok() {
             obj.mesh = preview;
@@ -148,7 +157,9 @@ fn prepare(
         let cache = cell.borrow();
         let entry = cache.iter().find(|h| Arc::ptr_eq(&h.weights, &weights))?;
         let posed = entry.posed.as_ref()?;
-        (posed.normals == normals_key(&obj.mesh) && posed.palette == palette)
+        (posed.bind_frame == bind_frame
+            && posed.normals == normals_key(&obj.mesh)
+            && posed.palette == palette)
             .then(|| obj.mesh.in_pose_of(&posed.mesh))
     });
     if let Some(mesh) = reused {
@@ -156,6 +167,7 @@ fn prepare(
         return None;
     }
     Some(Job {
+        bind_frame,
         object,
         source: obj.mesh.clone(),
         weights,
@@ -165,7 +177,14 @@ fn prepare(
 fn skin_all(jobs: Vec<Job>) -> Vec<(Job, Mesh3d)> {
     jobs.into_iter()
         .filter_map(|job| {
-            let mesh = job.source.skinned(&job.weights, &job.palette).ok()?;
+            let mesh = match job.bind_frame {
+                Some(frame) => {
+                    job.source
+                        .skinned_preserving_volume(&job.weights, &job.palette, frame)
+                }
+                None => job.source.skinned(&job.weights, &job.palette),
+            }
+            .ok()?;
             Some((job, mesh))
         })
         .collect()

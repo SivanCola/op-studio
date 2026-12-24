@@ -106,7 +106,7 @@ fn run(args: &[String]) -> Result<String, CliError> {
             web,
             host.as_deref(),
         )?,
-        Command::StopMcp => app_control_cli::run_stop()?,
+        Command::StopMcp => app_control_cli::run_stop(port_explicit.then_some(port))?,
         Command::SkillExport { name, out_dir } => {
             skill_export_cli::run_export(&name, out_dir.as_deref())?
         }

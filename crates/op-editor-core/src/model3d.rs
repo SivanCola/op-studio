@@ -19,6 +19,11 @@ pub use op_util::MODEL_3D_PREFIX as PREFIX;
 pub const MAX_PARTS: usize = 256;
 /// World-space scale used by both the stage ruler and GLB export.
 pub const STAGE_UNITS_PER_METER: f32 = 100.;
+/// Count every surface instance, including hidden parts, before constructing a stage.
+pub const MAX_CUSTOM_TRIANGLES: usize = 1_600_000;
+/// Multiple directional surfaces share one stage limit. Keep their per-mesh
+/// decompression and total triangle limits independent of the JSON size.
+pub const MAX_SCENE_BYTES: usize = 32 * 1024 * 1024;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum StageTool {
     #[default]
@@ -227,6 +232,12 @@ pub struct Model3d {
     #[serde(skip_serializing_if = "off")]
     pub softbox: bool,
     pub fov: f32,
+    /// Vertical span in stage units at zoom 1. Unset for perspective.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub orthographic_height: Option<f32>,
+    /// World-space centre of the orbit. Does not move or reparent parts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub camera_target: Option<[f32; 3]>,
     pub fill_light: f32,
 }
 // The serialized value, never a node id, identifies the decoded mesh.
@@ -253,6 +264,8 @@ impl Default for Model3d {
             shadows: false,
             softbox: false,
             fov: 36.,
+            orthographic_height: None,
+            camera_target: None,
             fill_light: 0.65,
         }
     }
@@ -300,6 +313,18 @@ impl Model3d {
         {
             return Err("invalid 3D view: pitch -85..85, zoom 0.1..4".into());
         }
+        if self
+            .orthographic_height
+            .is_some_and(|h| !(0.01..=100_000.).contains(&h))
+        {
+            return Err("expected orthographic_height in 0.01..100000 or null".into());
+        }
+        if self
+            .camera_target
+            .is_some_and(|p| p.iter().any(|v| !(-100_000.0..=100_000.).contains(v)))
+        {
+            return Err("expected camera_target coordinates in -100000..100000 or null".into());
+        }
         if !(6.0..=100.).contains(&self.fov) || !(0.0..=1.).contains(&self.fill_light) {
             return Err("expected FOV 6..100 degrees and fill light 0..1".into());
         }
@@ -315,8 +340,12 @@ impl Model3d {
             if let Some(surface) = &p.surface {
                 triangles += surface.mesh.indices().len() / 3;
             }
-            if triangles > 1_200_000 || p.group.len() > 96 || p.group.chars().any(char::is_control)
-            {
+            if triangles > MAX_CUSTOM_TRIANGLES {
+                return Err(format!(
+                    "3D stage exceeds {MAX_CUSTOM_TRIANGLES} custom triangles"
+                ));
+            }
+            if p.group.len() > 96 || p.group.chars().any(char::is_control) {
                 return Err("surface or group limit exceeded".into());
             }
             if p.id.trim().is_empty()
@@ -360,8 +389,8 @@ impl Model3d {
         Ok(())
     }
     pub fn parse(raw: &str) -> Result<Self, String> {
-        if raw.len() > 24 * 1024 * 1024 {
-            return Err("3D scene exceeds 24 MiB".into());
+        if raw.len() > MAX_SCENE_BYTES {
+            return Err("3D scene exceeds 32 MiB".into());
         }
         // The inspector, stage, layers and pointer handlers all sample the same
         // scene. Reuse its decoded model but never key this by an ambiguous id.
@@ -391,21 +420,20 @@ impl Model3d {
     }
     pub fn encode(&self) -> Result<String, String> {
         self.validate()?;
-        const MAX_BYTES: usize = 24 * 1024 * 1024;
         let surfaces: usize = self
             .parts
             .iter()
             .filter_map(|p| p.surface.as_ref())
             .map(|s| s.encoded_len())
             .sum();
-        if surfaces > MAX_BYTES {
-            return Err("3D scene exceeds 24 MiB".into());
+        if surfaces > MAX_SCENE_BYTES {
+            return Err("3D scene exceeds 32 MiB".into());
         }
         let mut bytes = Vec::with_capacity(surfaces + self.parts.len() * 512 + PREFIX.len());
         bytes.extend_from_slice(PREFIX.as_bytes());
         serde_json::to_writer(&mut bytes, self).map_err(|e| e.to_string())?;
-        if bytes.len() - PREFIX.len() > MAX_BYTES {
-            return Err("3D scene exceeds 24 MiB".into());
+        if bytes.len() - PREFIX.len() > MAX_SCENE_BYTES {
+            return Err("3D scene exceeds 32 MiB".into());
         }
         String::from_utf8(bytes).map_err(|e| e.to_string())
     }
