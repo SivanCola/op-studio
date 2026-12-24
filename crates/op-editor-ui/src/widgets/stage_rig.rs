@@ -54,7 +54,7 @@ pub(super) fn scene(stage: &Stage, r: Rect, time: f32) -> Scene3d {
         model3d::capture_pose(r, clip)
     });
     if show_capture {
-        model3d::apply_capture(spec, &mut scene, time);
+        model3d::apply_capture(spec, &mut scene, time, model3d::rig_skin::Target::Viewport);
     }
     if let (Some(p), Some(rig)) = (&stage.transport, &stage.spec.rig) {
         use model3d::rig_skin::{self, Target};

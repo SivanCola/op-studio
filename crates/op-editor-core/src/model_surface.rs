@@ -78,6 +78,31 @@ impl Surface {
         self.radiance.as_ref()?.sample(yaw, pitch, light, fill)
     }
 
+    /// Keep the capture resident across camera and transform edits. A fiber
+    /// coat may change vertex count, in which case the base map no longer fits.
+    pub fn viewport_radiance(
+        &self,
+        mesh: &Mesh3d,
+        yaw: f32,
+        pitch: f32,
+        light: f32,
+        fill: f32,
+    ) -> Option<Mesh3d> {
+        let capture = self.radiance.as_ref()?;
+        if mesh.positions().len() != self.mesh.positions().len() {
+            return None;
+        }
+        let (first, fraction, weight) = capture.blend(yaw, pitch, light, fill)?;
+        mesh.clone()
+            .with_radiance_views(
+                capture.bytes.clone(),
+                first,
+                fraction,
+                f32::from(weight) / 255.,
+            )
+            .ok()
+    }
+
     pub fn prototype(relief: bool) -> Self {
         Self::load(Source::Sculpt(Sculpt::prototype(relief)))
             .expect("checked built-in sculpt template")

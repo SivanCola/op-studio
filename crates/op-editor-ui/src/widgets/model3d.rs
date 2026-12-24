@@ -152,7 +152,7 @@ pub fn render_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
 fn posed_scene(spec: &Model3d, aspect: f32, seconds: f32, target: rig_skin::Target) -> Scene3d {
     let mut stage = bind_scene(spec, aspect, seconds);
     if spec.rig.as_ref().is_none_or(|r| capture_pose(r, r.active)) {
-        apply_capture(spec, &mut stage, seconds);
+        apply_capture(spec, &mut stage, seconds, target);
     }
     rig_skin::apply(spec, &mut stage.objects, seconds, target);
     stage
@@ -180,7 +180,12 @@ pub(super) fn capture_pose(rig: &op_editor_core::model3d::Rig, clip: usize) -> b
 
 // Only apply view-dependent data in the viewport. A GLB export of the
 // bind pose must keep relightable materials, independent of the camera.
-pub(super) fn apply_capture(spec: &Model3d, stage: &mut Scene3d, seconds: f32) {
+pub(super) fn apply_capture(
+    spec: &Model3d,
+    stage: &mut Scene3d,
+    seconds: f32,
+    target: rig_skin::Target,
+) {
     if spec.orthographic_height.is_none() || !spec.softbox || spec.shadows {
         return;
     }
@@ -192,12 +197,20 @@ pub(super) fn apply_capture(spec: &Model3d, stage: &mut Scene3d, seconds: f32) {
         if x != 0. || z != 0. || p.emission != 0. {
             continue;
         }
-        if let Some(samples) =
-            surface.sampled_radiance(yaw - y, spec.pitch, spec.light, spec.fill_light)
-        {
-            if let Ok(mesh) = object.mesh.clone().with_radiance(samples) {
-                object.mesh = mesh;
-            }
+        let lit = match target {
+            rig_skin::Target::Viewport => surface.viewport_radiance(
+                &object.mesh,
+                yaw - y,
+                spec.pitch,
+                spec.light,
+                spec.fill_light,
+            ),
+            rig_skin::Target::Geometry => surface
+                .sampled_radiance(yaw - y, spec.pitch, spec.light, spec.fill_light)
+                .and_then(|samples| object.mesh.clone().with_radiance(samples).ok()),
+        };
+        if let Some(mesh) = lit {
+            object.mesh = mesh;
         }
     }
 }

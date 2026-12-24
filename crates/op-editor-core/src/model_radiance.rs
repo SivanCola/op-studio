@@ -1,7 +1,7 @@
 //! vr1 adds a fixed-size ring of view samples to a vc1 surface.
 //! Each azimuth contains one unpremultiplied display RGBA per vertex.
 //! Here alpha measures confidence, not geometric coverage.
-use super::{painted, Mesh3d};
+use super::{painted, Arc, Mesh3d};
 use base64::{engine::general_purpose::STANDARD, Engine};
 
 const VIEWS: usize = 12;
@@ -11,7 +11,7 @@ pub(super) struct Capture {
     pitch: f32,
     light: f32,
     fill: f32,
-    pub(super) bytes: Vec<u8>,
+    pub(super) bytes: Arc<[u8]>,
 }
 
 pub(super) fn decode(data: &str) -> Result<(Mesh3d, Capture), &'static str> {
@@ -44,18 +44,18 @@ pub(super) fn decode(data: &str) -> Result<(Mesh3d, Capture), &'static str> {
             pitch,
             light,
             fill,
-            bytes: samples.to_vec(),
+            bytes: samples.into(),
         },
     ))
 }
 impl Capture {
-    pub(super) fn sample(
+    pub(super) fn blend(
         &self,
         yaw: f32,
         pitch: f32,
         light: f32,
         fill: f32,
-    ) -> Option<Vec<[u8; 4]>> {
+    ) -> Option<(usize, f32, u8)> {
         if ![yaw, pitch, light, fill].iter().all(|n| n.is_finite()) {
             return None;
         }
@@ -70,6 +70,17 @@ impl Capture {
         let angle = yaw.rem_euclid(360.) / 30.;
         let i = angle.floor() as usize;
         let t = angle.fract();
+        Some((i % VIEWS, t, weight))
+    }
+
+    pub(super) fn sample(
+        &self,
+        yaw: f32,
+        pitch: f32,
+        light: f32,
+        fill: f32,
+    ) -> Option<Vec<[u8; 4]>> {
+        let (i, t, weight) = self.blend(yaw, pitch, light, fill)?;
         let stride = self.bytes.len() / VIEWS;
         let view = |i: usize| {
             let start = i % VIEWS * stride;
@@ -128,6 +139,21 @@ mod tests {
             surface.sampled_radiance(0., 0., 0., 0.).unwrap(),
             [[23, 23, 23, 255]; 3]
         );
+        let a = surface
+            .viewport_radiance(&surface.mesh, 345., 0., 0., 0.)
+            .unwrap();
+        let b = surface
+            .viewport_radiance(&surface.mesh, 30., 0., 0., 0.)
+            .unwrap();
+        let a = a.radiance_views().unwrap();
+        let b = b.radiance_views().unwrap();
+        assert!(std::ptr::eq(a.samples(), b.samples()));
+        assert_eq!(a.offsets(), [11 * 12, 0]);
+        assert_eq!(a.blend(), [0.5, 1.]);
+        assert_eq!(b.offsets(), [12, 24]);
+        assert!(surface
+            .viewport_radiance(&surface.mesh, 0., 20., 0., 0.)
+            .is_none());
         assert_eq!(serde_json::to_string(&surface).unwrap(), s);
         raw[4..8].copy_from_slice(&f32::NAN.to_le_bytes());
         assert!(decode(&packed(&raw)).is_err());
