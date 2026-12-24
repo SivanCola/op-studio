@@ -19,12 +19,13 @@ use crate::widgets::agent_settings_panel_geometry::{
     connect_btn_rect_at, disconnect_btn_rect_at, status_pill_slot_rect_at,
 };
 use crate::widgets::agent_settings_rows::{
-    fit_text, measure_settings_text, paint_row_hairline, ROW_LABEL_BASELINE,
+    fit_text, measure_settings_text, paint_row_hairline, ASCENT_RATIO, ROW_LABEL_BASELINE,
     ROW_SECOND_LINE_BASELINE, SETTINGS_FONT_FAMILY,
 };
 use crate::widgets::brand_icons::{
     paint_brand_logo, paint_deepseek_harness_logo, paint_kimi_logo, paint_opencode_logo, BrandLogo,
 };
+use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::PaintCx;
 use crate::{Color, Point2D, Rect, TextLayout};
 use jian_kit::ButtonVariant;
@@ -135,9 +136,10 @@ pub(super) fn paint_agent_card(
     // single line this card reserves: probe in flight → muted
     // "Connecting…"; not installed → amber guidance with the manual
     // install command; probe error → destructive error text;
-    // connected → green "✓ {connectionInfo}" (probe-verified info)
+    // connected → green check and probe-verified info
     // or an amber warning when the probe raised one.
     let probing = conn.phase == op_editor_core::agent_settings::ProviderConnectPhase::Probing;
+    let mut sub_origin = Point2D::new(text_x, card.origin.y + ROW_SECOND_LINE_BASELINE);
     let (sub_color, sub_text): (Color, String) = if probing {
         (
             theme.muted_foreground,
@@ -152,10 +154,24 @@ pub(super) fn paint_agent_card(
     } else if let Some(error) = conn.error.as_deref() {
         (theme.destructive, error.to_string())
     } else if connected {
-        match (conn.warning.as_deref(), conn.info.as_deref()) {
-            (Some(warning), _) => (amber, warning.to_string()),
-            (None, Some(info)) => (green, format!("✓ {info}")),
-            (None, None) => (green, format!("✓ {sub_localized}")),
+        if let Some(warning) = conn.warning.as_deref() {
+            (amber, warning.to_string())
+        } else {
+            // The UI font may lack U+2713. Keep the check out of text
+            // shaping and reserve its space before fitting the subtitle.
+            draw_icon(
+                cx.backend,
+                Icon::Check,
+                Point2D::new(text_x, sub_origin.y - SUB_FONT * ASCENT_RATIO),
+                SUB_FONT,
+                green,
+                1.7,
+            );
+            sub_origin.x += SUB_FONT + 3.0;
+            (
+                green,
+                conn.info.as_deref().unwrap_or(sub_localized).to_string(),
+            )
         }
     } else {
         (theme.muted_foreground, sub_localized.to_string())
@@ -164,7 +180,7 @@ pub(super) fn paint_agent_card(
     // by whichever control this row currently paints — the truncation
     // point then stays put as the row's state changes, and hovering a
     // connected row cannot slide Disconnect over the text.
-    let sub_max_w = (disconnect_btn_rect_at(card).origin.x - 12.0 - text_x).max(0.0);
+    let sub_max_w = (disconnect_btn_rect_at(card).origin.x - 12.0 - sub_origin.x).max(0.0);
     let sub_text = fit_text(cx, &sub_text, sub_max_w, SUB_FONT);
     let sub = TextLayout::single_run(
         &sub_text,
@@ -173,10 +189,7 @@ pub(super) fn paint_agent_card(
         (sub_color).to_jian(),
         Point2D::new(0.0, 0.0),
     );
-    cx.backend.draw_text(
-        &sub,
-        Point2D::new(text_x, card.origin.y + ROW_SECOND_LINE_BASELINE),
-    );
+    cx.backend.draw_text(&sub, sub_origin);
     let (pill_color, pill_label) = if probing {
         (
             theme.muted_foreground,

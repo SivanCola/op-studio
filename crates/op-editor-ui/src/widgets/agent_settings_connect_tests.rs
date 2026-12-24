@@ -6,16 +6,18 @@ use crate::widgets::agent_settings_panel::{
     content_viewport, AgentSettingsHit, AgentSettingsPanel,
 };
 use crate::widgets::agent_settings_panel_geometry::{agent_card_rect_in, connect_btn_rect_at};
+use crate::widgets::icons::Icon;
 use crate::widgets::{PaintCx, Widget};
 use crate::{Color, Point2D, Rect, RenderBackend, TextLayout};
 use op_editor_core::agent_settings::{AcpAgentConnectOutcome, ProviderConnectPhase};
 use op_editor_core::{AgentProvider, EditorState};
 
-/// Capture backend recording every text run's content + color so
-/// status-line strings and their TS palette colors are assertable.
+/// Record the check separately so a missing font glyph cannot masquerade
+/// as a working success indicator.
 #[derive(Default)]
 struct TextCapture {
-    texts: Vec<(String, jian_core::scene::Color)>,
+    texts: Vec<(String, jian_core::scene::Color, Point2D)>,
+    checks: Vec<(Point2D, f32, Color)>,
 }
 
 impl RenderBackend for TextCapture {
@@ -23,16 +25,20 @@ impl RenderBackend for TextCapture {
     fn end_frame(&mut self) {}
     fn fill_rect(&mut self, _: Rect, _: Color) {}
     fn stroke_rect(&mut self, _: Rect, _: Color, _: f32) {}
-    fn draw_text(&mut self, layout: &TextLayout, _: Point2D) {
+    fn draw_text(&mut self, layout: &TextLayout, origin: Point2D) {
         for run in layout.runs() {
-            self.texts.push((run.content.clone(), run.color));
+            self.texts.push((run.content.clone(), run.color, origin));
         }
     }
     fn clip_rect(&mut self, _: Rect) {}
     fn stroke_line(&mut self, _: Point2D, _: Point2D, _: Color, _: f32) {}
     fn fill_round_rect(&mut self, _: Rect, _: f32, _: Color) {}
     fn stroke_round_rect(&mut self, _: Rect, _: f32, _: Color, _: f32) {}
-    fn stroke_svg_path(&mut self, _: &str, _: Point2D, _: f32, _: Color, _: f32) {}
+    fn stroke_svg_path(&mut self, path: &str, at: Point2D, size: f32, color: Color, _: f32) {
+        if Icon::Check.paths().contains(&path) {
+            self.checks.push((at, size, color));
+        }
+    }
     fn save(&mut self) {}
     fn restore(&mut self) {}
     fn translate(&mut self, _: Point2D) {}
@@ -59,8 +65,11 @@ fn paint_panel(state: &mut EditorState) -> TextCapture {
 fn find_text<'a>(
     capture: &'a TextCapture,
     needle: &str,
-) -> Option<&'a (String, jian_core::scene::Color)> {
-    capture.texts.iter().find(|(text, _)| text.contains(needle))
+) -> Option<&'a (String, jian_core::scene::Color, Point2D)> {
+    capture
+        .texts
+        .iter()
+        .find(|(text, ..)| text.contains(needle))
 }
 
 #[test]
@@ -74,7 +83,7 @@ fn probing_card_paints_connecting_status() {
     );
     // The Connect button label swaps for the in-flight marker
     // (a standalone "…" run).
-    assert!(capture.texts.iter().any(|(text, _)| text == "…"));
+    assert!(capture.texts.iter().any(|(text, ..)| text == "…"));
 }
 
 #[test]
@@ -85,10 +94,42 @@ fn connected_card_paints_probe_connection_info_in_green() {
     settings.provider_connection[0].phase = ProviderConnectPhase::Connected;
     settings.provider_connection[0].info = Some("Connected via pro (a@b.c)".to_string());
     let capture = paint_panel(&mut state);
-    let (_, color) = find_text(&capture, "✓ Connected via pro (a@b.c)")
+    let (text, color, _) = find_text(&capture, "Connected via pro (a@b.c)")
         .expect("probe connectionInfo should replace the static subtitle");
+    assert_eq!(text, "Connected via pro (a@b.c)");
     let green = (crate::theme::Theme::dark().status_success).to_jian();
     assert_eq!(*color, green, "connected info renders in the success green");
+    assert_eq!(capture.checks.len(), Icon::Check.paths().len());
+    assert_eq!(capture.checks[0].2.to_jian(), green);
+}
+
+#[test]
+fn connected_cards_draw_checks_beside_the_label_even_without_probe_info() {
+    let mut state = EditorState::default();
+    let settings = &mut state.editor_ui.agent_settings;
+    for index in [0, 1] {
+        settings.connected[index] = true;
+        settings.provider_connection[index].phase = ProviderConnectPhase::Connected;
+    }
+    settings.provider_connection[0].info = Some("已通过订阅连接".into());
+    let capture = paint_panel(&mut state);
+    assert!(find_text(&capture, "✓").is_none());
+    assert_eq!(capture.checks.len(), 2 * Icon::Check.paths().len());
+    let fallback = op_i18n::translate(
+        op_i18n::Locale::EnUs,
+        AgentProvider::CodexCli.subtitle_key(),
+    );
+    for expected in ["已通过订阅连接", fallback] {
+        let (text, _, label) = find_text(&capture, expected).expect("missing subtitle");
+        assert_eq!(text, expected);
+        assert!(
+            capture.checks.iter().any(|(at, size, _)| {
+                let gap = label.x - (at.x + size);
+                label.y > at.y && label.y < at.y + size && (1.0..=6.0).contains(&gap)
+            }),
+            "a separate check should precede {expected}"
+        );
+    }
 }
 
 #[test]
@@ -101,7 +142,7 @@ fn persisted_connected_flag_without_probe_does_not_paint_connected_state() {
     let capture = paint_panel(&mut state);
 
     assert!(
-        find_text(&capture, "✓").is_none(),
+        capture.checks.is_empty(),
         "a stale persisted connected flag without a verified probe must not paint as connected"
     );
     assert!(
@@ -152,7 +193,7 @@ fn failed_probe_paints_error_in_destructive_red() {
     settings.provider_connection[3].error =
         Some("Not authenticated. Run \"copilot login\" first.".to_string());
     let capture = paint_panel(&mut state);
-    let (_, color) =
+    let (_, color, _) =
         find_text(&capture, "Not authenticated").expect("probe error should paint on the card");
     let destructive = (crate::theme::Theme::dark().destructive).to_jian();
     assert_eq!(*color, destructive);
@@ -167,7 +208,7 @@ fn not_installed_card_paints_amber_install_guidance() {
     settings.provider_connection[1].install_command =
         Some("npm install -g @openai/codex".to_string());
     let capture = paint_panel(&mut state);
-    let (text, color) = find_text(&capture, "Not installed")
+    let (text, color, _) = find_text(&capture, "Not installed")
         .expect("not-installed card should show install guidance");
     // The row reserves its right edge for the status pill plus the action
     // button, so a long install command may ellipsize at the tail; the
@@ -192,11 +233,12 @@ fn connected_card_with_warning_paints_amber_warning() {
     let capture = paint_panel(&mut state);
     // Single-line card: the actionable warning wins over the green
     // info line (TS renders both on separate lines).
-    let (_, color) =
+    let (_, color, _) =
         find_text(&capture, "No models found").expect("warning should paint on the card");
     let amber = (crate::theme::Theme::dark().status_warning).to_jian();
     assert_eq!(*color, amber);
-    assert!(find_text(&capture, "✓ Connected via Codex CLI").is_none());
+    assert!(find_text(&capture, "Connected via Codex CLI").is_none());
+    assert!(capture.checks.is_empty());
 }
 
 #[test]
@@ -206,10 +248,10 @@ fn long_status_line_truncates_with_ellipsis() {
     settings.provider_connection[0].phase = ProviderConnectPhase::Error;
     settings.provider_connection[0].error = Some("x".repeat(400));
     let capture = paint_panel(&mut state);
-    let (text, _) = capture
+    let (text, ..) = capture
         .texts
         .iter()
-        .find(|(text, _)| text.starts_with("xxx"))
+        .find(|(text, ..)| text.starts_with("xxx"))
         .expect("truncated error should still paint");
     assert!(text.ends_with('…'), "overflowing status must truncate");
     assert!(text.chars().count() < 400);
