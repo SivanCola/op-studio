@@ -548,3 +548,39 @@ fn pen_path_seeds_ts_default_fill_and_stroke() {
         panic!("expected path");
     }
 }
+
+#[test]
+fn duplicated_page_keeps_local_master_and_overrides_after_source_removal() {
+    let mut s = state_with(serde_json::from_str(r#"[
+        {"id":"board","type":"frame","children":[
+            {"id":"inst","type":"ref","ref":"master","descendants":{
+                "master":{"name":"root override"},"title":{"content":"custom"}}},
+            {"id":"other","type":"ref","ref":"external","descendants":{"foreign":{"content":"keep"}}}]},
+        {"id":"master","type":"frame","reusable":true,"children":[
+            {"id":"title","type":"text","content":"default"}]}]"#).unwrap());
+    assert_eq!(s.duplicate_page(0), Some(1));
+    assert!(s.remove_page(0));
+    let roots = s.active_children();
+    let instances = roots[0].children().unwrap();
+    let PenNode::Ref(local) = &instances[0] else {
+        panic!("missing instance")
+    };
+    let master = &roots[1];
+    assert_ne!(master.id_str(), "master");
+    assert_eq!(local.target, master.id_str());
+    let overrides = local.descendants.as_ref().unwrap();
+    assert_eq!(overrides[master.id_str()]["name"], "root override");
+    assert_eq!(
+        overrides[master.children().unwrap()[0].id_str()]["content"],
+        "custom"
+    );
+    let PenNode::Ref(external) = &instances[1] else {
+        panic!("missing external instance")
+    };
+    assert_eq!(external.target, "external");
+    assert!(external
+        .descendants
+        .as_ref()
+        .unwrap()
+        .contains_key("foreign"));
+}

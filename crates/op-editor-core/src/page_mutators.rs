@@ -13,9 +13,9 @@ use crate::id_allocator::{IdAllocError, IdAllocator};
 use crate::node_id::NodeId;
 use crate::pen_node_ext::PenNodeExt;
 use crate::state::EditorState;
-use crate::walkers;
 use jian_ops_schema::node::PenNode;
 use jian_ops_schema::page::PenPage;
+use std::collections::HashMap;
 
 /// Display name of the hidden master-store page that holds an imported
 /// component library's reusable masters. It is a side store, not a
@@ -379,16 +379,20 @@ impl EditorState {
                 return Ok(None);
             };
             let new_page_id = allocator.allocate(&mut taken)?;
-            let new_children: Result<Vec<PenNode>, IdAllocError> = source
-                .children
-                .iter()
-                .map(|child| walkers::deep_clone_with_allocator(child, allocator, &mut taken))
-                .collect();
+            let mut new_children = source.children.clone();
+            // One map for the whole page: instances can precede their masters
+            // or live inside a different top-level frame.
+            let remap = crate::command_node::remap_subtree_ids_mapping_with_allocator(
+                &mut new_children,
+                allocator,
+                &mut taken,
+            )?;
+            remap_page_instances(&mut new_children, &remap.into_iter().collect());
             let clone_name = custom_name.unwrap_or_else(|| format!("{} copy", source.name));
             let clone = PenPage {
                 id: new_page_id.into(),
                 name: clone_name,
-                children: new_children?,
+                children: new_children,
                 background_color: source.background_color.clone(),
                 state: source.state.clone(),
                 lifecycle: source.lifecycle.clone(),
@@ -525,5 +529,25 @@ impl EditorState {
         use crate::pen_node_ext::PenNodeExt;
         node.base_mut().name = Some(name);
         true
+    }
+}
+
+fn remap_page_instances(nodes: &mut [PenNode], ids: &HashMap<String, String>) {
+    for node in nodes {
+        if let PenNode::Ref(instance) = node {
+            // Masters on other pages and their overrides must stay linked.
+            if let Some(target) = ids.get(&instance.target) {
+                instance.target.clone_from(target);
+                if let Some(overrides) = &mut instance.descendants {
+                    *overrides = std::mem::take(overrides)
+                        .into_iter()
+                        .map(|(key, value)| (ids.get(&key).cloned().unwrap_or(key), value))
+                        .collect();
+                }
+            }
+        }
+        if let Some(children) = node.existing_children_mut() {
+            remap_page_instances(children, ids);
+        }
     }
 }
