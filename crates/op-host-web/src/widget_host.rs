@@ -235,6 +235,7 @@ mod text_drag;
 mod text_edit_caret;
 #[cfg(test)]
 mod theme_tests;
+pub(crate) mod timeline_videos;
 mod toolbar_actions;
 #[cfg(test)]
 mod topbar_hover_tests;

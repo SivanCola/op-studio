@@ -3,9 +3,9 @@
 
 use super::{new_element, ObjectUrl, Sketch};
 use crate::listener::{add_listener, Listener};
+use crate::widget_host::timeline_videos::{draw_films_with, FilmStrip};
 use jian_widgets::VideoFrame;
 use op_editor_core::video_tracks::VideoMeta;
-use op_editor_ui::widgets::video_frames::{set_film_strips, FilmStrip};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -26,11 +26,11 @@ impl Films {
     pub(super) fn install() -> Self {
         let films = Self::default();
         let shown = films.shown.clone();
-        set_film_strips(Box::new(move |source| {
+        draw_films_with(move |source| {
             (shown.borrow().iter())
                 .find(|(known, _)| Arc::ptr_eq(known, source))
                 .map(|(_, film)| film.clone())
-        }));
+        });
         films
     }
 

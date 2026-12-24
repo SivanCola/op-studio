@@ -3,13 +3,12 @@
 use super::film::Films;
 use super::{new_element, ObjectUrl, Sketch};
 use crate::listener::{add_listener, Listener};
+use crate::widget_host::timeline_videos::{draw_canvas_with, place_of, shown_videos};
 use jian_widgets::VideoFrame;
 use op_editor_core::video_tracks::{
-    audible_segments, collect_videos, picture_position_ms, VideoMeta, VideoSegment,
+    audible_segments, picture_position_ms, VideoMeta, VideoSegment,
 };
 use op_editor_core::EditorState;
-use op_editor_ui::widgets::host_canvas_geometry::motion_timeline_shown;
-use op_editor_ui::widgets::video_frames::{place_of, set_canvas_pictures};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -42,9 +41,7 @@ impl CanvasVideos {
     pub(crate) fn install() -> Self {
         let pictures = Pictures::default();
         let shown = pictures.clone();
-        set_canvas_pictures(Box::new(move |request| {
-            shown.borrow().get(&request.place).cloned()
-        }));
+        draw_canvas_with(move |place| shown.borrow().get(&place).cloned());
         Self {
             players: HashMap::new(),
             pictures,
@@ -57,12 +54,7 @@ impl CanvasVideos {
     /// this browser cannot play.
     pub(crate) fn sync(&mut self, state: &EditorState) -> bool {
         let timeline = &state.editor_ui.motion_timeline;
-        let videos = match (state.motion_timeline_scope(), timeline.clip_trigger()) {
-            (Some(root), Some(trigger)) if motion_timeline_shown(state) => {
-                collect_videos(root, &trigger)
-            }
-            _ => Vec::new(),
-        };
+        let videos = shown_videos(state);
         self.films.sync(&videos);
         let mut wanted = Vec::with_capacity(videos.len());
         let mut newly_failed = false;
