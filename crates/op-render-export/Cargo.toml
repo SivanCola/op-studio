@@ -51,8 +51,10 @@ op-preview-core = { path = "../op-preview-core" }
 
 [target.'cfg(all(any(target_os = "macos", target_os = "linux", target_os = "windows"), not(target_env = "ohos")))'.dependencies]
 op-audio = { path = "../op-audio" }
+op-video = { path = "../op-video" }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dev-dependencies]
 mp4 = "0.14.0"
+tempfile = "3"
 rusty_h264-common = { version = "0.17.2", default-features = false, features = ["std"] }
 rusty_h264-decoder = { version = "0.17.2", default-features = false, features = ["std"] }

@@ -49,6 +49,8 @@ impl EditorState {
 
     /// Select `key`; `additive` toggles it within the current selection.
     pub fn select_motion_keyframe(&mut self, key: TimelineKeyframeRef, additive: bool) {
+        self.editor_ui.motion_timeline.video_selection = None;
+        self.editor_ui.motion_timeline.video_range = None;
         let selection = &mut self.editor_ui.motion_timeline.selection;
         if !additive {
             selection.clear();
@@ -62,6 +64,8 @@ impl EditorState {
 
     pub fn clear_motion_keyframe_selection(&mut self) {
         self.editor_ui.motion_timeline.selection.clear();
+        self.editor_ui.motion_timeline.video_selection = None;
+        self.editor_ui.motion_timeline.video_range = None;
     }
 
     pub fn begin_motion_timeline_drag(&mut self, drag: MotionTimelineDrag) {
@@ -90,6 +94,14 @@ impl EditorState {
         let Some(drag) = timeline.drag.clone() else {
             return;
         };
+        if let MotionTimelineDrag::VideoRange { node_id, from_ms } = &drag {
+            let at = match snap_ms {
+                Some(snap_ms) => snap_time(pointer_ms, &self.part_edges(node_id), snap_ms),
+                None => pointer_ms,
+            };
+            self.pick_video_range(node_id, *from_ms, at, now_ms);
+            return;
+        }
         let Some(anchor) = timeline.drag_anchor else {
             if drag == MotionTimelineDrag::Playhead {
                 self.update_motion_timeline_drag(pointer_ms, now_ms);
@@ -108,13 +120,24 @@ impl EditorState {
         let value = match drag {
             MotionTimelineDrag::StripEnd { .. }
             | MotionTimelineDrag::Audio { .. }
+            | MotionTimelineDrag::Video { .. }
             | MotionTimelineDrag::Playhead => snapped,
             MotionTimelineDrag::Strip { .. } | MotionTimelineDrag::Keyframes { .. } => {
                 snapped - anchor.held_ms
             }
-            MotionTimelineDrag::Height { .. } => return,
+            MotionTimelineDrag::VideoRange { .. } | MotionTimelineDrag::Height { .. } => return,
         };
         self.update_motion_timeline_drag(value, now_ms);
+    }
+
+    /// Where the parts of `node_id`'s video begin and end.
+    fn part_edges(&self, node_id: &str) -> Vec<f64> {
+        find_node(self.active_children(), &NodeId::new(node_id))
+            .and_then(crate::video_tracks::timeline_video)
+            .into_iter()
+            .flat_map(|video| &video.segments)
+            .flat_map(|part| [part.start_ms as f64, part.end_ms() as f64])
+            .collect()
     }
 
     /// Follow a top-edge resize to `pointer_y`: dragging up grows the
@@ -139,6 +162,8 @@ impl EditorState {
             MotionTimelineDrag::Keyframes { keys, .. } => return keys.clone(),
             MotionTimelineDrag::Playhead
             | MotionTimelineDrag::Audio { .. }
+            | MotionTimelineDrag::Video { .. }
+            | MotionTimelineDrag::VideoRange { .. }
             | MotionTimelineDrag::Height { .. } => return Vec::new(),
             MotionTimelineDrag::Strip {
                 node_id, animation, ..
@@ -173,19 +198,24 @@ impl EditorState {
             | MotionTimelineDrag::Keyframes { delta_ms, .. } => *delta_ms = value_ms,
             MotionTimelineDrag::StripEnd { end_ms, .. } => *end_ms = value_ms,
             MotionTimelineDrag::Audio { start_ms, .. } => *start_ms = value_ms,
+            MotionTimelineDrag::Video { at_ms, .. } => *at_ms = value_ms,
             MotionTimelineDrag::Playhead => self.scrub_motion_playhead(value_ms, now_ms),
-            MotionTimelineDrag::Height { .. } => {}
+            MotionTimelineDrag::VideoRange { .. } | MotionTimelineDrag::Height { .. } => {}
         }
     }
 
     /// Drop the drag without writing anything; a resize goes back to the
-    /// height it started from. Returns whether a drag was in flight.
+    /// height it started from, and a stretch being picked goes away. Returns whether a drag was in flight.
     pub fn cancel_motion_timeline_drag(&mut self) -> bool {
         let timeline = &mut self.editor_ui.motion_timeline;
         timeline.drag_anchor = None;
         match timeline.drag.take() {
             Some(MotionTimelineDrag::Height { height, .. }) => {
                 timeline.set_height(height);
+                true
+            }
+            Some(MotionTimelineDrag::VideoRange { .. }) => {
+                timeline.video_range = None;
                 true
             }
             Some(_) => true,
@@ -242,7 +272,15 @@ impl EditorState {
                     Some(dragged(&track, trim, start_ms))
                 });
             }
-            MotionTimelineDrag::Playhead | MotionTimelineDrag::Height { .. } => return false,
+            MotionTimelineDrag::Video {
+                node_id,
+                segment_id,
+                grip,
+                at_ms,
+            } => return self.drag_video_segment(&node_id, &segment_id, grip, at_ms),
+            MotionTimelineDrag::VideoRange { .. }
+            | MotionTimelineDrag::Playhead
+            | MotionTimelineDrag::Height { .. } => return false,
         }
         self.apply_motion_edits(commands).unwrap_or(false)
     }

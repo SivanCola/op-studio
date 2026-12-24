@@ -213,7 +213,9 @@ pub fn motion_export_choices(state: &EditorState) -> Vec<MotionExportChoice> {
         for trigger in triggers {
             let clip = Clip::build(root, &trigger.as_clip_trigger());
             let audio_ms = crate::audio_tracks::audio_duration_ms(root, &trigger.as_clip_trigger());
-            if !clip.is_empty() || audio_ms > 0 {
+            let video_ms = crate::video_tracks::video_duration_ms(root, &trigger.as_clip_trigger());
+            let media_ms = audio_ms.max(video_ms);
+            if !clip.is_empty() || media_ms > 0 {
                 choices.push(MotionExportChoice {
                     root_id: root.id_str().to_owned(),
                     root_name: root
@@ -226,8 +228,8 @@ pub fn motion_export_choices(state: &EditorState) -> Vec<MotionExportChoice> {
                     trigger,
                     duration_ms: clip
                         .duration_ms()
-                        .map(|ms| ms.max(audio_ms))
-                        .or((audio_ms > 0).then_some(audio_ms)),
+                        .map(|ms| ms.max(media_ms))
+                        .or((media_ms > 0).then_some(media_ms)),
                 });
             }
         }
@@ -254,6 +256,14 @@ fn collect_visible_triggers(node: &PenNode, triggers: &mut BTreeSet<MotionExport
             }
         };
         triggers.insert(trigger);
+    }
+    if let Some(video) = crate::video_tracks::timeline_video(node) {
+        let trigger = match (video.trigger, &video.clip_id) {
+            (MotionTrigger::Mount, _) => Some(MotionExportTrigger::Mount),
+            (MotionTrigger::InView, _) => Some(MotionExportTrigger::InView),
+            (MotionTrigger::Manual, id) => id.clone().map(MotionExportTrigger::Manual),
+        };
+        triggers.extend(trigger);
     }
     for clip in node.motion_declarations().1.into_iter().flatten() {
         let trigger = match clip.trigger {

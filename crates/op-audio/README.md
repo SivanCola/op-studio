@@ -19,6 +19,9 @@ an id, name, source duration, timeline start, input trim, gain, mute state and
 mount/in-view/manual trigger. Generated tracks also retain their narration text,
 voice and rate. There are no machine-specific file paths in the saved track.
 
+The sound of videos edited on the timeline (`video.segments` on an image layer)
+joins the same preview and MP4 mix, with each part's trim, gain and mute state.
+
 Desktop timeline playback prepares a PCM mix off-thread, seeks from the current
 playhead and stops on pause, scrubbing, loop restart, scope or document change.
 Audio preparation is scoped to the document identity and soundtrack contents.

@@ -48,6 +48,7 @@ jian-widgets = { path = "../../vendor/jian/crates/jian-widgets", optional = true
 jian-core = { path = "../../vendor/jian/crates/jian-core", version = "0.2.0" }
 # Canvas Preview (Play) mode runtime — uses pure-Rust JianTextMeasure.
 op-preview-core = { path = "../op-preview-core" }
+op-video = { path = "../op-video", optional = true }
 op-i18n = { path = "../op-i18n", features = ["runtime-locale-catalog"] }
 # Pin to the reviewed wasm-bindgen CLI used by release workflows.
 wasm-bindgen = "=0.2.117"
@@ -135,6 +136,7 @@ wgpu-backend = [
 # Full OpenPencil browser editor shell (widgets, preview, chat, codegen, Figma IO,
 # live-sync, VS Code bridge, fonts, spatial ARIA mirror, mobile touch + 16px IME).
 web = [
+  "dep:op-video",
   "wgpu-backend",
   "dep:jian-ops-schema",
   "dep:serde",

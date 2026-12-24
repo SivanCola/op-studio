@@ -417,12 +417,16 @@ pub fn close_preview_owned_overlays(state: &mut EditorState, now_ms: u64) {
 }
 
 /// Cancel an in-flight motion timeline drag (nothing is written; a
-/// resize snaps back), else close its screen dropdown.
+/// resize snaps back), else close its open menu, else let go of the picked
+/// stretch of a video.
 pub fn escape_motion_timeline(state: &mut EditorState) -> bool {
     if state.cancel_motion_timeline_drag() {
         return true;
     }
-    std::mem::take(&mut state.editor_ui.motion_timeline.scope_menu_open)
+    let timeline = &mut state.editor_ui.motion_timeline;
+    let closed =
+        std::mem::take(&mut timeline.scope_menu_open) | std::mem::take(&mut timeline.add_menu_open);
+    closed || timeline.video_range.take().is_some()
 }
 
 /// Discard the focused property-panel draft.

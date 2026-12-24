@@ -106,6 +106,7 @@ pub fn toolbar_action(a: crate::widgets::toolbar::ToolbarAction) -> op_editor_co
         W::ToggleDesignPanel => O::ToggleDesignPanel,
         W::ToggleComments => O::ToggleComments,
         W::ToggleCommentsHidden => O::ToggleCommentsHidden,
+        W::ToggleMotionTimeline => O::ToggleMotionTimeline,
     }
 }
 

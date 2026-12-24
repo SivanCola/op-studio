@@ -1,11 +1,14 @@
 //! Structured HTML emission for an image node's video placeholder.
 
-use op_editor_ui::layout_scene::{SceneImageFit, SceneNode};
+use op_editor_ui::layout_scene::{SceneImageFit, SceneNode, SceneVideo};
 use op_util::xml_escape::escape_html;
 use std::fmt::Write as _;
 
 pub(super) fn emit(out: &mut String, node: &SceneNode) {
-    let Some(video) = node.video.as_ref() else {
+    // A page cannot play the parts of a video edited on the motion timeline;
+    // its poster stays, rather than the whole unedited recording.
+    let whole = |video: &&SceneVideo| video.segments.is_empty();
+    let Some(video) = node.video.as_ref().filter(whole) else {
         return;
     };
     let object_fit = match node.image_fit {
@@ -63,6 +66,10 @@ mod tests {
             muted: false,
             hold_last_frame: false,
             click_to_replay: true,
+            segments: Vec::new().into(),
+            trigger: jian_ops_schema::motion::MotionTrigger::Mount,
+            clip_id: None,
+            frame: None,
         });
         node
     }

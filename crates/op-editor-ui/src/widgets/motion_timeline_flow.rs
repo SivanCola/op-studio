@@ -8,15 +8,26 @@ use crate::widgets::host_canvas_geometry::{
     canvas_region, motion_timeline_available, motion_timeline_rect, motion_timeline_shown,
     property_panel_rect,
 };
-use crate::widgets::motion_timeline::{MotionTimelineView, TimelineHit, TimelineLayout};
+use crate::widgets::motion_timeline::{
+    MotionTimelineView, TimelineHit, TimelineLane, TimelineLayout,
+};
+use crate::widgets::motion_timeline_add;
 use crate::widgets::motion_timeline_audio;
+use crate::widgets::motion_timeline_range;
+use crate::widgets::motion_timeline_video;
 use crate::{Point2D, Rect};
 use jian_core::CursorHint;
 use op_editor_core::editor_ui_state::{
     MotionTimelineDrag, MotionTimelineTab, TimelineDragAnchor, TimelineKeyframeRef,
 };
 use op_editor_core::motion_timeline_projection::TimelineStrip;
+use op_editor_core::video_edit::{VideoEdit, VideoGrip};
+use op_editor_core::video_range::VideoRangeEdit;
 use op_editor_core::{CollabDocumentMutation, CollabNodeField, EditorState};
+
+/// Shared sessions carry timeline edits like those of the Motion section.
+const MOTION_EDIT: CollabDocumentMutation =
+    CollabDocumentMutation::NodeProperty(CollabNodeField::Motion);
 
 /// How close, in pixels, a dragged time must come to a keyframe or the
 /// playhead to snap to it.
@@ -50,7 +61,9 @@ pub fn scroll(
     };
     let over_menu = |rect: Option<&Rect>| rect.is_some_and(|rect| rect.contains(point));
     if over_menu(layout.scope_menu.as_ref().map(|(rect, _)| rect))
+        || over_menu(layout.add_menu.as_ref().map(|(rect, _)| rect))
         || over_menu(layout.audio_menu.as_ref().map(|(rect, _)| rect))
+        || over_menu(layout.video_menu.as_ref().map(|(rect, _)| rect))
     {
         return true;
     }
@@ -90,7 +103,9 @@ pub fn press(
     let hit = layout(state, viewport_w, viewport_h)
         .and_then(|(view, layout)| Some((layout.hit(point, &view)?, view, layout)));
     let menu_was_open = std::mem::take(&mut state.editor_ui.motion_timeline.scope_menu_open);
+    let add_menu = std::mem::take(&mut state.editor_ui.motion_timeline.add_menu_open);
     let audio_menu = state.editor_ui.motion_timeline.audio_menu.take();
+    let video_menu = std::mem::take(&mut state.editor_ui.motion_timeline.video_menu_open);
     let Some((hit, view, layout)) = hit else {
         let in_inspector = state.property_panel_visible()
             && property_panel_rect(state, viewport_w, viewport_h).contains(point);
@@ -101,13 +116,8 @@ pub fn press(
     };
     let pointer_ms = layout.ms_for_x(point.x);
     match hit {
-        TimelineHit::ImportAudio => state.request_native_audio(None),
-        TimelineHit::GenerateVoiceover => state.request_native_audio(Some(
-            op_editor_core::audio_request::VoiceoverProvider::System,
-        )),
-        TimelineHit::NeuralVoiceover => state.request_native_audio(Some(
-            op_editor_core::audio_request::VoiceoverProvider::Neural,
-        )),
+        TimelineHit::AddMedia => motion_timeline_add::press(state, add_menu),
+        TimelineHit::AddMediaItem(media) => motion_timeline_add::add(state, media),
         TimelineHit::ResizeEdge => {
             state.begin_motion_timeline_drag(MotionTimelineDrag::Height {
                 pointer_y: point.y,
@@ -135,10 +145,7 @@ pub fn press(
             }
         }
         TimelineHit::ReducedMotion => {
-            if state.allows_document_edit(
-                CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
-                now_ms,
-            ) {
+            if state.allows_document_edit(MOTION_EDIT, now_ms) {
                 state.set_reduced_motion(!view.reduced_motion);
             }
         }
@@ -174,6 +181,61 @@ pub fn press(
                     held_ms: start_ms,
                 },
             );
+        }
+        TimelineHit::VideoMenu(node_id) => {
+            let lane = view.rows.iter().find_map(|row| match &row.lane {
+                TimelineLane::Video(lane) if lane.node_id == node_id => Some(lane),
+                _ => None,
+            });
+            let was_open = video_menu && lane.is_some_and(|lane| lane.selected.is_some());
+            if let Some(lane) = lane.filter(|_| !was_open) {
+                motion_timeline_video::open_menu(state, lane);
+            }
+        }
+        TimelineHit::VideoMenuItem(row) => {
+            if let Some(menu) = &view.video_menu {
+                motion_timeline_video::activate(state, menu, row, now_ms);
+            }
+        }
+        TimelineHit::Video {
+            node_id,
+            segment_id,
+            grip,
+            held_ms,
+        } => {
+            let held_ms = held_ms as f64;
+            let drag = MotionTimelineDrag::Video {
+                node_id,
+                segment_id,
+                grip,
+                at_ms: held_ms,
+            };
+            let anchor = TimelineDragAnchor {
+                pointer_ms,
+                held_ms,
+            };
+            motion_timeline_video::press(state, drag, anchor);
+        }
+        TimelineHit::VideoFilm {
+            node_id,
+            segment_id,
+        } => motion_timeline_range::press_film(state, node_id, segment_id, pointer_ms, now_ms),
+        TimelineHit::VideoRangeEnd { node_id, other_ms } => {
+            state.begin_motion_timeline_drag(MotionTimelineDrag::VideoRange {
+                node_id,
+                from_ms: other_ms as f64,
+            });
+        }
+        TimelineHit::VideoRangeBar => {}
+        TimelineHit::VideoRangeEdit(edit) => {
+            if state.allows_document_edit(motion_timeline_video::VIDEO_EDIT, now_ms) {
+                state.edit_video_range(edit);
+            }
+        }
+        TimelineHit::VideoTool(tool) => {
+            if let Some(tools) = &view.video_tools {
+                motion_timeline_video::use_tool(state, tools, tool, now_ms);
+            }
         }
         TimelineHit::PlayPause => state.toggle_motion_playback(now_ms),
         TimelineHit::Loop => state.toggle_motion_loop(),
@@ -315,6 +377,14 @@ pub fn drag(
         state.resize_motion_timeline_to(point.y, max_height);
         return true;
     }
+    if let Some(MotionTimelineDrag::VideoRange { from_ms, .. }) =
+        &state.editor_ui.motion_timeline.drag
+    {
+        let travel = (point.x - layout.x_for_ms(*from_ms)).abs();
+        if state.video_range().is_none() && travel < motion_timeline_range::PICK_PX {
+            return true;
+        }
+    }
     let snap_ms = snap.then(|| f64::from(SNAP_PX) * layout.ms_per_px());
     state.drag_motion_timeline_to(layout.ms_for_x(point.x), snap_ms, now_ms);
     true
@@ -330,20 +400,29 @@ pub fn release(state: &mut EditorState) -> bool {
     true
 }
 
-/// Whether releasing the in-flight drag writes to the document (a scrub
-/// or a resize does not), so hosts can gate it.
-pub fn drag_writes(state: &EditorState) -> bool {
-    state
-        .editor_ui
-        .motion_timeline
-        .drag
-        .as_ref()
-        .is_some_and(|drag| {
-            !matches!(
-                drag,
-                MotionTimelineDrag::Playhead | MotionTimelineDrag::Height { .. }
-            )
-        })
+/// What releasing the in-flight drag writes to the document, so hosts can
+/// gate it: nothing for a scrub, a resize, picking a stretch of a video or a
+/// part pressed but not moved.
+pub fn drag_mutation(state: &EditorState) -> Option<CollabDocumentMutation> {
+    match state.editor_ui.motion_timeline.drag.as_ref()? {
+        MotionTimelineDrag::Playhead
+        | MotionTimelineDrag::VideoRange { .. }
+        | MotionTimelineDrag::Height { .. } => None,
+        MotionTimelineDrag::Video {
+            node_id,
+            segment_id,
+            grip,
+            at_ms,
+        } => {
+            let segment = state.video_segment(node_id, segment_id)?;
+            let held_ms = match grip {
+                VideoGrip::End => segment.end_ms(),
+                VideoGrip::Body | VideoGrip::Start => segment.start_ms,
+            };
+            (*at_ms != held_ms as f64).then_some(motion_timeline_video::VIDEO_EDIT)
+        }
+        _ => Some(MOTION_EDIT),
+    }
 }
 
 /// The timeline shortcut (M): open or close the panel where it can show.
@@ -356,19 +435,34 @@ pub fn toggle(state: &mut EditorState) -> bool {
     true
 }
 
-/// Whether Delete / Backspace belongs to the timeline: it shows and has
-/// keyframes selected.
-pub fn has_keyframe_selection(state: &EditorState) -> bool {
-    motion_timeline_shown(state) && !state.editor_ui.motion_timeline.selection.is_empty()
+/// What Delete / Backspace would write on the timeline: it shows and has
+/// keyframes, or a stretch or part of a video, selected. `None` leaves the key to the canvas.
+pub fn delete_mutation(state: &EditorState) -> Option<CollabDocumentMutation> {
+    if !motion_timeline_shown(state) {
+        None
+    } else if !state.editor_ui.motion_timeline.selection.is_empty() {
+        Some(MOTION_EDIT)
+    } else {
+        let picked =
+            state.video_range().is_some() || motion_timeline_video::selected(state).is_some();
+        picked.then_some(motion_timeline_video::VIDEO_EDIT)
+    }
 }
 
-/// Delete / Backspace while timeline keyframes are selected: delete them
+/// Delete / Backspace while the timeline has a selection: delete that
 /// instead of the canvas selection. Returns whether it did.
-pub fn delete_keyframes(state: &mut EditorState) -> bool {
-    if !has_keyframe_selection(state) {
+pub fn delete_selection(state: &mut EditorState) -> bool {
+    if delete_mutation(state).is_none() {
         return false;
     }
-    state.delete_selected_motion_keyframes();
+    if !state.editor_ui.motion_timeline.selection.is_empty() {
+        state.delete_selected_motion_keyframes();
+    } else if state.video_range().is_some() {
+        state.edit_video_range(VideoRangeEdit::Cut);
+    } else if let Some((node_id, segment_id)) = motion_timeline_video::selected(state) {
+        state.edit_video_segment(&node_id, &segment_id, VideoEdit::Remove);
+        state.editor_ui.motion_timeline.video_selection = None;
+    }
     true
 }
 
@@ -378,9 +472,13 @@ pub fn delete_keyframes(state: &mut EditorState) -> bool {
 pub fn drag_cursor(state: &EditorState) -> Option<CursorHint> {
     match state.editor_ui.motion_timeline.drag.as_ref()? {
         MotionTimelineDrag::Height { .. } => Some(CursorHint::ResizeNs),
-        MotionTimelineDrag::StripEnd { .. } | MotionTimelineDrag::Audio { trim: true, .. } => {
-            Some(CursorHint::ResizeEw)
-        }
+        MotionTimelineDrag::StripEnd { .. }
+        | MotionTimelineDrag::Audio { trim: true, .. }
+        | MotionTimelineDrag::VideoRange { .. }
+        | MotionTimelineDrag::Video {
+            grip: VideoGrip::Start | VideoGrip::End,
+            ..
+        } => Some(CursorHint::ResizeEw),
         _ => None,
     }
 }
@@ -396,11 +494,36 @@ pub fn hover_cursor(
     let (view, layout) = layout(state, viewport_w, viewport_h)?;
     match layout.hit(point, &view)? {
         TimelineHit::ResizeEdge => Some(CursorHint::ResizeNs),
-        TimelineHit::StripEnd { .. } | TimelineHit::Audio { trim: true, .. } => {
-            Some(CursorHint::ResizeEw)
-        }
+        TimelineHit::StripEnd { .. }
+        | TimelineHit::Audio { trim: true, .. }
+        | TimelineHit::VideoRangeEnd { .. }
+        | TimelineHit::Video {
+            grip: VideoGrip::Start | VideoGrip::End,
+            ..
+        } => Some(CursorHint::ResizeEw),
+        TimelineHit::Video {
+            grip: VideoGrip::Body,
+            ..
+        } => Some(CursorHint::Move),
+        TimelineHit::VideoFilm { .. } => Some(CursorHint::Text),
+        TimelineHit::VideoRangeEdit(_) => Some(CursorHint::Pointer),
         _ => None,
     }
+}
+
+/// The label key and place of the header's video tool under the pointer.
+pub(crate) fn video_tool_at(
+    state: &EditorState,
+    point: Point2D,
+    viewport: Point2D,
+) -> Option<(&'static str, Rect)> {
+    if !motion_timeline_rect(state, viewport.x, viewport.y)?.contains(point) {
+        return None;
+    }
+    let (view, layout) = layout(state, viewport.x, viewport.y)?;
+    let (tool, rect) =
+        (layout.header.video_tools.into_iter()).find(|(_, rect)| rect.contains(point))?;
+    Some((tool.label(view.video_range.is_some()), rect))
 }
 
 /// [`drag_cursor`], else [`hover_cursor`].

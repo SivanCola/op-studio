@@ -4,7 +4,9 @@ pub enum AudioError {
     Json(serde_json::Error),
     Base64(base64::DecodeError),
     Track(op_editor_core::audio_tracks::AudioTrackError),
-    FileSize { bytes: u64 },
+    FileSize {
+        bytes: u64,
+    },
     UnsupportedFormat(String),
     NoAudioStream,
     InvalidDuration,
@@ -12,8 +14,13 @@ pub enum AudioError {
     InvalidNarration,
     NeuralSpeechUnavailable,
     UnsupportedPlatform,
-    ProcessFailed { program: String, detail: String },
+    ProcessFailed {
+        program: String,
+        detail: String,
+    },
     TimedOut(String),
+    /// FFmpeg is not installed, or not where this app looks for it.
+    ToolMissing(String),
 }
 
 impl std::fmt::Display for AudioError {
@@ -33,6 +40,7 @@ impl std::fmt::Display for AudioError {
             Self::UnsupportedPlatform => f.write_str("automatic narration is available on macOS, Windows and Linux"),
             Self::ProcessFailed { program, detail } => write!(f, "{program} failed: {detail}"),
             Self::TimedOut(program) => write!(f, "{program} timed out"),
+            Self::ToolMissing(program) => write!(f, "{program} was not found. Install FFmpeg (ffmpeg and ffprobe) for audio import and MP4 mixing."),
         }
     }
 }

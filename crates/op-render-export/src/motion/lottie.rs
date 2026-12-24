@@ -46,10 +46,15 @@ pub(super) fn encode(
         reduced: options.reduced_motion,
         time_ms: 0,
     };
-    if op_editor_core::audio_tracks::audio_duration_ms(root, &options.trigger) > 0 {
+    if op_editor_core::video_tracks::has_sound(root, &options.trigger) {
         builder
             .warnings
             .insert("Lottie exports visual animation; soundtrack audio is omitted".into());
+    }
+    if op_editor_core::video_tracks::video_duration_ms(root, &options.trigger) > 0 {
+        builder
+            .warnings
+            .insert("Lottie cannot hold video; its poster is exported instead".into());
     }
     let root_layer = builder.node(&frames.iter().collect::<Vec<_>>())?;
     let mut layers = vec![root_layer];

@@ -9,6 +9,7 @@ pub enum DropKind {
     Zip,
     Svg,
     Image,
+    Video,
     Unsupported,
 }
 
@@ -53,6 +54,8 @@ pub fn drop_kind(name: &str) -> DropKind {
     .any(|ext| lower.ends_with(ext))
     {
         DropKind::Image
+    } else if op_video::is_video_name(name) {
+        DropKind::Video
     } else {
         DropKind::Unsupported
     }

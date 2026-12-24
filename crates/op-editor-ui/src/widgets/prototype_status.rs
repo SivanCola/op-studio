@@ -23,7 +23,7 @@ pub(super) struct ConnectionControls {
 }
 
 fn centers(rect: Rect) -> [Point2D; 2] {
-    let left = StatusBar::timeline_x(rect) - CONNECTION_WIDTH;
+    let left = rect.origin.x + rect.size.x - 50.;
     let middle = rect.origin.y + rect.size.y / 2.;
     [
         Point2D::new(left + 7., middle),
@@ -55,11 +55,16 @@ fn row(panel: Rect, index: usize) -> Rect {
 }
 
 impl ConnectionControls {
+    /// Whether the pill carries the controls: the design editor does, where
+    /// the motion timeline could show too.
+    pub(super) fn available(state: &EditorState) -> bool {
+        !state.editor_ui.workspace.visible
+            && crate::widgets::host_canvas_geometry::motion_timeline_available(state)
+    }
+
     pub(super) fn for_editor(state: &EditorState) -> Option<Self> {
         let ui = &state.editor_ui;
-        if ui.workspace.visible
-            || !crate::widgets::host_canvas_geometry::motion_timeline_available(state)
-        {
+        if !Self::available(state) {
             return None;
         }
         Some(Self {
@@ -273,20 +278,16 @@ mod tests {
     use crate::widgets::host_canvas_geometry::status_bar_rect;
 
     #[test]
-    fn narrow_canvas_keeps_zoom_and_timeline_without_overlapping_controls() {
+    fn narrow_canvas_keeps_zoom_without_overlapping_controls() {
         let state = EditorState::new();
         let bar = StatusBar::for_editor(&state);
         let width = fitted_width(&state, 180.);
-        assert_eq!(width, STATUS_BAR_WIDTH + TIMELINE_SECTION_W);
+        assert_eq!(width, STATUS_BAR_WIDTH);
         let rect = Rect::xywh(0., 150., width, STATUS_BAR_HEIGHT);
         let (_, _, plus) = bar.glyph_x(rect);
         assert_eq!(
             bar.control_at(rect, Point2D::new(plus + 7., 166.)),
             Some(Button::ZoomIn)
-        );
-        assert_eq!(
-            bar.control_at(rect, Point2D::new(StatusBar::timeline_x(rect) + 7., 166.)),
-            Some(Button::Timeline)
         );
         assert!(bar.connection_hint(rect, centers(rect)[0]).is_none());
     }

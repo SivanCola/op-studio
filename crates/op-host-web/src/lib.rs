@@ -132,6 +132,8 @@ mod web_settings;
 mod web_storage;
 #[cfg(feature = "web")]
 mod web_style_import;
+#[cfg(feature = "web")]
+mod web_video;
 
 #[cfg(not(feature = "web"))]
 use wasm_bindgen::prelude::*;

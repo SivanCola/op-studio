@@ -401,6 +401,15 @@ impl RenderBackend for WgpuWebBackend {
         );
     }
 
+    fn draw_video_frame(
+        &mut self,
+        slot: u64,
+        frame: &jian_widgets::VideoFrame,
+        placement: jian_widgets::VideoFramePlacement,
+    ) -> bool {
+        self.painter.draw_video_frame(slot, frame, placement)
+    }
+
     fn draw_image_with_options_transform_and_blend(
         &mut self,
         rect: Rect,

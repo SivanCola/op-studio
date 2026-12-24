@@ -4,8 +4,8 @@
 //! Mirrors the TS app's `StatusBar` (apps/web/src/components/editor/
 //! status-bar.tsx): a pill-shape with Search / Minus / "100%" / Plus.
 //! Search frames the page content; the `[-]` / `[+]` glyphs step the
-//! zoom. Where the motion timeline can show, a film glyph at the pill's
-//! right end toggles it. [`StatusBar::control_at`] resolves a pointer to
+//! zoom. In the design editor the connection controls sit at the pill's
+//! right end. [`StatusBar::control_at`] resolves a pointer to
 //! a control for both the click dispatch and the per-control
 //! `theme.button_hover` hover wash.
 
@@ -22,7 +22,7 @@ use op_editor_core::StatusBarButton;
 mod prototype_status;
 use prototype_status::{ConnectionControls, CONNECTION_WIDTH};
 
-/// Width of the pill without the timeline toggle.
+/// Width of the pill without the connection controls.
 pub const STATUS_BAR_WIDTH: f32 = 134.0;
 pub const STATUS_BAR_HEIGHT: f32 = 32.0;
 const ICON_SIZE: f32 = 14.0;
@@ -40,24 +40,19 @@ const SEARCH_SECTION_W: f32 = 38.0;
 /// Half-side of the square click + hover target around the zoom
 /// minus / plus glyphs.
 const ZOOM_HIT_HALF: f32 = 12.0;
-/// What the timeline toggle adds to the pill: a section gap and its glyph.
-const TIMELINE_SECTION_W: f32 = SECTION_GAP + ICON_SIZE;
-const FULL_WIDTH: f32 = STATUS_BAR_WIDTH + TIMELINE_SECTION_W + CONNECTION_WIDTH;
+const FULL_WIDTH: f32 = STATUS_BAR_WIDTH + CONNECTION_WIDTH;
 
-/// The pill's width for this editor: wider by the timeline toggle where
-/// the timeline can show.
+/// The pill's width for this editor: wider where it carries the
+/// connection controls.
 pub fn status_bar_width(state: &op_editor_core::EditorState) -> f32 {
-    preferred_width(
-        crate::widgets::host_canvas_geometry::motion_timeline_available(state),
-        !state.editor_ui.workspace.visible,
-    )
+    preferred_width(ConnectionControls::available(state))
 }
 
-fn preferred_width(timeline: bool, connections: bool) -> f32 {
-    match (timeline, connections) {
-        (false, _) => STATUS_BAR_WIDTH,
-        (true, false) => STATUS_BAR_WIDTH + TIMELINE_SECTION_W,
-        (true, true) => FULL_WIDTH,
+fn preferred_width(connections: bool) -> f32 {
+    if connections {
+        FULL_WIDTH
+    } else {
+        STATUS_BAR_WIDTH
     }
 }
 
@@ -78,8 +73,6 @@ pub struct StatusBar {
     /// `theme.button_hover` wash. `None` = no hover.
     pub hover: Option<StatusBarButton>,
     pub pressed: Option<StatusBarButton>,
-    /// `Some(open)` when the pill carries the timeline toggle.
-    pub timeline: Option<bool>,
     connections: Option<ConnectionControls>,
 }
 
@@ -91,7 +84,6 @@ impl StatusBar {
             theme: Theme::dark(),
             hover: None,
             pressed: None,
-            timeline: None,
             connections: None,
         }
     }
@@ -115,16 +107,8 @@ impl StatusBar {
                 Some(op_editor_core::ButtonPressTarget::StatusBar(button)) => Some(button),
                 _ => None,
             },
-            timeline: crate::widgets::host_canvas_geometry::motion_timeline_available(state)
-                .then_some(state.editor_ui.motion_timeline.open),
             connections: ConnectionControls::for_editor(state),
         }
-    }
-
-    /// Top-left x of the timeline glyph, pinned to the pill's right end so
-    /// the zoom label's width never moves it.
-    fn timeline_x(rect: Rect) -> f32 {
-        rect.origin.x + rect.size.x - SIDE_PAD - ICON_SIZE
     }
 
     /// Top-left x of the search / minus / plus glyphs for a pill at
@@ -169,10 +153,6 @@ impl StatusBar {
         if zoom_hit(plus_x + ICON_SIZE / 2.0, cy, point) {
             return Some(StatusBarButton::ZoomIn);
         }
-        if self.timeline.is_some() && zoom_hit(Self::timeline_x(rect) + ICON_SIZE / 2.0, cy, point)
-        {
-            return Some(StatusBarButton::Timeline);
-        }
         None
     }
 
@@ -207,7 +187,7 @@ impl Widget for StatusBar {
             rect: Rect {
                 origin: Point2D::new(0.0, 0.0),
                 size: Point2D::new(
-                    preferred_width(self.timeline.is_some(), self.connections.is_some()),
+                    preferred_width(self.connections.is_some()),
                     STATUS_BAR_HEIGHT,
                 ),
             },
@@ -293,28 +273,6 @@ impl Widget for StatusBar {
             plus_color,
             1.4,
         );
-        if let Some(open) = self.timeline {
-            let timeline_x = Self::timeline_x(rect);
-            let idle_color = paint_control_bg(
-                cx,
-                &self.theme,
-                timeline_x,
-                center_y,
-                StatusBarButton::Timeline,
-                self.hover,
-                self.pressed,
-            );
-            // An open timeline reads as a lit toggle.
-            let color = if open { self.theme.primary } else { idle_color };
-            draw_icon(
-                cx.backend,
-                Icon::Film,
-                Point2D::new(timeline_x, icon_y),
-                ICON_SIZE,
-                color,
-                1.4,
-            );
-        }
         if let Some(control) = &self.connections {
             control.paint(self, cx, rect);
         }
@@ -401,28 +359,11 @@ mod tests {
     }
 
     #[test]
-    fn the_timeline_toggle_sits_at_the_right_end_where_it_can_show() {
+    fn the_pill_is_wider_only_with_the_connection_controls() {
         let mut state = op_editor_core::EditorState::new();
-        let width = status_bar_width(&state);
-        assert_eq!(
-            width,
-            STATUS_BAR_WIDTH + TIMELINE_SECTION_W + CONNECTION_WIDTH
-        );
-        let rect = Rect {
-            origin: Point2D::new(0.0, 0.0),
-            size: Point2D::new(width, STATUS_BAR_HEIGHT),
-        };
-        let film = Point2D::new(
-            StatusBar::timeline_x(rect) + ICON_SIZE / 2.0,
-            STATUS_BAR_HEIGHT / 2.0,
-        );
-        let bar = StatusBar::for_editor(&state);
-        assert_eq!(bar.timeline, Some(false));
-        assert_eq!(bar.control_at(rect, film), Some(StatusBarButton::Timeline));
-        // Not in Preview: no toggle, and the pill keeps its old width.
+        assert_eq!(status_bar_width(&state), FULL_WIDTH);
         state.editor_ui.preview.mode = true;
         assert_eq!(status_bar_width(&state), STATUS_BAR_WIDTH);
-        assert_eq!(StatusBar::for_editor(&state).timeline, None);
     }
 
     #[test]

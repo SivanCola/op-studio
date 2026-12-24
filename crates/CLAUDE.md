@@ -24,6 +24,7 @@ crates/
 ├── op-host-web/          Browser bundle entry: wasm32-unknown-unknown cdylib, pure-Rust WebGPU/WebGL2 (`wgpu-backend`, zero CanvasKit)
 ├── op-host-desktop/      Desktop binary `openpencil-desktop` (`casement`/`winit` + `wgpu`); also shares CLI/MCP/`--serve-web` dispatch via `op-host-services`
 ├── op-cli/               `op` command-line tool
+├── op-video/             Embedded video: MP4/MOV container reading (wasm32-clean) + desktop H.264 pictures, film strips and FFmpeg-backed import
 ├── op-util/              Dependency-free leaf: shared collaboration-id grammar + hex-colour / JSON / XML helpers
 ├── op-brand/             Pure brand extraction: website HTML/CSS (fetcher injected) or screenshot pixels → shadcn-vocabulary design variables + design.md (`BrandKit`); applied via `EditorState::apply_brand_kit` (one undo step), MCP `brand_extract`, `op brand:extract`, Studio Home 加链接
 └── …                     op-mcp / op-ai / op-ai-skills / op-codegen / op-orchestrator / op-figma /
@@ -124,15 +125,15 @@ Mutators on `Document`:
 | PropertyPanel     | Right rail — 设计/代码 tabs + 10 sections + interactive inputs (X/Y/W/H/R, hex, stroke width) + flex/size toggles + fill-type picker | `property_panel.rs` + the `property_panel_*.rs` family + `property_panel/`, `property_panel_snapshot/`, `property_panel_tests/` |
 | AIChatPlaceholder | Floating — chat with drag + 4-corner snap + collapse pill                                                                            | `ai_chat_panel.rs`                                                                                                                      |
 | LocalePicker      | TopBar Globe-button dropdown (15 native names + Check)                                                                               | `locale_picker.rs`                                                                                                                      |
-| StatusBar         | Floating bottom-right — zoom controls + the motion timeline toggle (film glyph, desktop editor only)                                 | `status_bar.rs`                                                                                                                         |
-| MotionTimeline    | Docked under the canvas (toggle: StatusBar film or `M`) — one screen's animations for one trigger on absolute time: screen dropdown, tabs, play/loop/zoom, ruler, tree-indented lanes with property sub-tracks, playhead; top-edge height drag | `motion_timeline.rs` (view) + `_rows.rs` + `_layout.rs` (one walk for paint + hit) + `_paint.rs` + `_flow.rs` (shared input) + `canvas_paint_scene.rs` |
+| StatusBar         | Floating bottom-right — zoom controls + the prototype connection controls (desktop editor only)                                 | `status_bar.rs`                                                                                                                         |
+| MotionTimeline    | Docked under the canvas (toggle: Toolbar film, desktop editor only, or `M`) — one screen's animations for one trigger on absolute time: screen dropdown, tabs, play/loop/zoom, ruler with the “Add media” menu, tree-indented lanes with property sub-tracks, sound strips and video lanes (film strip, trim grips, a picked stretch with its cut / keep bar), split / mute / delete of the picked video part, playhead; top-edge height drag | `motion_timeline.rs` (view) + `_rows.rs` + `_layout.rs` (one walk for paint + hit) + `_header.rs` / `_add.rs` / `_audio.rs` / `_video.rs` / `_range.rs` / `_menu.rs` + `_paint.rs` + `_flow.rs` (shared input) + `canvas_paint_scene.rs` + `video_frames.rs` |
 | icons             | lucide d-string library (50+ icons; 24×24 viewBox stroke art)                                                                        | `icons.rs`                                                                                                                              |
 | brand_icons       | Claude / OpenAI / Gemini / Copilot / Antigravity / Grok filled logos + OpenCode primitive logo                                      | `brand_icons.rs`                                                                                                                        |
 | ColorPicker       | HSV overlay (Cmd-Shift-C or fill/stroke swatch click) — sat/value box + hue strip + hex input                                        | `color_picker.rs`                                                                                                                       |
 | LayerContextMenu  | Right-click overlay on layer rows + page tabs (Rename / Duplicate / Delete / Group / Ungroup / Lock / Hide; subset on page tabs)     | `layer_context_menu.rs`                                                                                                                 |
 | AgentSettings     | Cmd+, modal — 880×640 with sidebar nav (Agents / MCP / Images / System) + scrollable right pane                                      | `agent_settings_panel.rs` + `agent_settings_{i18n,images,mcp,system}.rs`                                                                |
 | theme             | shadcn-dark palette tokens (incl. `canvas_surface`)                                                                                  | `theme.rs`                                                                                                                              |
-| i18n              | 15 canonical locale catalogs, 2,405 direct keys each, sharded main → `_git` → `_panel` → `_collab` → `_model3d` in the `op-i18n` crate                       | `op-i18n/src/i18n/{en,zh_cn,zh_tw,ja,ko,fr,es,de,pt,ru,hi,tr,th,vi,id}{,_git,_panel,_collab,_model3d}.rs`                                                 |
+| i18n              | 15 canonical locale catalogs, 2,419 direct keys each, sharded main → `_git` → `_panel` → `_collab` → `_model3d` in the `op-i18n` crate                       | `op-i18n/src/i18n/{en,zh_cn,zh_tw,ja,ko,fr,es,de,pt,ru,hi,tr,th,vi,id}{,_git,_panel,_collab,_model3d}.rs`                                                 |
 
 ## Theme + i18n
 
@@ -343,6 +344,20 @@ The desktop timeline offers audio import and system or natural online voiceover
 for selected text.
 Its play clock drives prepared audio playback; MP4 export muxes the same tracks.
 FFmpeg/ffprobe are required for media IO. See `op-audio/README.md` for details.
+
+**Video on the timeline.** An image layer whose `video.segments` is non-empty
+is an edited video: its parts are pieces of the one recording embedded in
+`video.src`, and its `src` is the poster. One without segments only references
+a recording for Preview. `op-editor-core/src/video_{tracks,edit,import}.rs` own
+the model and the undoable edits; adding one declares `formatVersion` 1.3.
+A stretch of a video picked by dragging over the film (`video_range.rs`,
+`motion_timeline_range.rs`) can be cut out, kept alone or muted; what follows
+a cut moves up. Its title band moves a part and a click on the film seeks.
+Hosts supply pictures through `video_frames::set_canvas_pictures` and
+`set_film_strips` (desktop: `op-video` threads in `video_host.rs`; web:
+`<video>` elements in `web_video/`). Its sound joins the audio mix, and MP4
+export draws and mixes the parts. Play mode, HTML and Lottie show the poster,
+touch devices cannot edit it, and shared sessions refuse the edits.
 
 Web's `apply_press` runs the same order with two extra tiers split out (`press_import_locale_tiers`, `press_variables_tiers`, `press_font_and_picker_tiers`) because its overlay set differs; the relative priority is identical.
 

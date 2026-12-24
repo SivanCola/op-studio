@@ -42,6 +42,8 @@ pub(super) struct ShellInner {
     pub(super) ime: Option<crate::ime_input::ImeInput>,
     /// DOM-side video playback overlay used while preview is active.
     pub(super) video_overlay: crate::video_overlay::VideoOverlayLayer,
+    /// Decoders of the videos the motion timeline shows on the canvas.
+    pub(super) canvas_videos: crate::web_video::CanvasVideos,
 }
 
 impl ShellInner {
@@ -113,11 +115,22 @@ impl ShellInner {
                 settings.web_credential_sync_error = sync_error;
             }
         }
+        if self.canvas_videos.sync(self.host.editor_state()) {
+            self.host.editor_state_mut().editor_ui.show_toast(
+                "video.errorBrowser",
+                vec![],
+                op_editor_core::editor_toast::EditorToastLevel::Warn,
+                crate::listener::now_ms_perf(),
+            );
+        }
+        // Painting may end the clip; one more frame then stops its videos.
+        let timeline_was_playing = self.host.motion_timeline_playing();
         let (w, h) = self.backend.logical_size();
         self.backend.begin_frame();
         self.host.paint_dyn(&mut self.backend, w, h);
         self.backend.end_frame();
         if op_editor_ui::shader_clock::animated_shader_on_screen()
+            || timeline_was_playing
             || self.host.motion_timeline_playing()
         {
             crate::repaint_coalescer::request();

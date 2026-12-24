@@ -37,6 +37,8 @@ thread_local! {
     static SITE_IMPORT: Cell<bool> = const { Cell::new(false) };
     /// The daemon's `variants` answer: it runs side-by-side directions.
     static VARIANTS: Cell<bool> = const { Cell::new(false) };
+    /// The daemon's `motionMp4` answer: it can encode MP4.
+    static MOTION_MP4: Cell<bool> = const { Cell::new(false) };
     /// Applies a `fileBound` answer that lands after the first paint.
     static FILE_BOUND_HOOK: RefCell<Option<FileBoundHook>> = const { RefCell::new(None) };
 }
@@ -56,6 +58,7 @@ pub(crate) fn probe_bound_file(embed: EmbedHost) {
         Rc::new(|body: String| {
             SITE_IMPORT.with(|slot| slot.set(parse_site_import(&body)));
             VARIANTS.with(|slot| slot.set(parse_variants(&body)));
+            MOTION_MP4.with(|slot| slot.set(parse_motion_mp4(&body)));
             let Some(bound) = parse_file_bound(&body) else {
                 return;
             };
@@ -94,6 +97,15 @@ fn parse_variants(body: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// `motionMp4` out of `GET /api/mcp/server`. Without it the export dialog
+/// must not offer MP4.
+fn parse_motion_mp4(body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|parsed| parsed.get("motionMp4")?.as_bool())
+        .unwrap_or(false)
+}
+
 /// Show Studio Home on first paint when the persisted preference asks for
 /// it. Embedded hosts and a daemon holding an opened file open straight
 /// onto the canvas (desktop `should_show_home`). An answer still in flight
@@ -110,6 +122,7 @@ pub(crate) fn apply_entry_surface(state: &mut EditorState) {
     // runs them gets the toggle.
     state.editor_ui.home.variants_unavailable = !VARIANTS.with(Cell::get);
     state.editor_ui.home.site_import.available = SITE_IMPORT.with(Cell::get);
+    state.editor_ui.motion_export.mp4_available = MOTION_MP4.with(Cell::get);
 }
 
 /// The mounted shell takes over a `fileBound` answer that had not arrived
@@ -137,6 +150,11 @@ pub(crate) fn adopt_bound_file_answer<C: RepaintContext + 'static>(inner: &Rc<Re
                 .editor_ui
                 .home
                 .variants_unavailable = !VARIANTS.with(Cell::get);
+            b.host_mut()
+                .editor_state_mut()
+                .editor_ui
+                .motion_export
+                .mp4_available = MOTION_MP4.with(Cell::get);
             if !bound {
                 return;
             }
@@ -305,5 +323,21 @@ mod tests {
         VARIANTS.with(|slot| slot.set(true));
         apply_entry_surface(&mut state);
         assert!(!state.editor_ui.home.variants_unavailable);
+    }
+
+    #[test]
+    fn mp4_is_offered_only_by_a_daemon_that_encodes_it() {
+        use super::{apply_entry_surface, parse_motion_mp4, MOTION_MP4};
+        assert!(parse_motion_mp4(r#"{"motionMp4":true}"#));
+        assert!(!parse_motion_mp4(r#"{"motionMp4":false}"#));
+        assert!(!parse_motion_mp4(r#"{"running":true}"#));
+
+        let mut state = op_editor_core::EditorState::new();
+        MOTION_MP4.with(|slot| slot.set(true));
+        apply_entry_surface(&mut state);
+        assert!(state.editor_ui.motion_export.mp4_available);
+        MOTION_MP4.with(|slot| slot.set(false));
+        apply_entry_surface(&mut state);
+        assert!(!state.editor_ui.motion_export.mp4_available);
     }
 }

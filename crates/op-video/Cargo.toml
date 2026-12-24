@@ -1,0 +1,21 @@
+[package]
+name = "op-video"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Embedded video recordings: MP4 reading, import and picture decoding"
+
+[dependencies]
+jian-ops-schema = { path = "../../vendor/jian/crates/jian-ops-schema" }
+jian-widgets = { path = "../../vendor/jian/crates/jian-widgets" }
+base64 = "0.22"
+
+# Browsers decode with their own <video>; phones only show the poster.
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
+op-audio = { path = "../op-audio" }
+op-editor-core = { path = "../op-editor-core" }
+png = "0.18"
+rusty_h264-common = { version = "0.17.2", default-features = false, features = ["std"] }
+rusty_h264-decoder = { version = "0.17.2", default-features = false, features = ["std", "asm"] }
+tempfile = "3"

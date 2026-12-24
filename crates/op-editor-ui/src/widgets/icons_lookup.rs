@@ -168,6 +168,9 @@ const FIRST_PARTY_ICONS: &[(&str, Icon)] = &[
     ("squares-exclude", Icon::SquaresExclude),
     ("palette", Icon::Palette),
     ("film", Icon::Film),
+    ("volume-x", Icon::VolumeX),
+    ("volume-2", Icon::Volume2),
+    ("scissors", Icon::Scissors),
     ("layers", Icon::Layers),
 ];
 

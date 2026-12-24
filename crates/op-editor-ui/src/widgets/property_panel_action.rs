@@ -386,6 +386,8 @@ pub enum PropertyPanelAction {
     RelinkImage,
     /// Add default video metadata to the selected image node.
     AddVideo,
+    /// Show the selected layer's video on the motion timeline.
+    EditVideo,
     /// Remove video metadata from the selected image node.
     RemoveVideo,
     /// Toggle the selected image node's video autoplay policy.

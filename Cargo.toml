@@ -76,3 +76,19 @@ codegen-units = 1
 # size-opt levels measurably slow it. panic = "abort" is also intentionally NOT
 # set yet — it needs a thread-isolation audit of the chat/codegen workers, some
 # of which rely on unwinding to contain a panicking task.
+
+# Unoptimized picture decoding is far slower than playback, which makes video
+# unusable in the builds everyone develops with. Overflow checks keep the loops
+# over pixels from becoming vector code.
+[profile.dev.package.op-video]
+opt-level = 3
+overflow-checks = false
+[profile.dev.package.rusty_h264-common]
+opt-level = 3
+overflow-checks = false
+[profile.dev.package.rusty_h264-decoder]
+opt-level = 3
+overflow-checks = false
+[profile.dev.package.rusty_h264-accel]
+opt-level = 3
+overflow-checks = false

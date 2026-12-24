@@ -470,11 +470,16 @@ pub mod mobile_chrome;
 mod mobile_layout_tests;
 pub mod mobile_more_panel;
 pub mod motion_timeline;
+pub mod motion_timeline_add;
 pub mod motion_timeline_audio;
 pub mod motion_timeline_flow;
+pub mod motion_timeline_header;
 pub mod motion_timeline_layout;
+pub mod motion_timeline_menu;
 pub mod motion_timeline_paint;
+pub mod motion_timeline_range;
 pub(crate) mod motion_timeline_rows;
+pub mod motion_timeline_video;
 pub mod overlay_hover_flow;
 pub mod overlay_press_flow;
 pub mod page_organizer;
@@ -513,6 +518,7 @@ pub mod variables_panel_flow;
 pub mod variables_panel_geometry_flow;
 pub mod variables_preset_flow;
 mod variables_preset_menu;
+pub mod video_frames;
 
 // Test-support: shared RenderBackend stubs (never ships in non-test builds).
 #[cfg(test)]

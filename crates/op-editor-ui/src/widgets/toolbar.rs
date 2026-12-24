@@ -16,6 +16,7 @@
 
 use crate::theme::Theme;
 use crate::widgets::editor_state_ext::theme_for;
+use crate::widgets::host_canvas_geometry::motion_timeline_available;
 use crate::widgets::icons::{draw_icon, Icon};
 use crate::widgets::{LayoutBox, LayoutCx, PaintCx, Widget, WidgetId};
 use crate::{Point2D, Rect};
@@ -63,6 +64,8 @@ pub enum ToolbarAction {
     ToggleComments,
     /// Hide every comment pin, or show them again.
     ToggleCommentsHidden,
+    /// Open or close the motion timeline under the canvas.
+    ToggleMotionTimeline,
 }
 
 /// Hit-test result for a mouse click inside the toolbar rect.
@@ -91,6 +94,8 @@ pub struct Toolbar {
     pub pressed: Option<op_editor_core::ToolbarHover>,
     /// Comment mode is armed — the comments button paints active.
     pub comment_mode: bool,
+    /// The motion timeline is open — its button paints active.
+    pub timeline_open: bool,
 }
 
 impl Toolbar {
@@ -135,6 +140,12 @@ impl Toolbar {
                 icon,
             ));
         }
+        if motion_timeline_available(state) {
+            items.push(ToolbarItem::Action(
+                ToolbarAction::ToggleMotionTimeline,
+                Icon::Film,
+            ));
+        }
         Self {
             id: WidgetId::new(3000),
             items,
@@ -143,6 +154,7 @@ impl Toolbar {
             shape_tool: state.editor_ui.shape_tool,
             hover: state.editor_ui.toolbar_hover,
             comment_mode: state.editor_ui.comments.mode,
+            timeline_open: state.editor_ui.motion_timeline.open,
             pressed: match state.editor_ui.pressed_button {
                 Some(op_editor_core::ButtonPressTarget::Toolbar(button)) => Some(button),
                 _ => None,
@@ -417,7 +429,11 @@ impl Widget for Toolbar {
                     if prev_was_item {
                         y += BUTTON_GAP;
                     }
-                    let active = *action == ToolbarAction::ToggleComments && self.comment_mode;
+                    let active = match action {
+                        ToolbarAction::ToggleComments => self.comment_mode,
+                        ToolbarAction::ToggleMotionTimeline => self.timeline_open,
+                        _ => false,
+                    };
                     let hovered = self.item_hovered(item);
                     let pressed = self.item_pressed(item);
                     paint_button(
@@ -543,8 +559,8 @@ mod tests {
         assert_eq!(tool_count, 4);
         assert_eq!(widget_tool_count, 0);
         assert_eq!(shape_slot_count, 1);
-        // 3D / Undo / Redo / Variables / Design / Comments.
-        assert_eq!(action_count, 6);
+        // 3D / Undo / Redo / Variables / Design / Comments / Timeline.
+        assert_eq!(action_count, 7);
         assert_eq!(toolbar.active, Tool::Select);
     }
 
@@ -586,14 +602,30 @@ mod tests {
     fn intrinsic_height_accommodates_all_items() {
         let toolbar = Toolbar::default_set();
         let h = toolbar.intrinsic_height();
-        // 4 direct tools + shape slot + 6 action buttons = 11 button
-        // slots; total is at least 11 * BUTTON_SIZE plus padding + gaps.
-        let buttons = 11.0;
+        // 4 direct tools + shape slot + 7 action buttons = 12 button
+        // slots; total is at least 12 * BUTTON_SIZE plus padding + gaps.
+        let buttons = 12.0;
         assert!(
             h > buttons * BUTTON_SIZE,
             "toolbar shorter than its buttons"
         );
         assert!(h < buttons * BUTTON_SIZE + 200.0, "toolbar bloated: {h}");
+    }
+
+    #[test]
+    fn the_timeline_button_is_there_only_where_the_timeline_can_show() {
+        let offers = |state: &EditorState| {
+            Toolbar::for_editor(state).items.iter().any(|item| {
+                matches!(
+                    item,
+                    ToolbarItem::Action(ToolbarAction::ToggleMotionTimeline, _)
+                )
+            })
+        };
+        let mut state = EditorState::new();
+        assert!(offers(&state));
+        state.editor_ui.preview.mode = true;
+        assert!(!offers(&state));
     }
 
     #[test]

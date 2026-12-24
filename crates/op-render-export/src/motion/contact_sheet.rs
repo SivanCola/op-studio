@@ -39,7 +39,7 @@ pub fn render_motion_contact_sheet(
     }
     let clip = build_clip(root, trigger)?;
     let root_id = jian_core::document::tree::node_schema_id(root);
-    let renderer = FrameRenderer::new(scene, root_id, scale, clip)?;
+    let renderer = FrameRenderer::new(scene, root_id, scale, clip, trigger.clone())?;
     let (width, height) = renderer.size();
     let columns = if times_ms.len() <= 2 {
         times_ms.len()

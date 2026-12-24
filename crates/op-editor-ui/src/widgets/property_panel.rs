@@ -361,7 +361,15 @@ impl PropertyPanel {
             image: caps.image && self.snapshot.is_image_node,
             model3d: self.snapshot.model3d.is_some(),
             stage: self.stage,
-            video: caps.image && self.snapshot.video.is_some(),
+            video: caps
+                .image
+                .then(|| {
+                    super::property_panel_video::VideoSection::of(
+                        &self.snapshot,
+                        self.density_scale > 1.0,
+                    )
+                })
+                .flatten(),
             generator: self.snapshot.generator.as_ref().map(|g| g.rows()),
             image_warning: caps.image
                 && self

@@ -40,7 +40,7 @@ fn reports_normalization_and_allows_unknown_field_preserving_rewrites() {
     let future_minor = temp_path("future-minor");
     std::fs::write(
         &future_minor,
-        r#"{"version":"1.0","formatVersion":"1.3","children":[{"type":"path","id":"p","geometry":"M0 0L1 1"}]}"#,
+        r#"{"version":"1.0","formatVersion":"1.99","children":[{"type":"path","id":"p","geometry":"M0 0L1 1"}]}"#,
     )
     .expect("write future-minor fixture");
     let loaded = load_editor_state_with_report(&future_minor, op_editor_core::Locale::EnUs)

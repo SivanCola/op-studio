@@ -4,6 +4,7 @@
 //! has somewhere to go.
 
 use crate::widgets::motion_timeline::{TimelineLane, TimelineRow};
+use crate::widgets::motion_timeline_video;
 use jian_ops_schema::node::PenNode;
 use op_editor_core::motion_timeline_projection::TimelineStrip;
 use op_editor_core::motion_timeline_scope::motion_node_label;
@@ -26,7 +27,8 @@ pub(crate) fn rows(
         let lanes: Vec<&TimelineStrip> =
             strips.iter().filter(|strip| strip.node_id == id).collect();
         let name = motion_node_label(node);
-        if lanes.is_empty() && id == selected {
+        let has_video = motion_timeline_video::has_lane(node, timeline.clip_trigger().as_ref());
+        if lanes.is_empty() && id == selected && !has_video {
             out.push(TimelineRow {
                 label: name.clone(),
                 depth,

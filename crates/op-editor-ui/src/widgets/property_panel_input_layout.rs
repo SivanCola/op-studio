@@ -198,13 +198,13 @@ pub fn editable_input_rects_with_interactions(
     if visible.image {
         y += crate::widgets::property_panel_image_node::image_section_height_with_video(
             visible.image_warning,
-            visible.video,
+            visible.video.is_some(),
         );
         y += SECTION_GAP;
     }
-    if visible.video {
-        crate::widgets::property_panel_video::push_video_input_rects(&mut rects, x0, y, w);
-        y += crate::widgets::property_panel_video::video_section_height();
+    if let Some(section) = visible.video {
+        section.push_input_rects(&mut rects, x0, y, w);
+        y += section.height();
     }
     if let Some(rows) = visible.generator {
         crate::widgets::property_panel_generator::push_generator_input_rects(

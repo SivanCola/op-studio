@@ -463,6 +463,10 @@ pub fn apply_property_action(
             state.change_selected_model_3d(*control);
             Handled
         }
+        A::EditVideo => {
+            state.edit_video_on_timeline(&state.selection.anchor.clone());
+            Handled
+        }
         A::AddVideo => {
             let _ = state.add_selected_video();
             Handled

@@ -11,11 +11,14 @@
 use crate::layout_scene::{LayoutScene, SceneFillLayer, SceneNode, SceneShader};
 use crate::widgets::canvas_layout_transition::CanvasLayoutTransition;
 use crate::widgets::host_canvas_geometry::motion_timeline_shown;
+use crate::widgets::video_frames;
 use crate::widgets::{CanvasNodeDragOverlay, CanvasViewport, PaintCx, Widget};
 use crate::{Rect, RenderBackend};
 use jian_core::motion::{Clip, MotionOverrides};
 use jian_scene::layout_scene_motion::apply_motion_overrides;
 use op_editor_core::EditorState;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 /// `None` when the canvas paints `base` as it is.
 pub fn canvas_paint_scene(
@@ -46,9 +49,16 @@ pub fn canvas_paint_scene(
             if has_shader {
                 let sampled = scene.get_or_insert_with(|| base.clone());
                 let time = state.editor_ui.motion_timeline.playhead_ms.max(0.0) as f32 / 1000.0;
-                let index = sampled.active_page_index;
-                if let Some(page) = sampled.pages.get_mut(index) {
-                    stamp_scope(&mut page.children, id, time);
+                if let Some(root) = scope_mut(sampled, id) {
+                    stamp_subtree(root, time);
+                }
+            }
+            let trigger = state.editor_ui.motion_timeline.clip_trigger();
+            if let Some(trigger) = trigger.filter(|_| scope_has_video(base, id)) {
+                let sampled = scene.get_or_insert_with(|| base.clone());
+                let time_ms = state.editor_ui.motion_timeline.playhead_ms.max(0.0);
+                if let Some(root) = scope_mut(sampled, id) {
+                    video_frames::fill_canvas_frames(root, &trigger, time_ms);
                 }
             }
         }
@@ -107,7 +117,12 @@ pub fn paint_editor_canvas_with_pan_layer(
     canvas.now_ms = now_ms;
     canvas.set_node_drag_active(node_drag_active);
     canvas.set_node_drag_overlay(node_drag_overlay);
-    canvas.pan_layer = pan_layer;
+    // Recording a layer for every picture of a scrub would cost more than
+    // painting straight through; at rest, moving the canvas around one pays.
+    let pictures = pictures_key(canvas_scene);
+    let scrubbing = state.editor_ui.motion_timeline.drag.is_some();
+    canvas.pan_layer = pan_layer.filter(|_| pictures.is_none() || !scrubbing);
+    canvas.pictures_key = pictures.unwrap_or_default();
     let mut cx = PaintCx { backend };
     canvas.paint(&mut cx, canvas_rect);
     if state.editor_ui.prototype_connections_visible()
@@ -130,17 +145,28 @@ fn has_animated_shader(node: &SceneNode) -> bool {
         || node.children.iter().any(has_animated_shader)
 }
 
-fn stamp_scope(nodes: &mut [SceneNode], id: &str, time: f32) -> bool {
-    for node in nodes {
-        if node.id == id {
-            stamp_subtree(node, time);
-            return true;
-        }
-        if stamp_scope(&mut node.children, id, time) {
-            return true;
-        }
+fn scope_has_video(scene: &LayoutScene, id: &str) -> bool {
+    fn has_video(node: &SceneNode) -> bool {
+        node.video.is_some() || node.children.iter().any(has_video)
     }
-    false
+    scene
+        .active_page()
+        .and_then(|page| page.find(id))
+        .is_some_and(has_video)
+}
+
+fn scope_mut<'a>(scene: &'a mut LayoutScene, id: &str) -> Option<&'a mut SceneNode> {
+    fn find<'a>(nodes: &'a mut [SceneNode], id: &str) -> Option<&'a mut SceneNode> {
+        nodes.iter_mut().find_map(|node| {
+            if node.id == id {
+                Some(node)
+            } else {
+                find(&mut node.children, id)
+            }
+        })
+    }
+    let page = scene.pages.get_mut(scene.active_page_index)?;
+    find(&mut page.children, id)
 }
 
 fn stamp_subtree(node: &mut SceneNode, time: f32) {
@@ -161,6 +187,25 @@ fn stamp_shader(shader: &mut SceneShader, time: f32) {
     if crate::shader_clock::declares_time_uniform(&shader.sksl) {
         shader.sample_time = Some(time);
     }
+}
+
+/// Tells the video pictures `scene` shows apart from any others; `None`
+/// without one.
+fn pictures_key(scene: &LayoutScene) -> Option<u64> {
+    fn collect(node: &SceneNode, hasher: &mut DefaultHasher, found: &mut bool) {
+        if let Some(frame) = node.video.as_ref().and_then(|video| video.frame.as_ref()) {
+            (&node.id, frame.id, frame.width, frame.height).hash(hasher);
+            *found = true;
+        }
+        for child in &node.children {
+            collect(child, hasher, found);
+        }
+    }
+    let (mut hasher, mut found) = (DefaultHasher::new(), false);
+    for node in &scene.active_page()?.children {
+        collect(node, &mut hasher, &mut found);
+    }
+    found.then(|| hasher.finish())
 }
 
 /// The timeline's clip sampled at the playhead against `view`: empty when

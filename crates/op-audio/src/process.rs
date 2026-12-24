@@ -29,13 +29,16 @@ pub fn run(
         .stdin(Stdio::null())
         .stdout(std::fs::File::create(stdout)?)
         .stderr(std::fs::File::create(&error_path)?);
-    let mut child = command.spawn().map_err(|error| AudioError::ProcessFailed {
-        program: program.clone(),
-        detail: if program.ends_with("ffmpeg") || program.ends_with("ffprobe") {
-            format!("{error}. Install FFmpeg (ffmpeg and ffprobe) for audio import and MP4 mixing.")
+    let mut child = command.spawn().map_err(|error| {
+        let ffmpeg = program.ends_with("ffmpeg") || program.ends_with("ffprobe");
+        if ffmpeg && error.kind() == std::io::ErrorKind::NotFound {
+            AudioError::ToolMissing(program.clone())
         } else {
-            error.to_string()
-        },
+            AudioError::ProcessFailed {
+                program: program.clone(),
+                detail: error.to_string(),
+            }
+        }
     })?;
     let start = Instant::now();
     loop {

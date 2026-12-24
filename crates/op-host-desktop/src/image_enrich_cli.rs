@@ -518,7 +518,7 @@ mod tests {
         let output = directory.join("output.op");
         std::fs::write(
             &input,
-            r#"{"version":"1.0","formatVersion":"1.3","children":[]}"#,
+            r#"{"version":"1.0","formatVersion":"1.99","children":[]}"#,
         )
         .expect("write future-schema input");
         std::fs::write(&output, b"keep-existing-output").expect("seed output");

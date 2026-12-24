@@ -203,7 +203,11 @@ pub mod tracked_doc;
 pub mod user_scene_templates;
 mod value_merge;
 pub mod variant_wire;
+pub mod video_edit;
+pub mod video_import;
 pub mod video_node_props;
+pub mod video_range;
+pub mod video_tracks;
 pub mod web_assets;
 
 /// Tight source-coordinate bounds for an SVG path-data string.

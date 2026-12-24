@@ -553,7 +553,8 @@ fn paint_node_inner<'a>(
                     paint_fill_then_stroke(cx, node, world_rect, zoom, node.fill);
                 }
             }
-            if options.show_video_badge && node.video.is_some() {
+            let posing = |video: &crate::layout_scene::SceneVideo| video.frame.is_none();
+            if options.show_video_badge && node.video.as_ref().is_some_and(posing) {
                 paint_video_badge(cx, node.bounds, world_rect, zoom);
             }
             // A `rectangle` is a CONTAINER in the canonical schema (it

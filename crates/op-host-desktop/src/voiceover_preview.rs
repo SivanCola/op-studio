@@ -64,7 +64,7 @@ impl AudioPreviewHost {
         );
         let mut changed = false;
         if self.observed.as_ref() != Some(&observed) {
-            let tracks = op_audio::matching_tracks(root, &trigger);
+            let sounds = op_audio::sounds(root, &trigger);
             let mut hash = std::collections::hash_map::DefaultHasher::new();
             observed.0.hash(&mut hash);
             observed.1.hash(&mut hash);
@@ -72,15 +72,8 @@ impl AudioPreviewHost {
             observed.4.hash(&mut hash);
             let duration = state.motion_timeline_projection().clip_ms.max(1.0) as u64;
             duration.hash(&mut hash);
-            for track in &tracks {
-                track.id.hash(&mut hash);
-                track.source.hash(&mut hash);
-                track.start_ms.hash(&mut hash);
-                track.trim_start_ms.hash(&mut hash);
-                track.duration_ms.hash(&mut hash);
-                track.volume.to_bits().hash(&mut hash);
-            }
-            let key = (!tracks.is_empty()).then(|| hash.finish());
+            sounds.hash(&mut hash);
+            let key = (!sounds.is_empty()).then(|| hash.finish());
             if self.key != key {
                 self.player = None;
                 self.pcm = None;
@@ -146,11 +139,12 @@ impl AudioPreviewHost {
                     Err(error) => self.error = Some(error.to_string()),
                 }
             }
-            if let Some(error) = self.error.as_deref() {
+            // Reported once: pressing play again plays the picture alone.
+            if let Some(error) = self.error.take() {
                 let locale = host.editor_state().editor_ui.locale;
                 crate::message_dialog::alert(
                     op_i18n::translate(locale, "audio.title"),
-                    error,
+                    &error,
                     rfd::MessageLevel::Error,
                 );
                 host.editor_state_mut().toggle_motion_playback(now_ms);

@@ -8,11 +8,11 @@ use std::process::Command;
 mod error;
 mod mix;
 mod preview;
-mod process;
+pub mod process;
 mod speech;
 mod speech_neural;
 pub use error::AudioError;
-pub use mix::{matching_tracks, mix_mp4, render_pcm};
+pub use mix::{mix_mp4, render_pcm, sounds, Sound};
 pub use preview::PreviewPlayer;
 pub use speech::{generate_voiceover, generate_voiceover_with_provider};
 
@@ -98,11 +98,32 @@ pub fn import_audio(path: &Path, id: &str) -> Result<AudioTrack, AudioError> {
     Ok(track)
 }
 
-pub(crate) fn decoded_source(track: &AudioTrack) -> Result<(Vec<u8>, &'static str), AudioError> {
-    let (header, encoded) = track
-        .source
-        .split_once(',')
-        .ok_or(AudioError::InvalidSource)?;
+/// Length of any file FFmpeg can read; `None` when it does not state one.
+pub fn media_duration_ms(path: &Path) -> Result<Option<u64>, AudioError> {
+    let directory = tempfile::tempdir()?;
+    let output = directory.path().join("probe.txt");
+    let mut command = Command::new(process::executable("ffprobe"));
+    command
+        .args(["-v", "error", "-protocol_whitelist", "file,pipe"])
+        .args(["-show_entries", "format=duration"])
+        .args(["-of", "default=noprint_wrappers=1:nokey=1"])
+        .arg(path);
+    process::run(command, &output, directory.path(), 30)?;
+    let seconds = std::fs::read_to_string(output)?.trim().parse::<f64>();
+    Ok(seconds
+        .ok()
+        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
+        .map(|seconds| (seconds * 1000.0).round() as u64))
+}
+
+/// The file inside a `data:` URL and the format FFmpeg reads it as.
+pub(crate) fn decoded_source(source: &str) -> Result<(Vec<u8>, &'static str), AudioError> {
+    let (header, encoded) = source.split_once(',').ok_or(AudioError::InvalidSource)?;
+    if header == "data:video/mp4;base64" {
+        // Checked against its own limit when it was imported.
+        let bytes = base64::engine::general_purpose::STANDARD.decode(encoded)?;
+        return Ok((bytes, "mov"));
+    }
     let format = match header {
         "data:audio/wav;base64" => "wav",
         "data:audio/mpeg;base64" => "mp3",

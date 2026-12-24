@@ -9,8 +9,11 @@
 //! Every state change goes through `op_editor_core`'s shared timeline
 //! transitions, so the hosts only add input plumbing.
 
-use crate::widgets::motion_timeline_audio::{previewed, AudioMenu};
+use crate::widgets::motion_timeline_add::{self, AddMenu};
+use crate::widgets::motion_timeline_audio::{self, previewed, AudioMenu};
+use crate::widgets::motion_timeline_range::{self, RangeView};
 use crate::widgets::motion_timeline_rows;
+use crate::widgets::motion_timeline_video::{self, VideoLane, VideoMenu, VideoTools};
 use crate::widgets::property_panel_interactions::tr;
 use jian_ops_schema::motion::MotionPreference;
 use op_editor_core::editor_ui_state::{MotionTimelineDrag, MotionTimelineTab, TimelineKeyframeRef};
@@ -51,6 +54,7 @@ pub enum TimelineLane {
         node_id: String,
         track: op_editor_core::audio_tracks::AudioTrack,
     },
+    Video(VideoLane),
     /// One animation, drag-previewed; `expanded` shows its property
     /// sub-tracks below it.
     Strip {
@@ -66,7 +70,9 @@ pub enum TimelineLane {
         keyframes: Vec<usize>,
     },
     /// The selected node, which has no motion on this tab yet.
-    Empty { node_id: String },
+    Empty {
+        node_id: String,
+    },
 }
 
 /// One row: its label, its depth in the scope's tree, and its lane.
@@ -83,7 +89,9 @@ impl TimelineRow {
     pub fn strip(&self) -> Option<&TimelineStrip> {
         match &self.lane {
             TimelineLane::Strip { strip, .. } | TimelineLane::Property { strip, .. } => Some(strip),
-            TimelineLane::Empty { .. } | TimelineLane::Audio { .. } => None,
+            TimelineLane::Empty { .. } | TimelineLane::Audio { .. } | TimelineLane::Video(_) => {
+                None
+            }
         }
     }
 
@@ -93,7 +101,9 @@ impl TimelineRow {
             TimelineLane::Strip { strip, .. } | TimelineLane::Property { strip, .. } => {
                 &strip.node_id
             }
-            TimelineLane::Empty { node_id } | TimelineLane::Audio { node_id, .. } => node_id,
+            TimelineLane::Empty { node_id }
+            | TimelineLane::Audio { node_id, .. }
+            | TimelineLane::Video(VideoLane { node_id, .. }) => node_id,
         }
     }
 }
@@ -101,14 +111,23 @@ impl TimelineRow {
 #[derive(Debug, Clone, PartialEq)]
 pub struct MotionTimelineView {
     pub audio_busy: bool,
+    pub video_busy: bool,
     pub locale: Locale,
     /// Name of the projected root.
     pub scope_label: Option<String>,
     pub scope_id: Option<String>,
     /// The screens the header dropdown lists, when it is open.
     pub scope_menu: Option<Vec<MotionScreen>>,
+    /// The open menu of what can be added.
+    pub add_menu: Option<AddMenu>,
     /// The open menu of a recording.
     pub audio_menu: Option<AudioMenu>,
+    /// The header's tools for a video part, while there is one to act on.
+    pub video_tools: Option<VideoTools>,
+    /// The open menu of a video part.
+    pub video_menu: Option<VideoMenu>,
+    /// The picked stretch of a video.
+    pub video_range: Option<RangeView>,
     /// The document asks for reduced motion.
     pub reduced_motion: bool,
     /// Every strip of the tab, drag-previewed, in document order.
@@ -138,7 +157,7 @@ impl MotionTimelineView {
         if let Some(drag) = &timeline.drag {
             preview_drag(&mut strips, drag);
         }
-        let clip_ms = strips
+        let mut clip_ms = strips
             .iter()
             .filter_map(|strip| strip.end_ms)
             .fold(projection.clip_ms, f64::max);
@@ -146,24 +165,36 @@ impl MotionTimelineView {
             .map(|root| motion_timeline_rows::rows(state, root, &strips))
             .unwrap_or_default();
         if let (Some(root), Some(trigger)) = (scope, timeline.clip_trigger()) {
-            let mut audio_rows: Vec<_> =
+            let mut media_rows = motion_timeline_video::rows(state, root, &trigger);
+            for row in &media_rows {
+                if let TimelineLane::Video(lane) = &row.lane {
+                    let end = lane.segments.last().map_or(0, |part| part.end_ms());
+                    clip_ms = clip_ms.max(end as f64);
+                }
+            }
+            media_rows.extend(
                 op_editor_core::audio_tracks::collect_audio_tracks(root, &trigger)
                     .into_iter()
                     .map(|(owner, track)| TimelineRow {
-                        label: format!("♪ {}{}", if track.muted { "○ " } else { "" }, track.name),
+                        label: track.name.clone(),
                         depth: 0,
                         lane: TimelineLane::Audio {
                             node_id: owner.to_owned(),
                             track: previewed(track, owner, timeline.drag.as_ref()),
                         },
-                    })
-                    .collect();
-            audio_rows.append(&mut rows);
-            rows = audio_rows;
+                    }),
+            );
+            media_rows.append(&mut rows);
+            rows = media_rows;
         }
         let manual_ids = scope.map(manual_ids).unwrap_or_default();
         Self {
-            audio_menu: AudioMenu::for_editor(state, &manual_ids),
+            add_menu: motion_timeline_add::menu(state),
+            audio_menu: motion_timeline_audio::menu(state, &manual_ids),
+            video_tools: motion_timeline_video::tools(state, &rows),
+            video_menu: motion_timeline_video::menu(state, &manual_ids),
+            video_range: motion_timeline_range::view(state),
+            video_busy: timeline.video_busy,
             reduced_motion: state.doc.motion == Some(MotionPreference::Reduced),
             audio_busy: timeline.audio_busy || timeline.audio_preview_busy,
             locale: state.editor_ui.locale,
@@ -224,11 +255,12 @@ impl MotionTimelineView {
 
     /// Why the lanes are empty, if they are.
     pub fn empty_message(&self) -> Option<&'static str> {
-        if self
-            .rows
-            .iter()
-            .any(|row| matches!(row.lane, TimelineLane::Audio { .. }))
-        {
+        if self.rows.iter().any(|row| {
+            matches!(
+                row.lane,
+                TimelineLane::Audio { .. } | TimelineLane::Video(_)
+            )
+        }) {
             return None;
         }
         if !self.strips.is_empty() {
@@ -294,8 +326,10 @@ fn preview_drag(strips: &mut [TimelineStrip], drag: &MotionTimelineDrag) {
                 }
             }
         }
-        // A recording's draft is applied to its own row.
+        // Drafts of recordings and videos are applied to their own rows.
         MotionTimelineDrag::Audio { .. }
+        | MotionTimelineDrag::Video { .. }
+        | MotionTimelineDrag::VideoRange { .. }
         | MotionTimelineDrag::Playhead
         | MotionTimelineDrag::Height { .. } => {}
     }

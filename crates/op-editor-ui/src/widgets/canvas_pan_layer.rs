@@ -160,6 +160,7 @@ impl CanvasViewport<'_> {
         view.show_grid = self.show_grid;
         view.canvas_background = self.canvas_background;
         view.focused_board = self.focused_board.clone();
+        view.pictures_key = self.pictures_key;
         view.now_ms = self.now_ms;
         // Leave an overlap for filtering at the edge of the center texture.
         let inset = Point2D::splat(2.0);
@@ -288,6 +289,7 @@ impl CanvasViewport<'_> {
         }
         self.show_grid.hash(&mut hasher);
         self.focused_board.hash(&mut hasher);
+        self.pictures_key.hash(&mut hasher);
         hasher.finish()
     }
 

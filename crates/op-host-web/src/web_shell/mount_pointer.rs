@@ -139,6 +139,7 @@ fn drain_post_press_queues(inner: &Rc<RefCell<ShellInner>>) {
     crate::dom_io::drain_pending_file_action(inner);
     crate::dom_io::drain_pending_attachment_pick(inner);
     crate::dom_io::drain_pending_kit_io(inner);
+    crate::web_video::drain_pending_video_pick(inner);
     crate::theme_preset_io::drain_pending_theme_preset_io(inner);
     crate::web_fonts::drain_font_requests(inner);
     crate::web_fonts::drain_missing_fonts_detection(inner);

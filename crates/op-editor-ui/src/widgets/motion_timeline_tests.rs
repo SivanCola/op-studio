@@ -1,7 +1,7 @@
 use super::*;
-use crate::widgets::motion_timeline_layout::{
-    HEADER_H, KEYFRAME_R, LABEL_W, ROW_H, RULER_H, TRACK_PAD,
-};
+use crate::widgets::motion_timeline_add::TimelineMedia;
+use crate::widgets::motion_timeline_header::HEADER_H;
+use crate::widgets::motion_timeline_layout::{KEYFRAME_R, LABEL_W, ROW_H, RULER_H, TRACK_PAD};
 use crate::{Point2D, Rect};
 use op_editor_core::EditorCommand;
 use serde_json::json;
@@ -104,11 +104,11 @@ fn hits_resolve_controls_keyframes_handles_and_strips() {
     let layout = TimelineLayout::new(PANEL, &view);
     let center = |r: Rect| Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0);
     assert_eq!(
-        layout.hit(center(layout.play), &view),
+        layout.hit(center(layout.header.play), &view),
         Some(TimelineHit::PlayPause)
     );
     assert_eq!(
-        layout.hit(center(layout.tabs[1].1), &view),
+        layout.hit(center(layout.header.tabs[1].1), &view),
         Some(TimelineHit::Tab(MotionTimelineTab::InView))
     );
     assert_eq!(
@@ -188,10 +188,11 @@ fn the_static_hint_shows_once_the_playhead_leaves_zero() {
     let view = MotionTimelineView::for_editor(&state);
     assert_eq!(view.static_hint(), Some("Editing the static layout"));
     let layout = TimelineLayout::new(PANEL, &view);
-    let tabs_end = layout.tabs[2].1.origin.x + layout.tabs[2].1.size.x;
+    let tabs_end = layout.header.tabs[2].1.origin.x + layout.header.tabs[2].1.size.x;
     assert!(
-        layout.hint.origin.x > tabs_end
-            && layout.hint.origin.x + layout.hint.size.x < layout.time.origin.x
+        layout.header.hint.origin.x > tabs_end
+            && layout.header.hint.origin.x + layout.header.hint.size.x
+                < layout.header.time.origin.x
     );
 }
 
@@ -217,19 +218,33 @@ fn embedded_audio_has_a_lane_at_its_authored_time() {
 }
 
 #[test]
-fn desktop_audio_buttons_have_distinct_hits() {
-    let view = MotionTimelineView::for_editor(&state());
+fn what_can_be_added_drops_from_one_button() {
+    use op_editor_core::audio_request::VoiceoverProvider;
+    let mut state = state();
+    let view = MotionTimelineView::for_editor(&state);
     let layout = TimelineLayout::new(PANEL, &view);
-    if let (Some(import), Some(generate)) = (layout.audio_import, layout.voiceover) {
-        let center =
-            |r: Rect| Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0);
-        assert_eq!(
-            layout.hit(center(import), &view),
-            Some(TimelineHit::ImportAudio)
-        );
-        assert_eq!(
-            layout.hit(center(generate), &view),
-            Some(TimelineHit::GenerateVoiceover)
-        );
-    }
+    let center = |r: Rect| Point2D::new(r.origin.x + r.size.x / 2.0, r.origin.y + r.size.y / 2.0);
+    let add = center(layout.add.unwrap());
+    assert_eq!(layout.hit(add, &view), Some(TimelineHit::AddMedia));
+    assert_eq!(layout.add_menu, None);
+
+    state.editor_ui.motion_timeline.add_menu_open = true;
+    let view = MotionTimelineView::for_editor(&state);
+    let layout = TimelineLayout::new(PANEL, &view);
+    let (frame, rows) = layout.add_menu.clone().unwrap();
+    assert!(frame.origin.y >= add.y);
+    let hits: Vec<_> = rows
+        .iter()
+        .map(|row| layout.hit(center(*row), &view).unwrap())
+        .collect();
+    assert_eq!(
+        hits,
+        [
+            TimelineMedia::Video,
+            TimelineMedia::Audio,
+            TimelineMedia::Voiceover(VoiceoverProvider::System),
+            TimelineMedia::Voiceover(VoiceoverProvider::Neural),
+        ]
+        .map(TimelineHit::AddMediaItem)
+    );
 }

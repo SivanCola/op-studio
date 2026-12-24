@@ -114,6 +114,7 @@ mod update_check;
 mod user_style_store;
 mod user_template_save;
 mod user_template_store;
+mod video_host;
 mod voiceover_host;
 mod voiceover_preview;
 mod window_resize;
@@ -147,6 +148,8 @@ type PendingHtmlPaste = (u64, std::sync::mpsc::Receiver<HtmlPasteResult>);
 #[derive(Clone, Copy, Debug)]
 enum DesktopEvent {
     AudioReady,
+    /// An imported video or a decoded picture is ready.
+    VideoReady,
     /// A native menu callback queued an action after the loop began waiting.
     #[cfg(target_os = "macos")]
     MenuWake,
@@ -325,6 +328,7 @@ struct DesktopApp {
     current_html_import: Option<html_import_session::HtmlImportSession>,
     voiceover_job: Option<voiceover_host::AudioJob>,
     audio_preview: voiceover_preview::AudioPreviewHost,
+    video: video_host::VideoHost,
     /// In-flight Figma CLIPBOARD paste decode (Cmd+V) — worker sends
     /// the parsed nodes; the redraw path pumps + inserts them.
     pending_figma_paste: Option<(

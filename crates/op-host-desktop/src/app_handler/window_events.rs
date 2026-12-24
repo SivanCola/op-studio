@@ -150,6 +150,10 @@ impl DesktopApp {
             self.request_redraw(true);
             return;
         }
+        if path.to_str().is_some_and(op_video::is_video_name) {
+            self.drop_video(path, drop_point);
+            return;
+        }
         // Drag-and-drop open. `.op` / `.pen` documents route
         // through the canonical loader; `.fig` Figma exports
         // route through the background Figma import worker

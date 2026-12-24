@@ -149,3 +149,35 @@ fn shader_time_follows_the_paused_playhead_only_inside_its_scope() {
         None
     );
 }
+
+#[test]
+fn a_retained_canvas_layer_names_the_picture_it_shows() {
+    let mut scene = scene();
+    assert_eq!(pictures_key(&scene), None);
+    let picture = |id| jian_widgets::VideoFrame {
+        width: 1,
+        height: 1,
+        id,
+        rgba: vec![0, 0, 0, 255].into(),
+    };
+    let mut show = |id| {
+        let card = &mut scene.pages[0].children[0].children[0];
+        card.video = Some(crate::layout_scene::SceneVideo {
+            src: "clip".into(),
+            autoplay: false,
+            r#loop: false,
+            muted: false,
+            hold_last_frame: false,
+            click_to_replay: false,
+            segments: Vec::new().into(),
+            trigger: jian_ops_schema::motion::MotionTrigger::Mount,
+            clip_id: None,
+            frame: Some(picture(id)),
+        });
+        pictures_key(&scene)
+    };
+    let first = show(1);
+    assert!(first.is_some());
+    assert_eq!(show(1), first);
+    assert_ne!(show(2), first);
+}

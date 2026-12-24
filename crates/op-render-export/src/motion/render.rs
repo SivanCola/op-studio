@@ -1,11 +1,14 @@
-use jian_core::motion::Clip;
+use jian_core::motion::{Clip, ClipTrigger};
 use op_editor_ui::layout_scene::LayoutScene;
 use op_motion_export::MotionScene;
 
+use super::video::VideoPictures;
 use crate::{encode_png_rgba8, with_default_wgpu_rasterizer, ExportError, Rgba8Frame};
 
 pub(super) struct FrameRenderer {
     scene: MotionScene,
+    trigger: ClipTrigger,
+    videos: VideoPictures,
     transparent: bool,
     reduced_motion: bool,
 }
@@ -16,9 +19,12 @@ impl FrameRenderer {
         root_id: &str,
         scale: f32,
         clip: Clip,
+        trigger: ClipTrigger,
     ) -> Result<Self, ExportError> {
         Ok(Self {
             scene: MotionScene::new(scene, root_id, scale, clip)?,
+            trigger,
+            videos: VideoPictures::default(),
             transparent: true,
             reduced_motion: false,
         })
@@ -35,7 +41,8 @@ impl FrameRenderer {
     }
 
     pub(super) fn render(&self, time_ms: u64) -> Result<Rgba8Frame, ExportError> {
-        let root = self.scene.sample(time_ms, self.reduced_motion);
+        let mut root = self.scene.sample(time_ms, self.reduced_motion);
+        self.videos.fill(&mut root, &self.trigger, time_ms)?;
         let shader_time = if self.reduced_motion { 0 } else { time_ms };
         with_default_wgpu_rasterizer(|rasterizer| {
             op_editor_ui::shader_clock::with_sample_time(shader_time, || {

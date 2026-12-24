@@ -10,7 +10,7 @@
 //! makes each gesture one undo step.
 
 use crate::motion_presets::MotionPreset;
-use crate::{CollabDocumentMutation, CollabNodeField, NodeId};
+use crate::{CollabDocumentMutation, CollabNodeField, CollabUnsupportedFeature, NodeId};
 use jian_ops_schema::motion::{
     Easing, Keyframe, MotionPreference, MotionTrigger, NodeAnimation, Transition,
 };
@@ -27,6 +27,11 @@ pub enum MotionCommand {
         node_id: NodeId,
         tracks: Vec<crate::audio_tracks::AudioTrack>,
         expected: u64,
+    },
+    /// Replace the parts of an embedded video and what starts them.
+    SetVideoTimeline {
+        node_id: NodeId,
+        timeline: crate::video_tracks::VideoTimeline,
     },
     /// Insert `animation` at `index`, or append it.
     AddAnimation {
@@ -101,6 +106,11 @@ impl MotionCommand {
         match self {
             Self::SetAudioTracks { .. } | Self::SetAudioTracksChecked { .. } => {
                 CollabDocumentMutation::NodeProperty(CollabNodeField::AudioTracks)
+            }
+            // A shared edit carries the whole field, recording included,
+            // which does not fit in one transaction.
+            Self::SetVideoTimeline { .. } => {
+                CollabDocumentMutation::Unsupported(CollabUnsupportedFeature::ExternalAssets)
             }
             _ => CollabDocumentMutation::NodeProperty(CollabNodeField::Motion),
         }

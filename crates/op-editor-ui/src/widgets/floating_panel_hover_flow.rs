@@ -241,10 +241,6 @@ pub fn press_status_bar(
         StatusBarButton::Search => StatusBarPressOutcome::ZoomToFit,
         StatusBarButton::ZoomOut => StatusBarPressOutcome::ZoomOut,
         StatusBarButton::ZoomIn => StatusBarPressOutcome::ZoomIn,
-        StatusBarButton::Timeline => {
-            state.toggle_motion_timeline();
-            StatusBarPressOutcome::Handled
-        }
     })
 }
 

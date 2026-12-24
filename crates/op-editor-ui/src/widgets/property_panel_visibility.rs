@@ -251,8 +251,8 @@ pub struct VisibleSections {
     pub image: bool,
     pub model3d: bool,
     pub(crate) stage: Option<super::property_panel_3d::StageLayout>,
-    /// Whether the selected image carries optional video metadata.
-    pub video: bool,
+    /// The video section the selected image shows, if it holds a video.
+    pub video: Option<super::property_panel_video::VideoSection>,
     /// Generator section rows, when the selection is a generator frame.
     pub generator: Option<crate::widgets::property_panel_generator::GeneratorRows>,
     /// Whether the image section paints the local-asset warning row
@@ -311,7 +311,7 @@ impl VisibleSections {
         model3d: false,
         stage: None,
         image: false,
-        video: false,
+        video: None,
         generator: None,
         image_warning: false,
         opacity: true,

@@ -192,6 +192,7 @@ impl DesktopApp {
             current_html_import: None,
             voiceover_job: None,
             audio_preview: Default::default(),
+            video: Default::default(),
             pending_figma_paste: None,
             pending_html_paste: None,
             model_probe,

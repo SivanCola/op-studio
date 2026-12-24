@@ -223,7 +223,7 @@ impl WidgetHost {
             return changed;
         }
         // Selected timeline keyframes take Delete before the canvas.
-        if self.delete_motion_keyframes() {
+        if self.delete_motion_selection() {
             return true;
         }
         if shared::delete_selection_with_history(&mut self.editor_state) {
@@ -399,7 +399,7 @@ impl WidgetHost {
             return false;
         }
         // Selected timeline keyframes take Delete before the canvas.
-        if self.delete_motion_keyframes() {
+        if self.delete_motion_selection() {
             return true;
         }
         if shared::delete_selection_with_history(&mut self.editor_state) {

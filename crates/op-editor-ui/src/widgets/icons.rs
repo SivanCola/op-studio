@@ -283,6 +283,11 @@ pub enum Icon {
     LayersStack,
     /// Lucide `film.svg` — the motion timeline toggle.
     Film,
+    /// VolumeX — a silenced recording.
+    VolumeX,
+    Volume2,
+    /// Scissors — cut a recording in two.
+    Scissors,
     /// Custom presentation screen — the left rail's Slides tab, icon mode.
     PresentationScreen,
     /// Layers — touch-first entry to the document layer hierarchy.
@@ -447,6 +452,9 @@ impl Icon {
             Icon::Layers => LAYERS,
             Icon::Palette => PALETTE,
             Icon::Film => FILM,
+            Icon::VolumeX => VOLUME_X,
+            Icon::Volume2 => VOLUME_2,
+            Icon::Scissors => SCISSORS,
         }
     }
 
@@ -608,6 +616,9 @@ impl Icon {
             }
             "palette" | "color-palette" => Icon::Palette,
             "film" => Icon::Film,
+            "volume-x" => Icon::VolumeX,
+            "volume-2" => Icon::Volume2,
+            "scissors" => Icon::Scissors,
             _ => return None,
         })
     }

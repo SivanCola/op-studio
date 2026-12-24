@@ -404,17 +404,17 @@ pub fn action_button_rects_with_fill_picker(
             y,
             w,
             visible.image_warning,
-            visible.video,
+            visible.video.is_some(),
         );
         y += crate::widgets::property_panel_image_node::image_section_height_with_video(
             visible.image_warning,
-            visible.video,
+            visible.video.is_some(),
         );
         y += SECTION_GAP;
     }
-    if visible.video {
-        crate::widgets::property_panel_video::push_video_action_rects(&mut out, x0, y, w);
-        y += crate::widgets::property_panel_video::video_section_height();
+    if let Some(section) = visible.video {
+        section.push_action_rects(&mut out, x0, y, w);
+        y += section.height();
     }
     if let Some(rows) = visible.generator {
         crate::widgets::property_panel_generator::push_generator_action_rects(

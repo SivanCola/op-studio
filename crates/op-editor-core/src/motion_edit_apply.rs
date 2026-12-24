@@ -10,6 +10,7 @@ use crate::motion_edit::{MotionCommand, MotionEditError};
 use crate::motion_presets::{stagger_delay, MotionPreset};
 use crate::motion_timeline_edit::set_easing_keep_times;
 use crate::pen_node_ext::PenNodeExt;
+use crate::video_tracks::{timeline_video, validate_video_timeline, VideoTimeline};
 use crate::walkers::find_node;
 use crate::{EditorCommand, EditorState, NodeId};
 use jian_ops_schema::motion::{
@@ -31,6 +32,7 @@ struct Plan {
     nodes: BTreeMap<String, NodeMotion>,
     preference: Option<MotionPreference>,
     audio: BTreeMap<String, Vec<crate::audio_tracks::AudioTrack>>,
+    video: BTreeMap<String, VideoTimeline>,
 }
 
 impl EditorState {
@@ -152,6 +154,20 @@ impl EditorState {
                 })?;
                 plan.audio
                     .insert(node_id.as_str().to_owned(), tracks.clone());
+            }
+            MotionCommand::SetVideoTimeline { node_id, timeline } => {
+                let node = find_node(self.active_children(), node_id)
+                    .ok_or_else(|| MotionEditError::NodeMissing(node_id.clone()))?;
+                timeline_video(node)
+                    .ok_or(crate::video_tracks::VideoTimelineError::NotAVideo)
+                    .and_then(|video| validate_video_timeline(timeline, video.source_duration_ms))
+                    .map_err(|error| MotionEditError::Invalid {
+                        node_id: node_id.clone(),
+                        path: "video".into(),
+                        reason: error.to_string(),
+                    })?;
+                plan.video
+                    .insert(node_id.as_str().to_owned(), timeline.clone());
             }
             MotionCommand::AddAnimation {
                 node_id,
@@ -285,6 +301,13 @@ impl EditorState {
         }) {
             return true;
         }
+        if plan.video.iter().any(|(id, timeline)| {
+            find_node(self.active_children(), &NodeId::new(id))
+                .and_then(timeline_video)
+                .is_some_and(|video| VideoTimeline::of(video) != *timeline)
+        }) {
+            return true;
+        }
         if plan.preference.is_some() && self.doc.motion != plan.preference {
             return true;
         }
@@ -309,6 +332,15 @@ impl EditorState {
                     *slot = next;
                     changed = true;
                 }
+            }
+        }
+        for (id, timeline) in plan.video {
+            let node = self.node_mut(&NodeId::new(id));
+            if let Some(video) = node.and_then(crate::video_node_props::image_video_mut) {
+                changed |= VideoTimeline::of(video) != timeline;
+                video.segments = timeline.segments;
+                video.trigger = timeline.trigger;
+                video.clip_id = timeline.clip_id;
             }
         }
         if let Some(preference) = plan.preference {

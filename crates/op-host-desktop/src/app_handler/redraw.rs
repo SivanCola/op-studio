@@ -46,6 +46,9 @@ impl DesktopApp {
         if crate::voiceover_host::drain(self) {
             self.redraw_dirty = true;
         }
+        if self.drain_video() {
+            self.redraw_dirty = true;
+        }
         crate::prompt_center_store::flush_user_prompts_if_dirty(&mut self.host);
         // Preview `copy` effects delivered during the previous paint (a
         // chained copy after a toast, say) land here.

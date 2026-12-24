@@ -38,14 +38,21 @@ pub(super) fn video_summary_of(node: &PenNode) -> Option<VideoSummary> {
         return None;
     };
     let video = image.video.as_ref()?;
+    let on_timeline = !video.segments.is_empty();
     Some(VideoSummary {
-        src: video.src.clone(),
+        // The embedded recording can be tens of megabytes.
+        src: if on_timeline {
+            String::new()
+        } else {
+            video.src.to_string()
+        },
         poster_src: image.src.to_string(),
         autoplay: video.autoplay,
         loop_video: video.r#loop,
         muted: video.muted,
         hold_last_frame: video.hold_last_frame,
         click_to_replay: video.click_to_replay,
+        on_timeline,
     })
 }
 

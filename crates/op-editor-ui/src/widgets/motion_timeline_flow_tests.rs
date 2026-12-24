@@ -1,4 +1,5 @@
 use super::*;
+use crate::widgets::motion_timeline_layout::ROW_H;
 use serde_json::json;
 
 const VW: f32 = 1440.0;
@@ -74,14 +75,28 @@ fn header_presses_drive_playback_zoom_and_tabs() {
         false
     ));
     let (_, layout) = layout_of(&state);
-    assert!(press(&mut state, center(layout.play), VW, VH, 0, false));
+    assert!(press(
+        &mut state,
+        center(layout.header.play),
+        VW,
+        VH,
+        0,
+        false
+    ));
     assert!(state.editor_ui.motion_timeline.playing);
     let zoom = state.editor_ui.motion_timeline.zoom;
-    assert!(press(&mut state, center(layout.zoom_in), VW, VH, 0, false));
+    assert!(press(
+        &mut state,
+        center(layout.header.zoom_in),
+        VW,
+        VH,
+        0,
+        false
+    ));
     assert_eq!(state.editor_ui.motion_timeline.zoom, zoom * ZOOM_STEP);
 
     // The manual tab steps through the manual ids, wrapping.
-    let manual = center(layout.tabs[2].1);
+    let manual = center(layout.header.tabs[2].1);
     let mut seen = Vec::new();
     for _ in 0..3 {
         press(&mut state, manual, VW, VH, 0, false);
@@ -132,8 +147,8 @@ fn keyframes_select_toggle_and_delete_together() {
     ));
     release(&mut state);
 
-    assert!(delete_keyframes(&mut state));
-    assert!(!delete_keyframes(&mut state), "the selection is gone");
+    assert!(delete_selection(&mut state));
+    assert!(!delete_selection(&mut state), "the selection is gone");
     let keyframes = |node: &str| {
         op_editor_core::walkers::find_node(
             state.active_children(),
@@ -191,7 +206,7 @@ fn a_press_outside_the_panel_hands_delete_back_to_the_canvas() {
     let (_, layout) = layout_of(&state);
     press(&mut state, layout.rows[0].keyframes[1].1, VW, VH, 0, false);
     release(&mut state);
-    assert!(has_keyframe_selection(&state));
+    assert!(delete_mutation(&state).is_some());
     assert!(!press(
         &mut state,
         Point2D::new(700.0, 300.0),
@@ -200,7 +215,7 @@ fn a_press_outside_the_panel_hands_delete_back_to_the_canvas() {
         0,
         false
     ));
-    assert!(!has_keyframe_selection(&state));
+    assert!(delete_mutation(&state).is_none());
 }
 
 #[test]
@@ -213,7 +228,7 @@ fn the_top_edge_resizes_the_panel_and_holds_its_cursor() {
         Some(CursorHint::ResizeNs)
     );
     assert!(press(&mut state, edge, VW, VH, 0, false));
-    assert!(!drag_writes(&state), "a resize writes nothing");
+    assert_eq!(drag_mutation(&state), None, "a resize writes nothing");
     assert!(drag(
         &mut state,
         Point2D::new(edge.x, edge.y - 60.0),
@@ -237,7 +252,14 @@ fn the_top_edge_resizes_the_panel_and_holds_its_cursor() {
 fn the_scope_button_opens_a_screen_menu_that_picks_and_closes() {
     let mut state = state();
     let (_, layout) = layout_of(&state);
-    assert!(press(&mut state, center(layout.scope), VW, VH, 0, false));
+    assert!(press(
+        &mut state,
+        center(layout.header.scope),
+        VW,
+        VH,
+        0,
+        false
+    ));
     assert!(state.editor_ui.motion_timeline.scope_menu_open);
     let (view, layout) = layout_of(&state);
     assert_eq!(view.scope_menu.as_ref().map(Vec::len), Some(1));
@@ -377,7 +399,7 @@ fn presses_in_the_inspector_keep_the_keyframe_being_edited() {
     let inspector = crate::widgets::host_canvas_geometry::property_panel_rect(&state, VW, VH);
     assert!(state.property_panel_visible());
     assert!(!press(&mut state, center(inspector), VW, VH, 0, false));
-    assert!(has_keyframe_selection(&state));
+    assert!(delete_mutation(&state).is_some());
 }
 
 #[test]
@@ -423,11 +445,11 @@ fn wheel_scrolls_audio_and_animation_rows_without_changing_playback_or_document(
     assert!(scroll(
         &mut state,
         point,
-        Point2D::new(0.0, -312.0),
+        Point2D::new(0.0, -12.0 * ROW_H),
         (VW, VH)
     ));
     let (view, layout) = layout_of(&state);
-    assert_eq!(layout.scroll_y, 312.0);
+    assert_eq!(layout.scroll_y, 12.0 * ROW_H);
     assert_eq!(layout.header, initial.header);
     assert_eq!(layout.ruler, initial.ruler);
     let row = layout.visible_rows().start + 1;
@@ -520,7 +542,7 @@ fn scrolling_clamps_after_resize_and_owns_the_header_and_edges() {
     let offset = state.editor_ui.motion_timeline.vertical_scroll.offset;
     assert!(scroll(
         &mut state,
-        center(larger.header),
+        center(larger.header.rect),
         Point2D::new(0.0, -90.0),
         (VW, VH)
     ));

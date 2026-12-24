@@ -53,7 +53,8 @@ pub fn project(root: &PenNode, trigger: &ClipTrigger) -> TimelineProjection {
                 as f64
         })
         .fold(0.0, f64::max);
-    let clip_ms = clip_ms(&strips).max(audio_ms);
+    let video_ms = crate::video_tracks::video_duration_ms(root, trigger) as f64;
+    let clip_ms = clip_ms(&strips).max(audio_ms).max(video_ms);
     TimelineProjection { strips, clip_ms }
 }
 
@@ -138,6 +139,11 @@ fn collect_manual_ids(node: &PenNode, out: &mut Vec<String>) {
             .iter()
             .filter(|t| t.trigger == MotionTrigger::Manual)
             .filter_map(|t| t.clip_id.clone()),
+    );
+    out.extend(
+        crate::video_tracks::timeline_video(node)
+            .filter(|video| video.trigger == MotionTrigger::Manual)
+            .and_then(|video| video.clip_id.clone()),
     );
     if let Some(animations) = node.motion_declarations().1 {
         out.extend(

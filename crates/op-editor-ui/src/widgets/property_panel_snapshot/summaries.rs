@@ -165,6 +165,9 @@ pub struct VideoSummary {
     pub muted: bool,
     pub hold_last_frame: bool,
     pub click_to_replay: bool,
+    /// Its parts play on the motion timeline, so the playback fields above
+    /// do not apply.
+    pub on_timeline: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

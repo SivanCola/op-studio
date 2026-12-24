@@ -53,6 +53,16 @@ pub enum MotionTimelineDrag {
         trim: bool,
         start_ms: f64,
     },
+    /// Moving or trimming a video part: what `grip` holds goes to `at_ms`.
+    Video {
+        node_id: String,
+        segment_id: String,
+        grip: crate::video_edit::VideoGrip,
+        at_ms: f64,
+    },
+    /// Picking a stretch of a video, from this end to the pointer. The
+    /// stretch itself is [`MotionTimelineState::video_range`].
+    VideoRange { node_id: String, from_ms: f64 },
     /// Scrubbing the playhead.
     Playhead,
     /// Resizing the panel from its top edge: the pointer's y and the
@@ -74,6 +84,9 @@ pub struct MotionTimelineState {
     pub audio_request: Option<crate::audio_request::NativeAudioRequest>,
     pub audio_busy: bool,
     pub audio_preview_busy: bool,
+    pub video_request: Option<crate::video_import::NativeVideoRequest>,
+    /// A picked or dropped video is being read or converted.
+    pub video_busy: bool,
     pub open: bool,
     /// Panel height in logical pixels.
     pub height: f32,
@@ -85,8 +98,17 @@ pub struct MotionTimelineState {
     pub scope_anchor: Option<String>,
     /// The header's screen dropdown is open.
     pub scope_menu_open: bool,
+    /// The menu of what can be added is open.
+    pub add_menu_open: bool,
     /// The recording (node id, track id) whose menu is open.
     pub audio_menu: Option<(String, String)>,
+    /// The video part (layer id, part id) last pressed. Its lane's menu and
+    /// the delete key act on it.
+    pub video_selection: Option<(String, String)>,
+    /// The stretch of a video the next cut acts on, instead of a whole part.
+    pub video_range: Option<crate::video_range::VideoRange>,
+    /// Whether the selected part's menu is open.
+    pub video_menu_open: bool,
     /// Lanes (node id, animation index) showing their property sub-tracks.
     pub expanded: Vec<(String, usize)>,
     /// The last strip press and when, to tell a double-click.
@@ -117,7 +139,8 @@ impl MotionTimelineState {
     pub const MAX_HEIGHT: f32 = 360.0;
     /// One second spans 250 px by default.
     pub const DEFAULT_ZOOM: f32 = 0.25;
-    pub const MIN_ZOOM: f32 = 0.02;
+    /// Ten minutes across the narrowest useful panel.
+    pub const MIN_ZOOM: f32 = 0.001;
     pub const MAX_ZOOM: f32 = 2.0;
 
     /// The trigger the current tab projects; `None` on the manual tab
@@ -151,6 +174,16 @@ impl MotionTimelineState {
             .any(|(id, index)| id == node_id && *index == animation)
     }
 
+    /// Zoom out far enough to see `clip_ms` whole, never in.
+    pub fn fit(&mut self, clip_ms: f64) {
+        const FITTED_PX: f64 = 520.0;
+        let whole = (FITTED_PX / clip_ms.max(1.0)) as f32;
+        if whole < self.zoom {
+            self.set_zoom(whole);
+            self.horizontal_scroll.offset = 0.0;
+        }
+    }
+
     pub fn set_zoom(&mut self, zoom: f32) {
         self.zoom = zoom.clamp(Self::MIN_ZOOM, Self::MAX_ZOOM);
     }
@@ -163,6 +196,9 @@ impl MotionTimelineState {
         self.selection.clear();
         self.drag = None;
         self.audio_menu = None;
+        self.video_selection = None;
+        self.video_range = None;
+        self.video_menu_open = false;
         self.playhead_ms = 0.0;
         self.playing = false;
         self.play_clock = None;
@@ -177,12 +213,18 @@ impl Default for MotionTimelineState {
             audio_request: None,
             audio_busy: false,
             audio_preview_busy: false,
+            video_request: None,
+            video_busy: false,
             open: false,
             height: Self::DEFAULT_HEIGHT,
             scope_root: None,
             scope_anchor: None,
             scope_menu_open: false,
+            add_menu_open: false,
             audio_menu: None,
+            video_selection: None,
+            video_range: None,
+            video_menu_open: false,
             expanded: Vec::new(),
             last_strip_press: None,
             tab: MotionTimelineTab::default(),

@@ -35,6 +35,10 @@ fn an_embedded_video_keeps_the_poster_and_remote_video_src_structured() {
         muted: false,
         hold_last_frame: false,
         click_to_replay: false,
+        segments: Vec::new().into(),
+        trigger: jian_ops_schema::motion::MotionTrigger::Mount,
+        clip_id: None,
+        frame: None,
     });
 
     let markup = markup_of(board(vec![node]));
@@ -70,6 +74,10 @@ fn a_video_without_a_poster_stays_structured_over_the_fill() {
         muted: false,
         hold_last_frame: false,
         click_to_replay: false,
+        segments: Vec::new().into(),
+        trigger: jian_ops_schema::motion::MotionTrigger::Mount,
+        clip_id: None,
+        frame: None,
     });
 
     let markup = markup_of(board(vec![node]));

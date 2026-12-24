@@ -23,13 +23,18 @@ pub fn video_node(node: &PenNode) -> Option<&VideoMeta> {
 /// browser-compatible without changing the user's explicit choice.
 pub fn default_video_meta() -> VideoMeta {
     VideoMeta {
-        src: String::new(),
+        src: "".into(),
         autoplay: false,
         r#loop: false,
         muted: true,
         hold_last_frame: false,
         click_to_replay: false,
         video_prompt: None,
+        segments: Vec::new(),
+        source_duration_ms: 0,
+        has_audio: false,
+        trigger: jian_ops_schema::motion::MotionTrigger::Mount,
+        clip_id: None,
     }
 }
 
@@ -41,7 +46,11 @@ pub fn set_video_node_src(node: &mut PenNode, src: &str) -> bool {
     if video.src == src {
         return false;
     }
-    video.src = src.to_owned();
+    // The parts describe the recording being replaced.
+    video.segments.clear();
+    video.source_duration_ms = 0;
+    video.has_audio = false;
+    video.src = src.into();
     true
 }
 
@@ -84,7 +93,7 @@ pub fn remove_video_from_image_node(node: &mut PenNode) -> bool {
     image.video.take().is_some()
 }
 
-fn image_video_mut(node: &mut PenNode) -> Option<&mut VideoMeta> {
+pub(crate) fn image_video_mut(node: &mut PenNode) -> Option<&mut VideoMeta> {
     match node {
         PenNode::Image(image) => image.video.as_mut(),
         _ => None,

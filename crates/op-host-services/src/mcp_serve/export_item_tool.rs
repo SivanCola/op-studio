@@ -166,7 +166,7 @@ impl ExportItem {
         )?;
         if format == MotionFormat::Mp4
             && !self.allow_audio_mixing
-            && op_editor_core::audio_tracks::audio_duration_ms(node, &trigger) > 0
+            && op_editor_core::video_tracks::has_sound(node, &trigger)
         {
             return Err((
                 ToolErrorCode::ToolFailed,

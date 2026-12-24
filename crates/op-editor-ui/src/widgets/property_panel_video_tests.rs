@@ -2,6 +2,7 @@
 
 use super::property_panel::{PropertyPanel, PropertyPanelAction};
 use super::property_panel_test_support::{state_from, CountingBackend};
+use super::property_panel_video::VideoSection;
 use crate::widgets::{PaintCx, Widget};
 use crate::{Point2D, Rect};
 use op_editor_core::{NodeId, PropertyFocus};
@@ -27,11 +28,14 @@ fn panel_rect() -> Rect {
 fn video_section_is_present_only_when_image_has_video() {
     let plain = PropertyPanel::for_selection(&image_state(false)).expect("image panel");
     assert!(plain.snapshot.video.is_none());
-    assert!(!plain.visible_sections_for_test().video);
+    assert_eq!(plain.visible_sections_for_test().video, None);
 
     let with_video = PropertyPanel::for_selection(&image_state(true)).expect("video image panel");
     assert!(with_video.snapshot.video.is_some());
-    assert!(with_video.visible_sections_for_test().video);
+    assert_eq!(
+        with_video.visible_sections_for_test().video,
+        Some(VideoSection::Playback)
+    );
     let video_title = op_i18n::translate(with_video.locale, "video.title");
     let video_url = op_i18n::translate(with_video.locale, "video.url");
 

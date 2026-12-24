@@ -57,7 +57,10 @@ pub(super) fn visible_for(panel: &PropertyPanel) -> sections::VisibleSections {
         widget: panel.snapshot.widget.as_ref().map(|w| w.kind),
         widget_checked: panel.snapshot.widget.as_ref().is_some_and(|w| w.checked),
         image: caps.image && panel.snapshot.is_image_node,
-        video: caps.image && panel.snapshot.video.is_some(),
+        video: caps
+            .image
+            .then(|| super::property_panel_video::VideoSection::of(&panel.snapshot, false))
+            .flatten(),
         generator: panel.snapshot.generator.as_ref().map(|g| g.rows()),
         model3d: panel.snapshot.model3d.is_some(),
         stage: panel.stage,

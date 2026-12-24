@@ -282,7 +282,7 @@ impl WidgetHostNative {
             return true;
         }
         // Selected timeline keyframes take Delete before the canvas.
-        if self.delete_motion_keyframes() {
+        if self.delete_motion_selection() {
             return true;
         }
         if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeDelete)
@@ -416,7 +416,7 @@ impl WidgetHostNative {
         if shared::delete_owned_by_chrome_input(&self.editor_state) {
             return false;
         }
-        if self.delete_motion_keyframes() {
+        if self.delete_motion_selection() {
             return true;
         }
         if !self.collab_allows_document_mutation(op_editor_core::CollabDocumentMutation::NodeDelete)

@@ -156,6 +156,9 @@ pub struct CanvasViewport<'a> {
     /// Retained layer the host offers for this frame's document pass
     /// (background, grid, nodes) while a pan gesture is hot.
     pub pan_layer: Option<super::canvas_pan_layer::CanvasPanLayer>,
+    /// Names the video pictures on the canvas, which change without the
+    /// document: a retained layer only stands in for the ones it recorded.
+    pub(super) pictures_key: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -124,6 +124,7 @@ pub(super) async fn mount_editor(
         a11y,
         ime,
         video_overlay,
+        canvas_videos: crate::web_video::CanvasVideos::install(),
     }));
     crate::web_credential_sync::reset();
     if !portable {

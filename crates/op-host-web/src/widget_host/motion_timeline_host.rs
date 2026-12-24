@@ -18,9 +18,9 @@ impl WidgetHost {
         consumed
     }
 
-    /// Delete / Backspace on selected timeline keyframes.
-    pub(in crate::widget_host) fn delete_motion_keyframes(&mut self) -> bool {
-        let deleted = flow::delete_keyframes(&mut self.editor_state);
+    /// Delete / Backspace on the timeline's selection.
+    pub(in crate::widget_host) fn delete_motion_selection(&mut self) -> bool {
+        let deleted = flow::delete_selection(&mut self.editor_state);
         if deleted {
             self.mark_dirty();
         }
@@ -83,15 +83,17 @@ impl WidgetHost {
         }
     }
 
-    /// The CSS cursor of the timeline's resize grips (its top edge, a
-    /// strip's end) under `(x, y)` or held by a drag; `""` hands the canvas
-    /// back to the default arrow.
+    /// The CSS cursor of what the timeline has `(x, y)` or a drag holds;
+    /// `""` hands the canvas back to the default arrow.
     pub fn motion_timeline_cursor_css(&self, x: f32, y: f32) -> &'static str {
         let point = op_editor_ui::Point2D::new(x, y);
         let (vw, vh) = (self.last_viewport_w, self.last_viewport_h);
         match flow::cursor(&self.editor_state, point, vw, vh) {
             Some(jian_core::CursorHint::ResizeNs) => "ns-resize",
             Some(jian_core::CursorHint::ResizeEw) => "ew-resize",
+            Some(jian_core::CursorHint::Move) => "move",
+            Some(jian_core::CursorHint::Text) => "text",
+            Some(jian_core::CursorHint::Pointer) => "pointer",
             _ => "",
         }
     }

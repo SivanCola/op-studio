@@ -410,7 +410,7 @@ pub fn motion_timeline_shown(state: &EditorState) -> bool {
     state.editor_ui.motion_timeline.open && motion_timeline_available(state)
 }
 
-/// Whether the timeline could show here (the StatusBar offers its toggle
+/// Whether the timeline could show here (the Toolbar offers its toggle
 /// only then): the desktop editor, not Preview, the works reader or a
 /// docked workspace.
 pub fn motion_timeline_available(state: &EditorState) -> bool {

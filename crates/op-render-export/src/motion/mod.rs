@@ -6,6 +6,7 @@ use jian_core::motion::Clip;
 pub use jian_core::motion::ClipTrigger;
 use jian_ops_schema::node::PenNode;
 use op_editor_core::motion_export::{MotionExportBackground, MotionExportFormat};
+use op_editor_core::video_tracks::media_duration_ms;
 use op_editor_ui::layout_scene::LayoutScene;
 
 use crate::ExportError;
@@ -15,6 +16,7 @@ mod contact_sheet;
 mod lottie;
 mod mp4;
 mod render;
+mod video;
 pub use contact_sheet::{
     render_motion_contact_sheet, MotionContactSheet, MotionFrameCell, MAX_CONTACT_SHEET_FRAMES,
 };
@@ -69,7 +71,7 @@ pub fn export_motion_bytes(
 ) -> Result<Vec<u8>, ExportError> {
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     if format == MotionFormat::Mp4
-        && op_editor_core::audio_tracks::audio_duration_ms(root, &options.trigger) > 0
+        && op_editor_core::video_tracks::has_sound(root, &options.trigger)
     {
         return Err(ExportError::UnsupportedFormat {
             format: "MP4 audio on this platform",
@@ -126,8 +128,9 @@ pub fn export_motion<W: Write + Seek>(
     }
     let transparent =
         format != MotionFormat::Mp4 && options.background == MotionExportBackground::Transparent;
-    let renderer = render::FrameRenderer::new(scene, root_id, options.scale, clip)?
-        .with_options(transparent, options.reduced_motion);
+    let renderer =
+        render::FrameRenderer::new(scene, root_id, options.scale, clip, options.trigger.clone())?
+            .with_options(transparent, options.reduced_motion);
     let time_at = |index| clock.time_at(index);
     match format {
         MotionFormat::Mp4 => mp4::encode(writer, &renderer, clock),
@@ -219,7 +222,7 @@ pub fn export_motion<W: Write + Seek>(
 
 fn build_clip(root: &PenNode, trigger: &ClipTrigger) -> Result<Clip, ExportError> {
     let clip = Clip::build(root, trigger);
-    if clip.is_empty() && op_editor_core::audio_tracks::audio_duration_ms(root, trigger) == 0 {
+    if clip.is_empty() && media_duration_ms(root, trigger) == 0 {
         return Err(ExportError::EmptyMotionClip);
     }
     Ok(clip)
@@ -227,11 +230,11 @@ fn build_clip(root: &PenNode, trigger: &ClipTrigger) -> Result<Clip, ExportError
 
 fn motion_duration(root: &PenNode, trigger: &ClipTrigger, selected: Option<u64>) -> Option<u64> {
     selected.or_else(|| {
-        let audio = op_editor_core::audio_tracks::audio_duration_ms(root, trigger);
+        let media = media_duration_ms(root, trigger);
         Clip::build(root, trigger)
             .duration_ms()
-            .map(|ms| ms.max(audio))
-            .or((audio > 0).then_some(audio))
+            .map(|ms| ms.max(media))
+            .or((media > 0).then_some(media))
     })
 }
 

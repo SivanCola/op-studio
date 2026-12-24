@@ -690,7 +690,10 @@ fn collect_video_overlays(node: &SceneNode, out: &mut Vec<PreviewVideoOverlay>) 
     if node.hidden {
         return;
     }
-    if let Some(video) = node.video.clone() {
+    // A video edited on the motion timeline shows its poster, as its sound
+    // tracks stay silent: playing the whole recording would undo the edits.
+    let whole = |video: &&SceneVideo| video.segments.is_empty();
+    if let Some(video) = node.video.as_ref().filter(whole).cloned() {
         out.push(PreviewVideoOverlay {
             node_id: node.id.clone(),
             scene_rect: node.bounds,

@@ -19,9 +19,175 @@ const NOTE_HEIGHT: f32 = 28.0;
 const TOGGLE_ROW_HEIGHT: f32 = 24.0;
 const TOGGLE_ROW_GAP: f32 = 4.0;
 
+/// What the panel says about an image's video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VideoSection {
+    /// A referenced video: its URL and playback policy.
+    Playback,
+    /// One edited on the motion timeline: a button that shows it there.
+    Timeline,
+    /// The same where there is no timeline: a note that says so.
+    PosterOnly,
+}
+
+const EDIT_BUTTON_HEIGHT: f32 = 30.0;
+const POSTER_NOTE_HEIGHT: f32 = 54.0;
+const NOTE_LINE: f32 = 15.0;
+/// The gap, divider and gap after the section.
+const SECTION_END: f32 = 12.0 + 1.0 + SECTION_GAP;
+
+impl VideoSection {
+    pub fn of(snapshot: &NodeSnapshot, touch: bool) -> Option<Self> {
+        snapshot
+            .video
+            .as_ref()
+            .map(|video| match (video.on_timeline, touch) {
+                (true, false) => Self::Timeline,
+                (true, true) => Self::PosterOnly,
+                (false, _) => Self::Playback,
+            })
+    }
+
+    pub fn height(self) -> f32 {
+        match self {
+            Self::Playback => video_section_height(),
+            Self::Timeline => SECTION_HEADER_HEIGHT + EDIT_BUTTON_HEIGHT + SECTION_END,
+            Self::PosterOnly => SECTION_HEADER_HEIGHT + POSTER_NOTE_HEIGHT + SECTION_END,
+        }
+    }
+
+    pub fn push_input_rects(
+        self,
+        inputs: &mut Vec<(PropertyFocus, Rect)>,
+        x: f32,
+        y: f32,
+        width: f32,
+    ) {
+        if self == Self::Playback {
+            push_video_input_rects(inputs, x, y, width);
+        }
+    }
+
+    pub fn push_action_rects(
+        self,
+        actions: &mut Vec<(PropertyPanelAction, Rect)>,
+        x: f32,
+        y: f32,
+        width: f32,
+    ) {
+        match self {
+            Self::Playback => push_video_action_rects(actions, x, y, width),
+            Self::Timeline => actions.push((
+                PropertyPanelAction::EditVideo,
+                edit_button(x, y + SECTION_HEADER_HEIGHT, width),
+            )),
+            Self::PosterOnly => {}
+        }
+    }
+}
+
+fn edit_button(x: f32, y: f32, width: f32) -> Rect {
+    Rect::xywh(x + PAD_X, y, width - PAD_X * 2.0, EDIT_BUTTON_HEIGHT)
+}
+
+/// The way to a timeline video's edits.
+pub fn paint_timeline_section(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    locale: op_editor_core::Locale,
+    x: f32,
+    y: f32,
+    width: f32,
+) -> f32 {
+    let title = op_i18n::translate(locale, "video.title");
+    let y = paint_section_label(cx, theme, title, x, y, width);
+    let button = edit_button(x, y, width);
+    cx.backend
+        .fill_round_rect(button, INPUT_RADIUS, theme.primary);
+    let label = op_i18n::translate(locale, "video.onTimeline");
+    let label = text_metrics::fit_chrome(cx.backend, label, button.size.x - 40.0, 12.0);
+    let label_w = text_metrics::measure_chrome(cx.backend, &label, 12.0);
+    let left = button.origin.x + (button.size.x - label_w - 20.0) / 2.0;
+    let color = theme.primary_foreground;
+    let icon_y = button.origin.y + (EDIT_BUTTON_HEIGHT - 14.0) / 2.0;
+    draw_icon(
+        cx.backend,
+        Icon::Scissors,
+        Point2D::new(left, icon_y),
+        14.0,
+        color,
+        1.5,
+    );
+    crate::widgets::motion_timeline_paint::text(cx, &label, left + 20.0, button, 12.0, color);
+    let y = y + EDIT_BUTTON_HEIGHT + 12.0;
+    paint_section_divider(cx, theme, x, y, width);
+    y + 1.0 + SECTION_GAP
+}
+
+/// Say that this device shows only the poster of a timeline video.
+pub fn paint_poster_note(
+    cx: &mut PaintCx<'_>,
+    theme: &Theme,
+    locale: op_editor_core::Locale,
+    x: f32,
+    y: f32,
+    width: f32,
+) -> f32 {
+    let title = op_i18n::translate(locale, "video.title");
+    let y = paint_section_label(cx, theme, title, x, y, width);
+    let note = Rect::xywh(x + PAD_X, y, width - PAD_X * 2.0, POSTER_NOTE_HEIGHT);
+    cx.backend.fill_round_rect(note, INPUT_RADIUS, theme.muted);
+    let lines = wrap(
+        cx,
+        op_i18n::translate(locale, "video.mobile"),
+        (note.size.x - 16.0).max(1.0),
+    );
+    let top = note.origin.y + (note.size.y - lines.len() as f32 * NOTE_LINE) / 2.0;
+    for (index, line) in lines.iter().enumerate() {
+        let layout = TextLayout::single_run(
+            line,
+            "system-ui",
+            11.0,
+            (theme.muted_foreground).to_jian(),
+            Point2D::new(0.0, 0.0),
+        );
+        let baseline = top + index as f32 * NOTE_LINE + 11.0;
+        cx.backend
+            .draw_text(&layout, Point2D::new(note.origin.x + 8.0, baseline));
+    }
+    let y = y + POSTER_NOTE_HEIGHT + 12.0;
+    paint_section_divider(cx, theme, x, y, width);
+    y + 1.0 + SECTION_GAP
+}
+
+/// Up to three lines, broken at spaces where the text has any.
+fn wrap(cx: &mut PaintCx<'_>, text: &str, width: f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut rest = text.trim();
+    while !rest.is_empty() && lines.len() < 2 {
+        let mut end = rest.len();
+        while text_metrics::measure_chrome(cx.backend, &rest[..end], 11.0) > width {
+            let shorter = rest[..end].char_indices().next_back();
+            match shorter {
+                Some((at, _)) if at > 0 => end = at,
+                _ => break,
+            }
+        }
+        if end < rest.len() {
+            end = rest[..end].rfind(' ').filter(|at| *at > 0).unwrap_or(end);
+        }
+        lines.push(rest[..end].to_owned());
+        rest = rest[end..].trim_start();
+    }
+    if !rest.is_empty() {
+        lines.push(text_metrics::fit_chrome(cx.backend, rest, width, 11.0));
+    }
+    lines
+}
+
 /// Height consumed by the Video section, including its divider and trailing
 /// walker gap.
-pub fn video_section_height() -> f32 {
+fn video_section_height() -> f32 {
     SECTION_HEADER_HEIGHT
         + INPUT_HEIGHT
         + 6.0
@@ -35,7 +201,7 @@ pub fn video_section_height() -> f32 {
 }
 
 /// Push the URL input and five playback-toggle hit rectangles.
-pub fn push_video_input_rects(inputs: &mut Vec<(PropertyFocus, Rect)>, x: f32, y: f32, width: f32) {
+fn push_video_input_rects(inputs: &mut Vec<(PropertyFocus, Rect)>, x: f32, y: f32, width: f32) {
     let usable_w = width - PAD_X * 2.0;
     let y = y + SECTION_HEADER_HEIGHT;
     let url = Rect {
@@ -46,7 +212,7 @@ pub fn push_video_input_rects(inputs: &mut Vec<(PropertyFocus, Rect)>, x: f32, y
 }
 
 /// Push the five playback-toggle hit rectangles.
-pub fn push_video_action_rects(
+fn push_video_action_rects(
     actions: &mut Vec<(PropertyPanelAction, Rect)>,
     x: f32,
     y: f32,

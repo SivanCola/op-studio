@@ -3,6 +3,7 @@ use crate::widgets::canvas_viewport_overlay::scaled_non_uniform_corner_radii;
 use crate::widgets::PaintCx;
 use crate::Color;
 use crate::Rect;
+use jian_widgets::VideoFramePlacement;
 use std::sync::{Arc, Mutex, OnceLock};
 
 mod decode_registry;
@@ -415,6 +416,12 @@ fn paint_image_node_with_stroke(
     show_placeholder: bool,
     paint_stroke: bool,
 ) {
+    if paint_video_frame(cx, node, world_rect, zoom) {
+        if paint_stroke {
+            paint_image_stroke(cx, node, world_rect, zoom);
+        }
+        return;
+    }
     let bytes = image_source_bytes(src, node.image_src_id);
     let id = if node.image_src_id == 0 {
         stable_image_source_id(src)
@@ -509,18 +516,7 @@ fn paint_image_node_with_stroke(
             cx.backend.save();
             cx.backend.clip_round_rect_per_corner(world_rect, radii);
         }
-        let authored_tile_scale =
-            if node.image_tile_scale.is_finite() && node.image_tile_scale > 0.0 {
-                node.image_tile_scale
-            } else {
-                1.0
-            };
-        let tile_zoom = if zoom.is_finite() && zoom > 0.0 {
-            zoom
-        } else {
-            1.0
-        };
-        let tile_scale = authored_tile_scale * tile_zoom;
+        let tile_scale = image_tile_scale(node, zoom);
         cx.backend
             .draw_image_with_options_transform_blend_and_tile_scale(
                 world_rect,
@@ -543,12 +539,62 @@ fn paint_image_node_with_stroke(
             cx.backend.restore();
         }
     }
-    if let Some(stroke) = node.stroke.filter(|_| paint_stroke) {
+    if paint_stroke {
+        paint_image_stroke(cx, node, world_rect, zoom);
+    }
+}
+
+fn image_tile_scale(node: &SceneNode, zoom: f32) -> f32 {
+    let usable = |scale: f32| {
+        if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        }
+    };
+    usable(node.image_tile_scale) * usable(zoom)
+}
+
+/// Draw the picture a video shows now. `false` leaves the poster to draw.
+fn paint_video_frame(cx: &mut PaintCx<'_>, node: &SceneNode, world_rect: Rect, zoom: f32) -> bool {
+    let Some(frame) = node.video.as_ref().and_then(|video| video.frame.as_ref()) else {
+        return false;
+    };
+    let per_corner = scaled_non_uniform_corner_radii(node, zoom);
+    if let Some(radii) = per_corner {
+        cx.backend.save();
+        cx.backend.clip_round_rect_per_corner(world_rect, radii);
+    }
+    let placement = VideoFramePlacement {
+        rect: world_rect,
+        mode: node.image_fit.to_draw_mode(),
+        adjustments: node.image_adjustments,
+        opacity: node.opacity,
+        corner_radius: match per_corner {
+            Some(_) => 0.0,
+            None => node.corner_radius * zoom,
+        },
+        transform: node.image_transform,
+        blend_mode: node.image_blend_mode,
+        tile_scale: image_tile_scale(node, zoom),
+    };
+    let place = crate::widgets::video_frames::place_of(&node.id);
+    let drawn = cx.backend.draw_video_frame(place, frame, placement);
+    if per_corner.is_some() {
+        cx.backend.restore();
+    }
+    drawn
+}
+
+fn paint_image_stroke(cx: &mut PaintCx<'_>, node: &SceneNode, world_rect: Rect, zoom: f32) {
+    let r = node.corner_radius * zoom;
+    let per_corner = scaled_non_uniform_corner_radii(node, zoom);
+    if let Some(stroke) = node.stroke {
         let width = stroke.width * zoom;
         if let Some(radii) = per_corner {
             cx.backend
                 .stroke_round_rect_per_corner(world_rect, radii, stroke.color, width);
-        } else if use_round {
+        } else if r > 0.5 {
             cx.backend
                 .stroke_round_rect(world_rect, r, stroke.color, width);
         } else {

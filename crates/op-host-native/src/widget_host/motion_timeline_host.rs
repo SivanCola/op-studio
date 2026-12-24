@@ -6,18 +6,13 @@
 //! the M shortcut through a host method.
 
 use super::WidgetHostNative;
-use op_editor_core::{CollabDocumentMutation, CollabNodeField};
 use op_editor_ui::widgets::motion_timeline_flow as flow;
-
-/// Shared sessions carry timeline edits like those of the Motion section.
-const MOTION_EDIT: CollabDocumentMutation =
-    CollabDocumentMutation::NodeProperty(CollabNodeField::Motion);
 
 impl WidgetHostNative {
     /// Release a timeline drag; a refused write drops the draft.
     pub(in crate::widget_host) fn release_motion_timeline(&mut self) -> bool {
-        if flow::drag_writes(&self.editor_state)
-            && !self.collab_allows_document_mutation(MOTION_EDIT)
+        if flow::drag_mutation(&self.editor_state)
+            .is_some_and(|mutation| !self.collab_allows_document_mutation(mutation))
         {
             self.editor_state.cancel_motion_timeline_drag();
             self.mark_dirty();
@@ -39,13 +34,13 @@ impl WidgetHostNative {
         toggled
     }
 
-    /// Delete / Backspace on selected timeline keyframes.
-    pub(in crate::widget_host) fn delete_motion_keyframes(&mut self) -> bool {
-        if !flow::has_keyframe_selection(&self.editor_state) {
+    /// Delete / Backspace on the timeline's selection.
+    pub(in crate::widget_host) fn delete_motion_selection(&mut self) -> bool {
+        let Some(mutation) = flow::delete_mutation(&self.editor_state) else {
             return false;
-        }
-        if self.collab_allows_document_mutation(MOTION_EDIT) {
-            flow::delete_keyframes(&mut self.editor_state);
+        };
+        if self.collab_allows_document_mutation(mutation) {
+            flow::delete_selection(&mut self.editor_state);
             self.mark_dirty();
         }
         true

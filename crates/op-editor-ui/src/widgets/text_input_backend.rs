@@ -322,6 +322,15 @@ impl RenderBackend for BaselineAdjustingBackend<'_> {
         );
     }
 
+    fn draw_video_frame(
+        &mut self,
+        slot: u64,
+        frame: &jian_widgets::VideoFrame,
+        placement: jian_widgets::VideoFramePlacement,
+    ) -> bool {
+        self.inner.draw_video_frame(slot, frame, placement)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn draw_image_with_options_transform_and_blend(
         &mut self,

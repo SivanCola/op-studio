@@ -143,6 +143,12 @@ impl EditorState {
         }
         if !new_ids.is_empty() {
             *self.active_children_mut() = staged_children;
+            if originals
+                .iter()
+                .any(crate::video_tracks::holds_timeline_video)
+            {
+                crate::video_tracks::declare_format(&mut self.doc);
+            }
             self.selection.anchor = new_ids[0].clone();
             self.selection.set = new_ids.clone();
         }

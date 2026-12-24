@@ -1,6 +1,8 @@
 use super::*;
 use crate::widgets::motion_timeline_flow::{drag, layout, press, release};
 use crate::widgets::motion_timeline_layout::{TimelineHit, TimelineLayout};
+use crate::Point2D;
+use jian_ops_schema::motion::MotionTrigger;
 
 use op_editor_core::editor_ui_state::MotionTimelineTab;
 
@@ -129,12 +131,12 @@ fn the_reduced_motion_switch_is_on_every_width_and_undoes() {
         let (view, shown) = layout(&state, width, 900.0).unwrap();
         assert!(!view.reduced_motion);
         assert_eq!(
-            shown.hit(centre(shown.reduced_motion), &view),
+            shown.hit(centre(shown.header.reduced_motion), &view),
             Some(TimelineHit::ReducedMotion),
             "width {width}"
         );
     }
-    let switch = centre(view(&state).reduced_motion);
+    let switch = centre(view(&state).header.reduced_motion);
     click(&mut state, switch);
     assert_eq!(
         state.doc.motion,

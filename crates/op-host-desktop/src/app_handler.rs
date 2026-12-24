@@ -446,7 +446,9 @@ impl ApplicationHandler<DesktopEvent> for DesktopApp {
                     self.request_redraw(true);
                 }
             }
-            DesktopEvent::ImageDecodeReady | DesktopEvent::AudioReady => {
+            DesktopEvent::ImageDecodeReady
+            | DesktopEvent::AudioReady
+            | DesktopEvent::VideoReady => {
                 self.request_redraw(true);
             }
             DesktopEvent::ForwardedFileReady => {

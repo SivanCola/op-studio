@@ -6,6 +6,7 @@ use crate::editor_ui_state::{MotionTimelineState, MotionTimelineTab};
 use crate::motion_edit::MotionCommand;
 use crate::motion_timeline_projection::{manual_ids, project, TimelineProjection};
 use crate::pen_node_ext::PenNodeExt;
+use crate::video_tracks::video_duration_ms;
 use crate::walkers::find_node;
 use crate::{EditorState, NodeId};
 use jian_core::motion::ClipTrigger;
@@ -69,6 +70,7 @@ impl EditorState {
             stop(timeline);
             timeline.drag = None;
             timeline.scope_menu_open = false;
+            timeline.add_menu_open = false;
             // Nothing stays picked on a closed panel.
             timeline.selection.clear();
             return;
@@ -77,6 +79,15 @@ impl EditorState {
             if let Some((tab, manual_id)) = self.first_motion_timeline_tab() {
                 self.editor_ui.motion_timeline.show(tab, manual_id);
             }
+        }
+        // A video is cut by its length, so it opens in whole.
+        let trigger = self.editor_ui.motion_timeline.clip_trigger();
+        let video_ms = self
+            .motion_timeline_scope()
+            .zip(trigger)
+            .map_or(0, |(root, trigger)| video_duration_ms(root, &trigger));
+        if video_ms > 0 {
+            self.editor_ui.motion_timeline.fit(video_ms as f64);
         }
     }
 
@@ -129,6 +140,13 @@ impl EditorState {
         }
         timeline.playing = true;
         timeline.play_clock = Some((now_ms, timeline.playhead_ms));
+    }
+
+    pub(crate) fn pause_motion_playback(&mut self) {
+        let timeline = &mut self.editor_ui.motion_timeline;
+        if timeline.playing {
+            stop(timeline);
+        }
     }
 
     /// Ask the design to play less motion, or its full motion, as one undo
@@ -189,6 +207,7 @@ fn stop(timeline: &mut MotionTimelineState) {
 
 pub(crate) fn animates(node: &PenNode) -> bool {
     !crate::audio_tracks::audio_tracks(node).is_empty()
+        || crate::video_tracks::timeline_video(node).is_some()
         || node
             .motion_declarations()
             .1
