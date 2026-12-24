@@ -167,6 +167,10 @@ fn emit_node(
     }
     // Escape the assembled inline style so authored strings (including motion
     // declarations) cannot close the attribute or open new markup.
+    let body = node_text(node).unwrap_or_default();
+    if node_is_text(node) && body.contains(['\n', '\r']) {
+        style.push_str(";white-space:pre-wrap");
+    }
     let style = html_escape(&style);
     // First-class widgets win over the generic div/span heuristic: nest the
     // real form element inside the positioned wrapper.
@@ -192,7 +196,6 @@ fn emit_node(
         }
         return;
     }
-    let body = node_text(node).unwrap_or_default();
     let children = node_children(node);
     if children.is_empty() && body.is_empty() {
         out.push_str(&format!(

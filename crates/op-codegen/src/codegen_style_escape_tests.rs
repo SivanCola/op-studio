@@ -304,3 +304,17 @@ fn css_values_cannot_reconstruct_forbidden_tokens() {
         }
     }
 }
+
+#[test]
+fn html_preserves_explicit_line_breaks_without_interpreting_markup() {
+    let doc = jian_ops_schema::load_str(
+        r#"{"version":"1.0","children":[
+      {"id":"multi","type":"text","content":"first\n<second>"},
+      {"id":"single","type":"text","content":"third"}]}"#,
+    )
+    .unwrap()
+    .value;
+    let html = Html.generate(&doc);
+    assert_eq!(html.matches("white-space:pre-wrap").count(), 1);
+    assert!(html.contains("first\n&lt;second&gt;"));
+}
