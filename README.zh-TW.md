@@ -29,8 +29,8 @@
 <br />
 
 <p align="center">
-  <a href="./docs/3d-stage.md">
-    <img src="./screenshot/stage-zh.png" alt="OP Studio · 3D Stage" width="100%" />
+  <a href="https://op.zseven.tech">
+    <img src="./screenshot/op-cover.png" alt="OP Studio — One canvas. UI, Motion &amp; 3D" width="100%" />
   </a>
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D Stage</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>

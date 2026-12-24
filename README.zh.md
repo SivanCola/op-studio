@@ -29,8 +29,8 @@
 <br />
 
 <p align="center">
-  <a href="./docs/3d-stage.md">
-    <img src="./screenshot/stage-zh.png" alt="OP Studio · 3D Stage" width="100%" />
+  <a href="https://op.zseven.tech">
+    <img src="./screenshot/op-cover.png" alt="OP Studio — One canvas. UI, Motion &amp; 3D" width="100%" />
   </a>
 </p>
 <p align="center"><a href="./docs/3d-stage.md">3D 舞台</a> · <a href="./docs/examples/native-3d.op">native-3d.op</a> · <a href="./docs/NATIVE_3D.md">MCP</a></p>
@@ -135,6 +135,12 @@ manifest。在 PR 合并前，预构建 output 会继续使用上一个已发布
 </details>
 
 ## 在 OP Studio 里建模
+
+<p align="center">
+  <a href="./docs/3d-stage.md">
+    <img src="./screenshot/stage-zh.png" alt="OP Studio · 3D 舞台" width="100%" />
+  </a>
+</p>
 
 可以先改一座现成的小亭子，熟悉选中部件和切换视角的区别。
 

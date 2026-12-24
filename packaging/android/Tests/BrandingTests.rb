@@ -26,15 +26,15 @@ legacy_sources = Dir.glob(File.join(player_dir, "app/src/{main,test}/kotlin/dev/
 raise "legacy Android package source paths remain: #{legacy_sources.join(', ')}" unless legacy_sources.empty?
 
 expected_icons = {
-  "mdpi" => [48, "e52e9f5745b538c0939f6a4ff60c73f527d75ab8e9135e3b7182ca2258f27906"],
-  "hdpi" => [72, "1754669340aa5a7e37979d9280310bb4aa914bdef0ac86fb51d9d5a9d3c90a96"],
-  "xhdpi" => [96, "c205818471d43bf5aa4c251a1e2112264f6a8987394cf87f7afa5b01076bc29c"],
-  "xxhdpi" => [144, "198eda2ebc730ee048de703d1ff90a5617b26061432834305fd34511d2cd3fb5"],
-  "xxxhdpi" => [192, "46f1a8488bfe20c19d3c8c3dca17981286b212c3c0c10c129098f9a6ecd96664"],
+  "mdpi" => [48, "0d479cb7ecfda1bd7c8afa33bb2958020b5a2b2af1ddc3ced30f040f3864951a"],
+  "hdpi" => [72, "df10cb8a57f0fd3d570bf9c0a440bc9584db420d7e780cdb646e5332eab37ee2"],
+  "xhdpi" => [96, "d718771c33b976e6d4c1244121a278868d3e0ecca589ae2ccc589113ec5d0a46"],
+  "xxhdpi" => [144, "fffc2702ef6ad2c5fd79ddfeedef9d33ebd6f8ea7d54daf87a450b0cd549d48e"],
+  "xxxhdpi" => [192, "a6d3a376bb66dc83becc791442578e575997e0b6713988ab900342fc9c1fbe22"],
 }.freeze
 
 canonical_icon = File.join(repo_dir, "crates/op-host-desktop/assets/icon.png")
-canonical_hash = "d4dcfe16a1cdfc2f7caaf945f84582fb02404f67024ffd6294f1d138fab67941"
+canonical_hash = "3d2b0c81d9b8e8d977f010d3b8dc3af0c0897a8e7f1bb2697d7ee11d48d0d801"
 raise "canonical OP Studio icon changed without regenerating mobile assets" unless Digest::SHA256.file(canonical_icon).hexdigest == canonical_hash
 
 strings_path = File.join(res_dir, "values/strings.xml")
