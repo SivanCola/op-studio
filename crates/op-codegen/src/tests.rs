@@ -429,6 +429,19 @@ fn compose_emits_composable_box_with_offset_size() {
     assert!(s.contains("Color(255, 0, 0, 255)"));
 }
 
+/// `$` starts an interpolation in Dart and Kotlin, and Kotlin only knows
+/// four-digit `\u` escapes, so a price or a zero-width space has to be
+/// written out in a form both compilers accept.
+#[test]
+fn dart_and_kotlin_text_literals_stay_literal() {
+    let body = "Only $9.99 \"${x}\" C:\\n\u{1b}\u{200b}\nleft";
+    let doc = doc_with_nodes(vec![text("n1", 0.0, 0.0, 100.0, 24.0, body)]);
+    let literal = "\"Only \\$9.99 \\\"\\${x}\\\" C:\\\\n\\u001b\u{200b}\\nleft\"";
+    for out in [Flutter.generate(&doc), Compose.generate(&doc)] {
+        assert!(out.contains(literal), "{out}");
+    }
+}
+
 #[test]
 fn react_native_emits_view_tree_with_absolute_positions() {
     let doc = doc_with_nodes(vec![rect("n10", 0.0, 0.0, 80.0, 40.0, None)]);

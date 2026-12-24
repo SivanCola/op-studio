@@ -437,6 +437,25 @@ impl Codegen for Flutter {
     }
 }
 
+/// Quote `s` as a Dart or Kotlin string literal. Both languages read `$`
+/// as the start of an interpolation, and Kotlin has no `\u{...}` or `\0`
+/// escape, so Rust's `{:?}` is not a valid literal for either.
+fn dollar_safe_literal(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '\\' | '"' | '$' => out.extend(['\\', c]),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// Flatten a colour string into `Color.fromARGB(a,r,g,b)`. Falls
 /// back to `null` when the colour is not a parseable hex / rgba.
 fn flutter_color(color: &str) -> String {
@@ -464,7 +483,7 @@ fn emit_node_flutter(out: &mut String, node: &PenNode, depth: usize) {
     let (w, h) = node_size(node);
     let inner = if node_is_text(node) {
         let body = node_text(node).unwrap_or_default();
-        format!("Text({:?})", body)
+        format!("Text({})", dollar_safe_literal(&body))
     } else {
         let color = node_fill_css(node)
             .map(|c| flutter_color(&c))
@@ -587,8 +606,8 @@ fn emit_node_compose(out: &mut String, node: &PenNode, depth: usize) {
     if node_is_text(node) {
         let body = node_text(node).unwrap_or_default();
         out.push_str(&format!(
-            "{indent}Text(text = {:?}, modifier = Modifier.offset(x = {}.dp, y = {}.dp))\n",
-            body,
+            "{indent}Text(text = {}, modifier = Modifier.offset(x = {}.dp, y = {}.dp))\n",
+            dollar_safe_literal(&body),
             fmt_num(x),
             fmt_num(y)
         ));
