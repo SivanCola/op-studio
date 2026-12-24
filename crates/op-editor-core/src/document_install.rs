@@ -132,6 +132,7 @@ impl EditorState {
         prepared: PreparedDocument,
         origin: EditOrigin,
     ) -> DocumentInstallReport {
+        self.last_apply_pushed_history = false;
         let doc = prepared.doc;
         let prepared = self.prepare_document_install(&doc);
         let local_snapshot = (origin == EditOrigin::Local).then(|| self.snapshot_for_history());

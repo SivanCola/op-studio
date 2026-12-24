@@ -99,6 +99,8 @@ pub struct EditorState {
     /// Instance-write scopes use the delta to identify newly pushed
     /// snapshots even when the 100-entry deque evicts from the front.
     pub(crate) history_push_count: u64,
+    /// Whether the most recent command `apply` pushed onto `history.past`.
+    pub(crate) last_apply_pushed_history: bool,
     pub(crate) committed_pose: Option<std::sync::Arc<CommittedPose>>,
     pub(crate) page_facts: crate::page_facts::PageFactsCache,
     pub(crate) session_ids: crate::session_ids::SessionIds,
@@ -178,6 +180,7 @@ impl EditorState {
             document_generation: 0,
             connection_cache: Default::default(),
             history_push_count: 0,
+            last_apply_pushed_history: false,
             committed_pose: None,
             page_facts: Default::default(),
             session_ids: Default::default(),
@@ -212,13 +215,9 @@ impl EditorState {
     /// - `components` rebuilt from the new tree,
     /// - `history` reset — a remote sync is not an undoable local edit, so undo
     ///   must NOT restore the pre-sync document, and
-    /// - `ui` draft state reset — it stashes pre-edit snapshots
-    ///   (`pending_pen_history` / `pending_color_history` /
-    ///   `pending_text_edit_history`) and in-progress edits keyed by old node
-    ///   IDs (`pen_in_progress`, `text_editing`, …). Keeping them would let a
-    ///   sync that lands mid-edit commit a STALE pre-sync snapshot and resurrect
-    ///   the old document via undo, and would point edits at nodes that no
-    ///   longer exist.
+    /// - `ui` draft state reset — it stashes pre-edit snapshots and edits keyed
+    ///   by old node IDs; keeping them would let a mid-edit sync commit a stale
+    ///   snapshot or point undo at nodes that no longer exist.
     ///
     /// Editor chrome (`editor_ui` settings, `chat`, `clipboard`, `ui_kits`,
     /// viewport, tool) is PRESERVED so a sync never wipes the user's settings —
@@ -252,6 +251,7 @@ impl EditorState {
     }
 
     fn install_replacement(&mut self, doc: jian_ops_schema::PenDocument) {
+        self.last_apply_pushed_history = false;
         self.components = ComponentLibrary::from_document(&doc);
         let old_doc = std::mem::replace(&mut self.doc, doc.into()).into_inner();
         jian_ops_schema::image_thumbs::activate_for_document(&self.doc);

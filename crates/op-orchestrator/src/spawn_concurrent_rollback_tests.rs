@@ -7,7 +7,7 @@
 use super::*;
 use crate::test_support::VecDocSink;
 
-const ROLLBACK_REJECTED_MSG: &str = "aborted: batch rollback rejected; batch left applied";
+const ROLLBACK_REJECTED_MSG: &str = "aborted: batch rollback rejected; live state diverged";
 
 fn frame_command(id: &str, name: &str) -> EditorCommand {
     frame_command_under(id, name, op_editor_core::NodeId::NONE)
@@ -175,12 +175,12 @@ fn intervening_edit_with_stale_mirror_never_falls_back_to_partial_deletion() {
         has_named_node(sink.live.state().active_children(), "SpawnCard"),
         "refused undo must leave batch intact instead of partially deleting it"
     );
-    assert_eq!(results[0].node_count, 1);
-    assert_eq!(results[0].inserted_root_ids.len(), 1);
+    assert_eq!(results[0].node_count, 0);
+    assert!(results[0].inserted_root_ids.is_empty());
     assert_eq!(
         results[0].error.as_deref(),
         Some(ROLLBACK_REJECTED_MSG),
-        "must not report a clean abort when batch is left applied"
+        "must not report clean abort or claim reused ids when rollback is refused"
     );
 }
 
@@ -191,7 +191,7 @@ fn empty_spawned_ids_with_rejected_rollback_never_report_clean_abort() {
 
     let mut outcome = staged_outcome_with_count("a", 7);
     outcome.inserted_root_ids = vec!["already-gone".into()];
-    report_unrolled_aborted_batch(&mut outcome, Vec::new());
+    report_unrolled_aborted_batch(&mut outcome);
 
     assert_eq!(outcome.node_count, 0);
     assert!(outcome.inserted_root_ids.is_empty());
@@ -476,16 +476,8 @@ fn intervening_edit_on_top_of_merge_batch_keeps_user_edit_and_reports_refusal() 
         "batch MergeAppState must not be torn away while its undo was refused"
     );
     assert_eq!(results.len(), 1);
-    assert_eq!(results[0].node_count, 1);
-    assert_eq!(results[0].inserted_root_ids.len(), 1);
-    let spawned_node = op_editor_core::walkers::find_node(
-        sink.live.state().active_children(),
-        &op_editor_core::NodeId::new(results[0].inserted_root_ids[0].clone()),
-    );
-    assert_eq!(
-        spawned_node.and_then(|n| n.base().name.as_deref()),
-        Some("SpawnCard")
-    );
+    assert_eq!(results[0].node_count, 0);
+    assert!(results[0].inserted_root_ids.is_empty());
     assert_eq!(results[0].error.as_deref(), Some(ROLLBACK_REJECTED_MSG));
 }
 
@@ -573,4 +565,89 @@ fn non_dirty_applied_batch_on_abort_never_pops_prior_user_undo_entry() {
         1,
         "unrelated prior undo entry must remain on the undo stack"
     );
+}
+
+/// Stale mirror at `push_count = N`, then a user edit lands directly on live
+/// state (`push_count = N+1`), then a non-dirty `ClearSelection` batch commits
+/// (pushing no undo entry of its own) with abort firing right after. The
+/// batch must NOT pop the user's `N+1` undo entry.
+#[test]
+fn stale_mirror_user_edit_plus_non_dirty_batch_never_undoes_user_edit() {
+    let mut live = VecDocSink::new();
+    assert!(live.apply(frame_command("shell", "Shell")));
+    let stale_mirror = live.state().clone();
+    let stale_pushes = stale_mirror.undo_history_token().push_count();
+    assert_eq!(stale_mirror.history.past.len(), 1);
+
+    // Unrelated user edit commits directly on live state before batch replay.
+    assert!(live.state.apply(frame_command("user-edit", "UserLiveEdit")));
+    assert_eq!(
+        live.state.undo_history_token().push_count(),
+        stale_pushes + 1
+    );
+
+    struct StaleMirrorNonDirtySink {
+        live: VecDocSink,
+        mirror: op_editor_core::EditorState,
+        abort: AbortFlag,
+        calls: usize,
+        saw_undo_discarding_redo: bool,
+    }
+    impl DocSink for StaleMirrorNonDirtySink {
+        fn state(&self) -> &op_editor_core::EditorState {
+            &self.mirror
+        }
+        fn apply(&mut self, cmd: EditorCommand) -> bool {
+            self.calls += 1;
+            if matches!(cmd, EditorCommand::UndoDiscardingRedo { .. }) {
+                self.saw_undo_discarding_redo = true;
+            }
+            let applied = self.live.apply(cmd);
+            // Sink refreshes its mirror from the post-apply ack on every command.
+            self.mirror = self.live.state.clone();
+            if self.calls == 1 {
+                self.abort.set();
+            }
+            applied
+        }
+        fn begin_undo_batch(&mut self) {}
+        fn end_undo_batch(&mut self) {}
+    }
+
+    let mut buffer = BufferDocSink::new(stale_mirror.clone());
+    assert!(buffer.apply(EditorCommand::ClearSelection));
+    let abort = AbortFlag::new();
+    let mut wrapped = StaleMirrorNonDirtySink {
+        live,
+        mirror: stale_mirror,
+        abort: abort.clone(),
+        calls: 0,
+        saw_undo_discarding_redo: false,
+    };
+
+    let results = replay_spawned_buffers(
+        vec![(0, buffer, staged_outcome_with_count("a", 0))],
+        &mut wrapped,
+        None,
+        &abort,
+    );
+
+    assert_eq!(
+        wrapped.calls, 1,
+        "only the batch may be applied, never an undo"
+    );
+    assert!(!wrapped.saw_undo_discarding_redo);
+    assert!(!wrapped.live.state().last_apply_pushed_history());
+    assert_eq!(wrapped.live.state().history.past.len(), 2);
+    assert!(has_named_node(
+        wrapped.live.state().active_children(),
+        "UserLiveEdit"
+    ));
+    assert!(has_named_node(
+        wrapped.live.state().active_children(),
+        "Shell"
+    ));
+    assert_eq!(results[0].node_count, 0);
+    assert!(results[0].inserted_root_ids.is_empty());
+    assert_eq!(results[0].error.as_deref(), Some("aborted"));
 }

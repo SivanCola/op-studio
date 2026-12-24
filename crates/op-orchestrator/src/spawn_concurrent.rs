@@ -287,7 +287,6 @@ fn replay_spawned_buffers(
             results.push(outcome.into());
             continue;
         }
-        let pre_token = sink.state().undo_history_token();
         let parents = insert_parents(&commands);
         // Replay the staged batch as one atomic `EditorCommand::Batch` so a
         // hoisted `MergeAppState` can never land without its `InsertSubtree`
@@ -302,9 +301,13 @@ fn replay_spawned_buffers(
         // the live pre-batch snapshot `Batch` itself pushed onto `history.past`
         // (`past.back()`), never a pre-apply mirror that may lag a user edit
         // which already committed before `Batch` ran on the live editor.
+        // `last_apply_pushed_history` is recorded by `EditorState::apply` itself
+        // (not `sink.state()` mirror arithmetic), so a user edit landing between
+        // a stale mirror and a non-dirty batch can never be mistaken for ours.
         let post_state = sink.state();
         let committed_token = post_state.undo_history_token();
-        let batch_pushed_undo = committed_token.push_count() != pre_token.push_count()
+        let batch_pushed_undo = applied
+            && post_state.last_apply_pushed_history()
             && !post_state.history.past.is_empty();
         let spawned_root_ids = if batch_pushed_undo {
             collect_inserted_root_ids(post_state, post_state.history.past.back(), &parents)
@@ -316,7 +319,7 @@ fn replay_spawned_buffers(
                 if batch_pushed_undo && rollback_aborted_batch(sink, committed_token) {
                     mark_outcome_aborted(&mut outcome);
                 } else if batch_pushed_undo {
-                    report_unrolled_aborted_batch(&mut outcome, spawned_root_ids);
+                    report_unrolled_aborted_batch(&mut outcome);
                 } else {
                     // A non-dirty batch pushed no undo entry; never pop an
                     // unrelated earlier user edit off the undo stack.
@@ -392,12 +395,12 @@ fn rollback_aborted_batch(
 /// the document was replaced. ID-only deletion could destroy a user's node,
 /// and partial deletion would strand `MergeAppState` / `app_state_owner`
 /// mutations from the batch. Leave the document completely untouched and
-/// report the surviving batch root ids (never a stale staged count) and an
-/// honest rollback-rejected error instead of a clean `"aborted"`.
-fn report_unrolled_aborted_batch(outcome: &mut SubtaskOutcome, spawned_root_ids: Vec<String>) {
-    outcome.node_count = spawned_root_ids.len();
-    outcome.inserted_root_ids = spawned_root_ids;
-    outcome.error = Some("aborted: batch rollback rejected; batch left applied".into());
+/// report NO surviving root ids (the live state diverged and ids may now
+/// belong to user nodes) and an explicit rollback-rejected error.
+fn report_unrolled_aborted_batch(outcome: &mut SubtaskOutcome) {
+    outcome.node_count = 0;
+    outcome.inserted_root_ids.clear();
+    outcome.error = Some("aborted: batch rollback rejected; live state diverged".into());
 }
 
 fn collect_inserted_root_ids(

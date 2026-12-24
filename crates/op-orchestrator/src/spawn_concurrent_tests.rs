@@ -676,7 +676,7 @@ impl DocSink for BrokenRollbackSink {
 }
 
 #[test]
-fn rejected_rollback_after_abort_reports_applied_state_honestly() {
+fn rejected_rollback_after_abort_reports_no_ownership_and_diverged_error() {
     for mode in [
         BrokenRollbackMode::Reject,
         BrokenRollbackMode::AckWithoutReverting,
@@ -702,19 +702,16 @@ fn rejected_rollback_after_abort_reports_applied_state_honestly() {
 
         assert!(sink.rollback_seen, "rollback must have been attempted");
         assert_eq!(results.len(), 1);
-        assert_eq!(
-            results[0].node_count, 1,
-            "batch is still applied in the document; must not report 0 nodes"
-        );
+        assert_eq!(results[0].node_count, 0);
         assert_eq!(
             results[0].error.as_deref(),
-            Some("aborted: batch rollback rejected; batch left applied")
+            Some("aborted: batch rollback rejected; live state diverged")
         );
-        assert_eq!(results[0].inserted_root_ids.len(), 1);
+        assert!(results[0].inserted_root_ids.is_empty());
         assert_eq!(sink.inner.state.active_children().len(), 1);
         assert_eq!(
-            results[0].inserted_root_ids[0],
-            sink.inner.state.active_children()[0].id_str()
+            sink.inner.state.active_children()[0].base().name.as_deref(),
+            Some("SurvivingCard")
         );
         assert!(doc_has_state_key(&sink.inner.state, "survivingState"));
     }

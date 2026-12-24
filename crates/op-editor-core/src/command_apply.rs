@@ -47,12 +47,10 @@ use helpers::{
 };
 
 impl EditorState {
-    /// Apply a command using the caller's document-wide id policy.
-    ///
-    /// Collaboration hosts pass their session-owned namespaced allocator.
-    /// Validation failures remain `Ok(false)`; allocator exhaustion is typed
-    /// so the host can roll back the surrounding local edit transaction.
-    pub fn apply_with_allocator(
+    /// Inner command dispatch behind `apply_with_allocator` (wrapper records
+    /// `last_apply_pushed_history`). Validation failures remain `Ok(false)`;
+    /// allocator exhaustion is typed so the host can roll back the transaction.
+    pub(crate) fn apply_with_allocator_inner(
         &mut self,
         cmd: EditorCommand,
         allocator: &mut dyn IdAllocator,
