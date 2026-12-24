@@ -112,6 +112,26 @@ pub struct UndoHistoryToken {
     past_len: usize,
 }
 
+impl UndoHistoryToken {
+    /// Monotonic count of snapshots pushed onto `history.past` at capture time.
+    pub fn push_count(&self) -> u64 {
+        self.push_count
+    }
+
+    /// True when `self` is the token immediately produced by popping
+    /// `committed`'s undo entry via [`EditorState::undo_discarding_redo`]:
+    /// exactly one fewer `history.past` entry, with the document generation
+    /// and all monotonic counters unchanged (`restore` rewrites `revision`,
+    /// never `revision_counter`). Catches sinks that report `true` for the
+    /// undo command without actually popping history.
+    pub fn is_undo_pop_of(self, committed: UndoHistoryToken) -> bool {
+        self.past_len.checked_add(1) == Some(committed.past_len)
+            && self.push_count == committed.push_count
+            && self.revision_counter == committed.revision_counter
+            && self.document_generation == committed.document_generation
+    }
+}
+
 impl History {
     /// An empty history — no undo, no redo.
     pub fn new() -> Self {
@@ -416,5 +436,32 @@ mod tests {
             .map(|n| crate::PenNodeExt::base(n).name.clone().unwrap_or_default())
             .collect();
         assert_eq!(names, vec!["user-earlier".to_string()]);
+    }
+
+    #[test]
+    fn undo_history_token_is_undo_pop_of_tracks_exact_undo_pop() {
+        let mut state = EditorState::new();
+        assert!(insert_frame(&mut state, "earlier"));
+        assert!(insert_frame(&mut state, "batch"));
+        let pre_token = state.undo_history_token();
+        assert!(state.apply(crate::EditorCommand::Batch {
+            commands: vec![crate::EditorCommand::InsertSubtree {
+                nodes: vec![serde_json::from_value(serde_json::json!({
+                    "type": "rectangle",
+                    "id": "in-batch",
+                    "width": 10,
+                    "height": 10
+                }))
+                .expect("valid rect")],
+                parent_id: NodeId::NONE,
+                page_id: None,
+            }],
+        }));
+        let committed = state.undo_history_token();
+        assert_ne!(committed.push_count(), pre_token.push_count());
+        assert!(!state.undo_history_token().is_undo_pop_of(committed));
+
+        assert!(state.undo_discarding_redo(Some(committed)));
+        assert!(state.undo_history_token().is_undo_pop_of(committed));
     }
 }

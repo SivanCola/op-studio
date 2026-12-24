@@ -287,15 +287,8 @@ fn replay_spawned_buffers(
             results.push(outcome.into());
             continue;
         }
-        // Snapshot taken right before the batch apply: `cmd_batch` pushes
-        // this exact `snapshot_for_history()` onto `history.past` as the
-        // batch's single undo entry (when it marks the document dirty).
-        let pre_batch_snapshot = sink.state().snapshot_for_history();
+        let pre_token = sink.state().undo_history_token();
         let parents = insert_parents(&commands);
-        let before_children: Vec<Vec<String>> = parents
-            .iter()
-            .map(|parent_id| crate::types::child_ids_under(sink.state(), parent_id))
-            .collect();
         // Replay the staged batch as one atomic `EditorCommand::Batch` so a
         // hoisted `MergeAppState` can never land without its `InsertSubtree`
         // and abort cannot tear a multi-command batch into partial state.
@@ -305,20 +298,29 @@ fn replay_spawned_buffers(
             host_epoch,
             reveal_now_millis(),
         );
-        // Exact root ids THIS batch created, read atomically right after its
-        // apply (never re-derived later by diffing against pre-batch children,
-        // which could misclassify a later intervening user node as spawned).
-        let spawned_root_ids = collect_inserted_root_ids(sink.state(), &parents, &before_children);
+        // Read exact inserted root ids from the live post-apply state against
+        // the live pre-batch snapshot `Batch` itself pushed onto `history.past`
+        // (`past.back()`), never a pre-apply mirror that may lag a user edit
+        // which already committed before `Batch` ran on the live editor.
+        let post_state = sink.state();
+        let committed_token = post_state.undo_history_token();
+        let batch_pushed_undo = committed_token.push_count() != pre_token.push_count()
+            && !post_state.history.past.is_empty();
+        let spawned_root_ids = if batch_pushed_undo {
+            collect_inserted_root_ids(post_state, post_state.history.past.back(), &parents)
+        } else {
+            Vec::new()
+        };
         if abort.is_set() {
             if applied {
-                // Token read from the sink right after the batch committed;
-                // the live guard still re-checks inside `apply` so an edit
-                // landing after this read makes the undo refuse atomically.
-                let committed_token = sink.state().undo_history_token();
-                if rollback_aborted_batch(sink, committed_token, &pre_batch_snapshot) {
+                if batch_pushed_undo && rollback_aborted_batch(sink, committed_token) {
                     mark_outcome_aborted(&mut outcome);
+                } else if batch_pushed_undo {
+                    report_unrolled_aborted_batch(&mut outcome, spawned_root_ids);
                 } else {
-                    report_unrolled_aborted_batch(&mut outcome, sink, &spawned_root_ids);
+                    // A non-dirty batch pushed no undo entry; never pop an
+                    // unrelated earlier user edit off the undo stack.
+                    mark_outcome_aborted(&mut outcome);
                 }
             } else {
                 // Rejected `Batch` rolled back atomically: nothing landed.
@@ -363,70 +365,59 @@ fn mark_outcome_aborted(outcome: &mut SubtaskOutcome) {
 ///
 /// Only pops the undo entry at `committed_token` (verified atomically inside
 /// `EditorState::apply` so the check never races an intervening user edit on
-/// a live editor, regardless of whether `sink.state()` is a stale mirror),
-/// and verifies the restored state matches the pre-batch state instead of
-/// trusting the `apply` bool alone.
+/// a live editor, regardless of whether `sink.state()` is a stale mirror).
+/// When the command succeeds, `undo_discarding_redo` has ALREADY restored the
+/// exact live pre-batch snapshot (doc, `app_state_owner`, selection and active
+/// page), so we only verify via `undo_history_token` that the entry really
+/// popped — never comparing against a possibly stale pre-apply mirror.
 fn rollback_aborted_batch(
     sink: &mut dyn DocSink,
     committed_token: op_editor_core::UndoHistoryToken,
-    pre_batch: &op_editor_core::EditorSnapshot,
 ) -> bool {
     if !sink.apply(EditorCommand::UndoDiscardingRedo {
         expected: Some(committed_token),
     }) {
         return false;
     }
-    let current = sink.state().snapshot_for_history();
-    current.doc == pre_batch.doc
-        && current.app_state_owner == pre_batch.app_state_owner
-        && current.selection == pre_batch.selection
-        && current.active_page_index == pre_batch.active_page_index
+    sink.state()
+        .undo_history_token()
+        .is_undo_pop_of(committed_token)
 }
 
-/// Rollback fallback after an aborted batch could not be undone (for example
-/// because an intervening user edit made the history guard refuse): delete
-/// ONLY the batch's surviving inserted root ids — never an intervening user
-/// edit — then report what is ACTUALLY still present in the live document.
-/// When nothing spawned survives, clear the staged count to 0 via
-/// [`mark_outcome_aborted`] instead of retaining it.
-fn report_unrolled_aborted_batch(
-    outcome: &mut SubtaskOutcome,
-    sink: &mut dyn DocSink,
-    spawned_root_ids: &[String],
-) {
-    let state = sink.state();
-    let surviving: Vec<String> = spawned_root_ids
-        .iter()
-        .filter(|id| node_exists(state, id))
-        .cloned()
-        .collect();
-    if !surviving.is_empty() {
-        sink.rollback_inserted_roots(&surviving);
-    }
-    let after = sink.state();
-    let remaining: Vec<String> = spawned_root_ids
-        .iter()
-        .filter(|id| node_exists(after, id))
-        .cloned()
-        .collect();
-    if remaining.is_empty() {
-        mark_outcome_aborted(outcome);
-    } else {
-        outcome.node_count = remaining.len();
-        outcome.inserted_root_ids = remaining;
-        outcome.error = Some("aborted: batch rollback rejected; batch left applied".into());
-    }
+/// An aborted batch whose guarded `UndoDiscardingRedo` was refused (or did
+/// not actually pop the entry on a broken sink): NEVER fall back to deleting
+/// root ids. `UndoDiscardingRedo` only refuses when the batch is no longer on
+/// top of live history — e.g. the user already undid it and an unrelated new
+/// node reused its id (ABA), or an intervening user edit now sits on top — or
+/// the document was replaced. ID-only deletion could destroy a user's node,
+/// and partial deletion would strand `MergeAppState` / `app_state_owner`
+/// mutations from the batch. Leave the document completely untouched and
+/// report the surviving batch root ids (never a stale staged count) and an
+/// honest rollback-rejected error instead of a clean `"aborted"`.
+fn report_unrolled_aborted_batch(outcome: &mut SubtaskOutcome, spawned_root_ids: Vec<String>) {
+    outcome.node_count = spawned_root_ids.len();
+    outcome.inserted_root_ids = spawned_root_ids;
+    outcome.error = Some("aborted: batch rollback rejected; batch left applied".into());
 }
 
 fn collect_inserted_root_ids(
     state: &op_editor_core::EditorState,
+    pre_snapshot: Option<&op_editor_core::EditorSnapshot>,
     parents: &[op_editor_core::NodeId],
-    before_children: &[Vec<String>],
 ) -> Vec<String> {
+    // Materialize the live pre-batch document once so each parent's child
+    // list is read from the exact tree `Batch` snapshotted before mutating.
+    let before_doc = pre_snapshot.map(|snap| (snap.active_page_index, snap.doc.materialize()));
     let mut ids = Vec::new();
-    for (idx, parent_id) in parents.iter().enumerate() {
+    for parent_id in parents {
+        let before_ids = before_doc
+            .as_ref()
+            .map(|(page_index, doc)| {
+                child_ids_from_roots(doc_active_children(doc, *page_index), parent_id)
+            })
+            .unwrap_or_default();
         for id in crate::types::child_ids_under(state, parent_id) {
-            if !before_children[idx].contains(&id) {
+            if !before_ids.contains(&id) {
                 ids.push(id);
             }
         }
@@ -434,9 +425,32 @@ fn collect_inserted_root_ids(
     ids
 }
 
-fn node_exists(state: &op_editor_core::EditorState, id: &str) -> bool {
-    let node_id = op_editor_core::NodeId::new(id.to_string());
-    op_editor_core::walkers::find_node(state.active_children(), &node_id).is_some()
+fn doc_active_children(
+    doc: &jian_ops_schema::PenDocument,
+    active_page_index: usize,
+) -> &[jian_ops_schema::node::PenNode] {
+    match doc.pages.as_ref() {
+        Some(pages) if !pages.is_empty() => {
+            let i = active_page_index.min(pages.len() - 1);
+            &pages[i].children
+        }
+        _ => &doc.children,
+    }
+}
+
+fn child_ids_from_roots(
+    children: &[jian_ops_schema::node::PenNode],
+    parent_id: &op_editor_core::NodeId,
+) -> Vec<String> {
+    let slice = if parent_id.is_real() {
+        op_editor_core::walkers::find_node(children, parent_id)
+            .and_then(|node| node.children())
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
+    } else {
+        children
+    };
+    slice.iter().map(|node| node.id_str().to_owned()).collect()
 }
 
 /// `EditorCommand::Batch` rejects nested batches, so flatten any nested batch
