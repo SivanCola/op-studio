@@ -313,6 +313,7 @@ impl WidgetHostNative {
             .workspace
             .reset_for_new_document();
         op_pen_loader::apply_editor_meta_or_legacy_fallback(&mut self.editor_state, editor_meta);
+        self.editor_state.cad_open_part();
         self.editor_state.editor_ui.file_name_display = file_name;
         self.editor_state.editor_ui.mobile_sheet = None;
         self.editor_state.editor_ui.pending_file_action = None;

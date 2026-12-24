@@ -154,6 +154,13 @@ fn posed_scene(spec: &Model3d, aspect: f32, seconds: f32, target: rig_skin::Targ
     rig_skin::apply(spec, &mut stage.objects, seconds, target);
     stage
 }
+pub(super) fn radius(spec: &Model3d) -> f32 {
+    spec.parts
+        .iter()
+        .filter(|p| !p.hidden)
+        .map(|p| Vec3::from(p.at).length() + 0.501 * Vec3::from(p.size).length())
+        .fold(0.0_f32, f32::max)
+}
 pub(crate) fn bind_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
     let angle = spec.yaw + if spec.spin { seconds * 30. } else { 0. };
     let (s, c) = angle.to_radians().sin_cos();
@@ -166,12 +173,7 @@ pub(crate) fn bind_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
     // near plane conservatively so a long-lens camera can distinguish layers
     // of fabric and trim without depth-buffer flicker. Retain clearance for
     // the transient pat deformation and the hand in front of the surface.
-    let radius = spec
-        .parts
-        .iter()
-        .filter(|p| !p.hidden)
-        .map(|p| Vec3::from(p.at).length() + 0.501 * Vec3::from(p.size).length())
-        .fold(0.0_f32, f32::max);
+    let radius = radius(spec);
     let camera = Camera3d {
         eye: Vec3::new(s * h, v, c * h) * distance,
         target: Vec3::ZERO,

@@ -80,6 +80,9 @@ impl AlignToolbar {
     /// when the editor selection has 2+ nodes. Returns `None`
     /// otherwise so the host can skip paint + hit-test entirely.
     pub fn for_canvas_region(canvas_region: Rect, state: &EditorState) -> Option<Self> {
+        if state.cad.is_some() {
+            return None;
+        }
         if state.selection.len() < 2 {
             return None;
         }

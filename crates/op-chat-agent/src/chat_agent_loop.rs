@@ -505,3 +505,6 @@ mod zero_write_tests;
 #[cfg(test)]
 #[path = "chat_agent_loop_wire_tests.rs"]
 mod wire_tests;
+
+#[cfg(test)]
+mod cad_tests;

@@ -15,6 +15,10 @@ use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::host_surface_bridge::ImageCropHostExt;
 
 impl WidgetHost {
+    pub(crate) fn apply_cad_key(&mut self, key: &str) -> bool {
+        !self.input_active() && op_editor_ui::widgets::cad_2d::key(self, key)
+    }
+
     pub(crate) fn document_find_key(&mut self, key: &str, shortcut: bool, shift: bool) -> bool {
         let (w, h) = (self.last_viewport_w, self.last_viewport_h);
         op_editor_ui::widgets::document_find::key(self, key, shortcut, shift, w, h)

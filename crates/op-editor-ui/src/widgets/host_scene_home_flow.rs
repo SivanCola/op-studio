@@ -80,7 +80,10 @@ pub fn apply_toolbar_panel_toggle(state: &mut EditorState, action: ToolbarAction
         ToolbarAction::ToggleMotionTimeline => {
             Some(crate::widgets::motion_timeline_flow::toggle(state))
         }
-        ToolbarAction::Create3d | ToolbarAction::Undo | ToolbarAction::Redo => None,
+        ToolbarAction::Create3d
+        | ToolbarAction::ToggleCad
+        | ToolbarAction::Undo
+        | ToolbarAction::Redo => None,
     }
 }
 
@@ -374,6 +377,23 @@ pub trait HostInteractionSurface:
 
 /// Blanket shared host interaction methods built atop [`HostInteractionSurface`].
 pub trait HostInteractionExt: HostInteractionSurface {
+    /// Specialized drawing tools see the canvas before ordinary selection.
+    fn press_drawing_tool(&mut self, p: Point2D, w: f32, h: f32, panning: bool) -> bool
+    where
+        Self: Sized,
+    {
+        let rect = super::host_canvas_geometry::canvas_rect(self.host_editor_state(), w, h);
+        if !panning && super::cad_2d::press(self, p, rect) {
+            return true;
+        }
+        let now = self.host_now_ms();
+        let handled = super::stage3d::press_at(self.host_editor_state_mut(), rect, p, now);
+        if handled {
+            self.host_mark_dirty();
+        }
+        handled
+    }
+
     fn start_layout_transition_from_scene_shared(&mut self, before: LayoutScene) {
         self.host_refresh_layout_scene();
         let now_ms = self.host_now_ms();

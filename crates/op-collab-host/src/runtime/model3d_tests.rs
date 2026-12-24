@@ -200,6 +200,54 @@ fn turn(host: &mut HeadlessCollabHost, id: &NodeId, yaw: f32) {
 }
 
 #[test]
+fn model3d_ruler_stays_local_and_expires_on_a_remote_geometry_change() {
+    use op_editor_core::model3d::StageTool;
+    use op_editor_ui::{widgets::stage3d, Point2D, Rect};
+
+    let mut pair = Pair::new();
+    let id = pair.create();
+    let state = pair.guest.editor_state_mut();
+    state.set_single_selection(id.clone());
+    state.editor_ui.stage.tool = StageTool::Measure;
+    let full = Rect::xywh(0., 0., 800., 600.);
+    for x in [370., 430.] {
+        let outcome = pair.guest_edit(|host| {
+            assert!(stage3d::press_at(
+                host.editor_state_mut(),
+                full,
+                Point2D::new(x, 320.),
+                0,
+            ));
+        });
+        assert_eq!(outcome, LocalEditOutcome::NoChange);
+    }
+    assert!(pair
+        .guest
+        .editor_state()
+        .stage_ruler()
+        .unwrap()
+        .end
+        .is_some());
+    assert!(pair.owner_host.editor_state().stage_ruler().is_none());
+    for command in pair.commands.try_iter() {
+        if let GuestNetworkCommand::Send { frame, .. } = command {
+            assert!(!matches!(
+                frame.decode_for_test().body(),
+                CollabMessage::Submit(_)
+            ));
+        }
+    }
+    pair.assert_same();
+    pair.owner_edit(|host| {
+        let mut model = scene(host, &id);
+        model.parts[0].at[0] += 5.;
+        assert!(host.editor_state_mut().set_model_3d(&id, &model));
+    });
+    pair.assert_same();
+    assert!(pair.guest.editor_state().stage_ruler().is_none());
+}
+
+#[test]
 fn both_peers_create_and_edit_a_3d_layer() {
     let mut pair = Pair::new();
     let id = pair.create();

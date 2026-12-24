@@ -1,0 +1,386 @@
+{
+  "version": "0.10.1",
+  "children": [
+    {
+      "type": "frame",
+      "id": "n11",
+      "name": "CAD · mm",
+      "explain": "op:cad {\"version\":1,\"topLeftMm\":[-100.0,140.0],\"unitsPerMm\":4.0}",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 1200.0,
+      "height": 800.0,
+      "layout": "none",
+      "clipContent": false,
+      "fill": [
+        {
+          "type": "solid",
+          "color": "#FFFFFF"
+        }
+      ],
+      "children": [
+        {
+          "type": "path",
+          "id": "n12",
+          "name": "Line",
+          "x": 288.0,
+          "y": 600.0,
+          "anchors": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 452.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 452.0,
+          "height": 0.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "path",
+          "id": "n13",
+          "name": "Line",
+          "x": 740.0,
+          "y": 460.0,
+          "anchors": [
+            {
+              "x": 0.0,
+              "y": 140.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 120.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 120.0,
+          "height": 140.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "path",
+          "id": "n14",
+          "name": "Line",
+          "x": 740.0,
+          "y": 320.0,
+          "anchors": [
+            {
+              "x": 120.0,
+              "y": 140.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 120.0,
+          "height": 140.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "path",
+          "id": "n15",
+          "name": "Line",
+          "x": 280.0,
+          "y": 320.0,
+          "anchors": [
+            {
+              "x": 460.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 460.0,
+          "height": 0.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "path",
+          "id": "n16",
+          "name": "Line",
+          "x": 240.0,
+          "y": 360.0,
+          "anchors": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 0.0,
+              "y": 192.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 0.0,
+          "height": 192.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "path",
+          "id": "n17",
+          "name": "Arc",
+          "explain": "op:cad-arc 1",
+          "x": 240.0,
+          "y": 552.0,
+          "anchors": [
+            {
+              "x": 48.0,
+              "y": 48.0,
+              "handleIn": null,
+              "handleOut": {
+                "x": -6.303449814858512,
+                "y": 3.8597498196762265e-16
+              }
+            },
+            {
+              "x": 29.631195246475727,
+              "y": 44.34621756054173,
+              "handleIn": {
+                "x": 5.823628268159839,
+                "y": 2.4122258108911447
+              },
+              "handleOut": {
+                "x": -5.823628268159839,
+                "y": -2.4122258108911447
+              }
+            },
+            {
+              "x": 14.058874503045729,
+              "y": 33.94112549695433,
+              "handleIn": {
+                "x": 4.457212108955542,
+                "y": 4.457212108955541
+              },
+              "handleOut": {
+                "x": -4.457212108955542,
+                "y": -4.457212108955541
+              }
+            },
+            {
+              "x": 3.65378243945824,
+              "y": 18.368804753524273,
+              "handleIn": {
+                "x": 2.4122258108911456,
+                "y": 5.823628268159839
+              },
+              "handleOut": {
+                "x": -2.4122258108911456,
+                "y": -5.823628268159839
+              }
+            },
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "handleIn": {
+                "x": 7.719499639352453e-16,
+                "y": 6.303449814858512
+              },
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 48.0,
+          "height": 48.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "path",
+          "id": "n18",
+          "name": "Line",
+          "x": 240.0,
+          "y": 320.0,
+          "anchors": [
+            {
+              "x": 0.0,
+              "y": 40.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 40.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 40.0,
+          "height": 40.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n19",
+          "name": "Circle",
+          "x": 308.0,
+          "y": 428.0,
+          "width": 64.0,
+          "height": 64.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n20",
+          "name": "Circle",
+          "x": 688.0,
+          "y": 428.0,
+          "width": 64.0,
+          "height": 64.0,
+          "fill": [],
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "path",
+          "id": "n21",
+          "name": "Line",
+          "x": 380.0,
+          "y": 460.0,
+          "anchors": [
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 300.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": false,
+          "width": 300.0,
+          "height": 0.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

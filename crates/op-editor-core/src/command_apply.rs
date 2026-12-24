@@ -58,6 +58,7 @@ impl EditorState {
         let marks_document_dirty = command_marks_document_dirty(&cmd);
         let revision_before = self.revision;
         let changed = match cmd {
+            EditorCommand::CadEdit(program) => program.apply(self, allocator),
             // --- Raw node CRUD -------------------------------------
             EditorCommand::InsertNode {
                 kind,

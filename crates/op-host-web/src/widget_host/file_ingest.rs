@@ -47,6 +47,7 @@ impl WidgetHost {
     /// document (native `install_open_document` resets it the same way).
     pub(crate) fn leave_studio_for_opened_document(&mut self) {
         self.editor_state.editor_ui.home.hide();
+        self.editor_state.cad_open_part();
         self.editor_state
             .editor_ui
             .workspace

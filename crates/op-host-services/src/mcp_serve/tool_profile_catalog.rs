@@ -7,6 +7,9 @@ use super::{ToolAccess, ToolProfile, ToolSurface};
 /// Kept in the same alphabetical order as the catalog so the two are
 /// diffable side by side.
 pub const TOOL_PROFILES: &[ToolProfile] = &[
+    ToolProfile::new("cad_inspect", ToolAccess::Read, ToolSurface::InMemory),
+    ToolProfile::new("cad_edit", ToolAccess::Write, ToolSurface::InMemory),
+    ToolProfile::new("cad_delete", ToolAccess::Write, ToolSurface::InMemory),
     ToolProfile::new("create_3d_scene", ToolAccess::Write, ToolSurface::InMemory),
     ToolProfile::new("get_3d_scene", ToolAccess::Read, ToolSurface::InMemory),
     ToolProfile::new("update_3d_scene", ToolAccess::Write, ToolSurface::InMemory),

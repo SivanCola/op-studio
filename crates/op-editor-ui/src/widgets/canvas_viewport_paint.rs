@@ -50,6 +50,7 @@ use layer_bounds::{
 mod video_badge;
 use video_badge::paint_video_badge;
 
+mod dashes;
 #[path = "canvas_viewport_paint/entry.rs"]
 mod entry;
 #[path = "canvas_viewport_paint/hits.rs"]
@@ -69,6 +70,7 @@ pub use entry::{
 pub(crate) use entry::{
     paint_node_with_options, paint_node_with_options_hiding,
     paint_node_with_options_hiding_without_video_badge, paint_scene_nodes_with_options_hiding,
+    paint_scene_nodes_with_options_hiding_mode,
     paint_scene_nodes_with_options_hiding_without_video_badge,
 };
 pub use hits::PaintNodeHits;
@@ -413,6 +415,7 @@ fn paint_node_inner<'a>(
     }
 
     match &node.kind {
+        _ if dashes::draw(cx, node, world_rect, options) => {}
         NodeKind::Frame => {
             let has_children = !node.children.is_empty();
             // Image-fill Frames paint the bitmap behind their

@@ -171,6 +171,25 @@ fn safe_relative_path(file: &str) -> Option<PathBuf> {
     Some(rel)
 }
 
+/// The HTTP parser splits the query off the path. Only font routes need
+/// the family and glyph range. Never append a query to a file path.
+pub(super) fn handle_static_get(
+    req: &crate::mcp_serve::HttpRequest,
+    bundle_dir: Option<&Path>,
+) -> Option<StaticReply> {
+    if let Some(query) = req
+        .query
+        .as_ref()
+        .filter(|_| req.path.starts_with("/api/fonts/"))
+    {
+        return crate::web_font_subset::handle_font_subset_request(
+            &format!("{}?{query}", req.path),
+            bundle_dir,
+        );
+    }
+    handle_static_request(&req.path, bundle_dir)
+}
+
 /// Handle a static `GET`. Returns `None` for paths this layer does not own
 /// (the caller falls through to REST / SSE / JSON-RPC routing). The bundle
 /// directory is a parameter (already resolved) so the routing is testable
@@ -517,6 +536,15 @@ mod tests {
         assert_eq!(reply.status, "404 Not Found");
         assert_eq!(reply.content_type, "text/plain; charset=utf-8");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn font_query_reaches_subset_handler_after_http_parsing() {
+        let mut raw = &b"GET /api/fonts/subset?family=Noto%20Sans%20SC&chunk=bad HTTP/1.1\r\nHost: localhost\r\n\r\n"[..];
+        let req = crate::mcp_serve::read_http_request(&mut raw).unwrap();
+        let reply = handle_static_get(&req, None).unwrap();
+        assert_eq!(reply.status, "400 Bad Request");
+        assert!(String::from_utf8_lossy(&reply.body).contains("invalid chunk"));
     }
 
     #[test]

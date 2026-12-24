@@ -565,6 +565,17 @@ pub trait HostResidualExt:
     }
 
     fn apply_toolbar_toggle_shared(&mut self, action: ToolbarAction) -> Option<bool> {
+        if matches!(action, ToolbarAction::ToggleCad) {
+            self.commit_preview_entry_drafts_shared();
+            super::cad_2d::toggle(self);
+            return Some(true);
+        }
+        if matches!(
+            action,
+            ToolbarAction::Create3d | ToolbarAction::ToggleComments
+        ) {
+            self.host_editor_state_mut().cad = None;
+        }
         if matches!(action, ToolbarAction::Create3d) {
             let (_, _, width, height) = self.ix_flags();
             let now_ms = self.host_now_ms();

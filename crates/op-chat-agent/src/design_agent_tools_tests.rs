@@ -40,7 +40,7 @@ fn design_tool_defs_cover_all_tools_with_schema_parity() {
     let defs = design_tool_defs();
 
     // Every advertised tool is sourced from the MCP catalog.
-    assert_eq!(defs.len(), 22, "expected 22 design tool defs");
+    assert_eq!(defs.len(), 25, "expected 25 design tool defs");
     for (name, _) in DESIGN_TOOLS {
         assert!(
             defs.iter().any(|d| d.name == *name),

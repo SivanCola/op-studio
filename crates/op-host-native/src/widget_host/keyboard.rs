@@ -12,6 +12,17 @@ use op_editor_ui::widgets::host_dispatch_bridge::ImagePanelHostExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 
 impl WidgetHostNative {
+    pub fn import_cad_dxf(&mut self, text: &str) -> Result<Vec<String>, String> {
+        op_editor_ui::widgets::cad_2d::import_dxf(self, text)
+    }
+
+    /// CAD only owns drawing keys while no text field has focus.
+    pub fn apply_cad_key(&mut self, key: &str) -> bool {
+        self.editor_state.cad.is_some()
+            && !self.input_active()
+            && op_editor_ui::widgets::cad_2d::key(self, key)
+    }
+
     /// Typed-char router: settings → rename → text-edit → variable
     /// row → property → chat.
     pub fn apply_text(&mut self, c: char) -> bool {

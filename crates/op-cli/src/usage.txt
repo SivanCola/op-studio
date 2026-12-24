@@ -20,6 +20,17 @@ COMMON COMMANDS:
   op uninstall [--target T]                uninstall openpencil-skill
   op skill:export <skill> [--out DIR]       export embedded skill as DIR/<skill>/SKILL.md
   op status                               check whether MCP HTTP is reachable
+  op cad draw <text|@file|-> --out NEW.op [--scale N]
+                                          draw editable 2D geometry in millimeters offline
+                                          e.g. 'RECT 0,0 80,50; CIRCLE 6,6 1.6'
+                                          LINE x,y x,y ... accepts relative @dx,dy
+                                          scale = canvas units per mm (default 1)
+  op cad import INPUT.dxf --out NEW.op [--scale N]
+  op cad dxf INPUT.op --out NEW.dxf       export the first visible CAD board
+  op cad cut INPUT.op --out NEW.dxf       export only linked inner and outer contours
+  op cad stl INPUT.op --out NEW.stl       export the closed flat part mesh (mm)
+  op cad pdf INPUT.op --out NEW.pdf [--paper a4|a3|a4-portrait|a3-portrait]
+                                          [--scale 1:1] [--window x0,y0,x1,y1]
   op 3d create [<json|@file|->]           create a native layer from scene or MCP create JSON
   op 3d get <nodeId> [--part ID]         inspect named parts or one sculpt recipe
   op 3d update <nodeId> <json|@file|->    patch part, removePart or view on that layer

@@ -176,7 +176,9 @@ fn remap_collect(
         node.base_mut().id = new.clone();
         map.push((old, new));
         if let Some(children) = node.existing_children_mut() {
+            let start = map.len();
             remap_collect(children, allocator, taken, map)?;
+            crate::cad_2d::remap_drawing(node, &map[start..]);
         }
     }
     Ok(())

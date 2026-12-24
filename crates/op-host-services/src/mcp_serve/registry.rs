@@ -41,6 +41,11 @@ pub(super) fn rebuild_registry(
             r.register(Box::new(op_mcp::page_groups::snapshot(doc, name)));
         }
     }
+    for name in op_mcp::cad::NAMES {
+        if should_register(requested_tool, name) {
+            r.register(Box::new(op_mcp::cad::snapshot(doc, name).unwrap()));
+        }
+    }
     for name in op_mcp::model3d::NAMES {
         if should_register(requested_tool, name) {
             r.register(Box::new(op_mcp::model3d::snapshot(doc, name).unwrap()));

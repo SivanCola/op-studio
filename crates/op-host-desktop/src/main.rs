@@ -20,6 +20,7 @@ mod asset_fetch_error;
 mod brand_extract_host;
 mod builtin_model_refresh_host;
 mod bundled_fonts;
+mod cad_files;
 mod chat_acp;
 mod chat_attachment;
 mod chat_session;

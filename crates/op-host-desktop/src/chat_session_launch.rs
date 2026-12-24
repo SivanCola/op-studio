@@ -145,8 +145,17 @@ fn launch_if_pending_inner(
             return true;
         }
     }
-    let modeling = launch_route == op_editor_core::LaunchRoute::Auto
-        && op_ai_skills::modeling_skill(&effective_user_text).is_some();
+    // CAD uses the canvas tool loop directly. UI layout finalization must
+    // never rearrange a calibrated drawing or clear a blank starter early.
+    let drafting = launch_route == op_editor_core::LaunchRoute::Auto
+        && op_host_services::chat_system_prompt::drafting_prompt(
+            host.editor_state(),
+            &effective_user_text,
+        )
+        .is_some();
+    let modeling = drafting
+        || (launch_route == op_editor_core::LaunchRoute::Auto
+            && op_ai_skills::modeling_skill(&effective_user_text).is_some());
     if !modeling
         && launch_route == op_editor_core::LaunchRoute::Auto
         && launch_workspace::launch_workspace_edit(
@@ -190,7 +199,8 @@ fn launch_if_pending_inner(
         ) {
             return true;
         }
-    } else if !op_host_services::chat_intent::is_non_request_text(&effective_user_text)
+    } else if !drafting
+        && !op_host_services::chat_intent::is_non_request_text(&effective_user_text)
         && !op_host_services::chat_intent::workspace_edit::is_workspace_question(
             host.editor_state(),
             &effective_user_text,

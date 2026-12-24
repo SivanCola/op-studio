@@ -188,9 +188,7 @@ pub(super) fn dispatch<S: Read + Write>(
     // (`/pkg/*`). Owns only those paths — everything else falls through.
     if req.method == "GET" {
         let bundle_dir = crate::web_static::resolve_bundle_dir();
-        if let Some(reply) =
-            crate::web_static::handle_static_request(&req.path, bundle_dir.as_deref())
-        {
+        if let Some(reply) = crate::web_static::handle_static_get(req, bundle_dir.as_deref()) {
             return crate::web_static::write_static_response(stream, &reply, cors_origin)
                 .map(|()| false);
         }

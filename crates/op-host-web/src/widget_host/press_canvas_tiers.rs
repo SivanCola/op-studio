@@ -10,6 +10,7 @@ use super::{DragState, MarqueeDragState, WidgetHost};
 use op_editor_core::host_press_transitions as core_press;
 use op_editor_ui::widgets::host_canvas_geometry as canvas_geometry;
 use op_editor_ui::widgets::host_dispatch_bridge::PenHostExt;
+use op_editor_ui::widgets::host_scene_home_flow::HostInteractionExt;
 use op_editor_ui::widgets::host_surface_bridge::EditorHostSurfaceExt;
 use op_editor_ui::widgets::CanvasViewport;
 use op_editor_ui::{Point2D, Rect};
@@ -59,14 +60,12 @@ impl WidgetHost {
             );
         }
 
-        let (sx, sy, sw, sh) = self.canvas_region(viewport_width, viewport_height);
-        if op_editor_ui::widgets::stage3d::press_at(
-            &mut self.editor_state,
-            Rect::xywh(sx, sy, sw, sh),
+        if self.press_drawing_tool(
             Point2D::new(x, y),
-            self.now_ms,
+            viewport_width,
+            viewport_height,
+            self.space_pan,
         ) {
-            self.mark_dirty();
             return Some(true);
         }
         if matches!(self.editor_state.tool, op_editor_core::Tool::Hand) || self.space_pan {

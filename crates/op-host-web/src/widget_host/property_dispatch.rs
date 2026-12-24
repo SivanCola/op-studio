@@ -28,7 +28,11 @@ impl WidgetHost {
         undoable: bool,
     ) {
         if undoable {
+            let drafting = self.editor_state.cad.take();
             self.editor_state.replace_document_with_undo(doc);
+            if let Some(drafting) = drafting {
+                self.editor_state.cad_resume_after_sync(drafting);
+            }
         } else {
             self.editor_state.replace_document(doc);
         }

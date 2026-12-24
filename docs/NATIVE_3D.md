@@ -5,9 +5,12 @@ The editor creates a native stage on the active page. The model is saved inside 
 `.op` file. [Open the pavilion](examples/native-3d.op) for a small example
 combining editable solids with a custom roof.
 
+For flat parts driven by dimensions and openings in a drawing, use the
+[CAD preview](CAD_2D.md#check-the-solid) on the drawing's own frame.
+
 ## Edit the model
 
-The stage toolbar includes Move, Rotate, Scale, Orbit, Pat and Exit. See [skeletal animation](#native-skeletal-animation) for playback, binding, and animated GLB export.
+The stage toolbar includes Move, Rotate, Scale, Orbit, Pat, [Measure distance](#measure-distance) and Exit. See [skeletal animation](#native-skeletal-animation) for playback, binding, and animated GLB export.
 Hover for labels. While editing a stage, the inspector presents only model
 properties. The regular 2D controls return on exit. Open the compact AI
 composer at the lower left to work with an agent.
@@ -38,6 +41,51 @@ composer at the lower left to work with an agent.
   export use the saved camera. Keep the source document for editing.
 - To open a stage directly on desktop, pass `--3d-stage file.op`. A separate
   single-instance port lets it coexist with the regular 2D editor.
+
+## Measure distance
+
+Pause playback and turn off auto-spin. Choose the ruler and click two points.
+The points can lie on different parts, including locked parts. Click again
+to start a new measurement. Hide an obstructing part before measuring behind it.
+
+The first three buttons at the upper left toggle independent snap targets.
+Blue means enabled. A symbol and label preview a target within 10 logical
+pixels of the pointer. After picking the start, hover over a target to preview
+the distance. Turn all three switches off for free surface picking.
+
+- **Vertex** (square) includes the cone tip and corners on custom meshes.
+- **Edge midpoint** (triangle) uses straight feature edges. Rounded boxes
+  use nominal corners and midpoints derived from their size, so the marker
+  may sit slightly outside the rounded surface.
+- **Circle center** (crosshair) includes circular cylinder caps, cone bases,
+  the center of a ring and inferred circular rims on custom meshes. A center
+  can lie in empty space. A stretched elliptical rim has no circle target.
+
+For custom meshes the ruler joins coincident vertices, skips flat diagonals
+and looks for boundaries and creases of at least 20 degrees. It checks
+isolated closed loops of at least 12 samples for planarity and a common
+radius. This can miss irregular meshes or interpret a regular polygon as
+a circle. When projected points nearly coincide, the nearer side takes
+priority. Rotate the view or zoom in to separate them.
+
+The fourth button fits the model for measurement. Toggle it again to
+restore the original magnification. Open the [four-hole panel](examples/four-hole-panel.op)
+and try this view. The panel measures 80 × 50 × 3 mm and the four holes
+have a diameter of 3.2 mm. The expected center spacing on one face is
+68 × 38 mm. This is a mesh fixture. Its local Z coordinates span 0.3
+stage units at a Z scale of 1.
+
+The readout shows the approximate 3D straight-line distance in stage units
+and in millimeters at GLB export scale (100 units = 1 meter). The result
+depends on the mesh and where you clicked. Check the original dimensions
+and scale before using it for fabrication.
+
+Viewers can measure locally. Picking points leaves the selection, document,
+undo history and exports unchanged. Wheel zoom, background orbit and the
+orientation widget keep both points in place. Camera edits still follow the
+usual permissions and undo behavior. Changing tools, editing geometry,
+resuming playback or leaving the stage clears the ruler. Press Escape to
+clear the points first, then Escape again to leave the stage.
 
 ## From references to a native model
 

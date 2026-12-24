@@ -1,0 +1,197 @@
+{
+  "version": "0.10.1",
+  "children": [
+    {
+      "type": "frame",
+      "id": "n11",
+      "name": "CAD · mm",
+      "explain": "op:cad {\"version\":1,\"topLeftMm\":[-100.0,140.0],\"unitsPerMm\":4.0,\"plate\":{\"version\":1,\"thickness\":4.0,\"outer\":\"n12\",\"cuts\":[{\"id\":\"n13\",\"axes\":[\"Low\",\"Low\"]},{\"id\":\"n14\",\"axes\":[\"High\",\"Low\"]},{\"id\":\"n15\",\"axes\":[\"Low\",\"High\"]},{\"id\":\"n16\",\"axes\":[\"High\",\"High\"]},{\"id\":\"n17\",\"axes\":[\"High\",\"Low\"]},{\"id\":\"n18\",\"axes\":[\"Low\",\"Low\"]}]}}",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 1200.0,
+      "height": 800.0,
+      "layout": "none",
+      "clipContent": false,
+      "fill": [
+        {
+          "type": "solid",
+          "color": "#FFFFFF"
+        }
+      ],
+      "children": [
+        {
+          "type": "path",
+          "id": "n12",
+          "name": "Polyline",
+          "x": 400.0,
+          "y": 288.0,
+          "anchors": [
+            {
+              "x": 0.0,
+              "y": 272.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 420.0,
+              "y": 272.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 420.0,
+              "y": 116.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 280.0,
+              "y": 116.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 280.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            },
+            {
+              "x": 0.0,
+              "y": 0.0,
+              "handleIn": null,
+              "handleOut": null
+            }
+          ],
+          "closed": true,
+          "width": 420.0,
+          "height": 272.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n13",
+          "name": "Circle",
+          "x": 418.0,
+          "y": 522.0,
+          "width": 20.0,
+          "height": 20.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n14",
+          "name": "Circle",
+          "x": 782.0,
+          "y": 522.0,
+          "width": 20.0,
+          "height": 20.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n15",
+          "name": "Circle",
+          "x": 418.0,
+          "y": 306.0,
+          "width": 20.0,
+          "height": 20.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n16",
+          "name": "Circle",
+          "x": 642.0,
+          "y": 306.0,
+          "width": 20.0,
+          "height": 20.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n17",
+          "name": "Circle",
+          "x": 782.0,
+          "y": 422.0,
+          "width": 20.0,
+          "height": 20.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "rectangle",
+          "id": "n18",
+          "name": "Rectangle",
+          "x": 466.0,
+          "y": 398.0,
+          "width": 148.0,
+          "height": 76.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

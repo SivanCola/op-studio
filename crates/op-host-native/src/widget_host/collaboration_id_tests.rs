@@ -334,6 +334,36 @@ fn every_pen_mutation_sink_rechecks_a_viewer_after_a_standalone_start() {
 }
 
 #[test]
+fn model3d_viewer_can_enter_and_measure_without_editing_the_shared_camera() {
+    use op_editor_core::model3d::StageTool;
+    use op_editor_ui::widgets::{PropertyPanelAction, ToolbarAction};
+
+    let mut host = WidgetHostNative::new();
+    let (w, h) = (1440., 900.);
+    host.last_viewport_w = w;
+    host.last_viewport_h = h;
+    assert!(host.dispatch_toolbar_action(ToolbarAction::Create3d));
+    assert!(host.editor_state_mut().close_stage());
+    set_active_role(&mut host, CollabUiRole::Viewer);
+    assert!(host.editor_state().model_3d_gate().is_err());
+    host.apply_property_action(PropertyPanelAction::OpenStage);
+    let before = host.editor_state().stage_spec().unwrap();
+    let past = host.editor_state().history.past.len();
+    let (x, y, width, height) = host.canvas_region(w, h);
+    host.editor_state_mut().editor_ui.stage.tool = StageTool::Measure;
+    for dx in [0., 30.] {
+        host.apply_press(x + width * 0.5 + dx, y + height * 0.5, w, h);
+        host.apply_release_with_viewport(w, h);
+    }
+    assert!(host.editor_state().stage_ruler().unwrap().end.is_some());
+    host.apply_press(x + 10., y + 130., w, h);
+    assert!(host.editor_state().editor_ui.model_orbit.is_none());
+    host.apply_release_with_viewport(w, h);
+    assert_eq!(host.editor_state().stage_spec().unwrap(), before);
+    assert_eq!(host.editor_state().history.past.len(), past);
+}
+
+#[test]
 fn creating_a_3d_layer_uses_session_ids_and_explains_a_refusal() {
     use op_editor_ui::widgets::ToolbarAction::Create3d;
     let mut host = WidgetHostNative::new();
@@ -362,4 +392,33 @@ fn creating_a_3d_layer_uses_session_ids_and_explains_a_refusal() {
         op_editor_core::CollabPendingEditUi::Submitting;
     assert!(!host.editor_state().model_editable(&id));
     assert!(!host.editor_state().model_view_only(&id));
+}
+
+#[test]
+fn cad_read_only_members_cannot_add_geometry() {
+    let mut host = WidgetHostNative::new();
+    let (write, _) = host
+        .editor_state()
+        .cad_command(None, "CIRCLE 6,6 1.6")
+        .unwrap();
+    set_active_role(&mut host, CollabUiRole::Viewer);
+    assert!(host.editor_state().cad_inspect(None, 0).is_ok());
+    assert!(host
+        .editor_state()
+        .cad_command(None, "CIRCLE 6,6 1.6")
+        .is_err());
+    assert!(!host.editor_state_mut().apply(write));
+    host.editor_state_mut().cad_start();
+    let before = (*host.editor_state().doc).clone();
+    for text in ["1,2", "@30,0"] {
+        for c in text.chars() {
+            assert!(host.apply_cad_key(&c.to_string()));
+        }
+        assert!(host.apply_cad_key("Enter"));
+    }
+    assert_eq!(*host.editor_state().doc, before);
+    assert_eq!(
+        host.editor_state().cad.as_ref().unwrap().error,
+        Some(op_editor_core::cad_2d::DraftError::ReadOnly)
+    );
 }

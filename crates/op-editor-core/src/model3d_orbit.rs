@@ -266,7 +266,7 @@ impl OrbitDrag {
                 StageTool::Move => (&mut p.at[i], value.clamp(-1000., 1000.)),
                 StageTool::Scale => (&mut p.size[i], value.clamp(1., 1000.)),
                 StageTool::Rotate => (&mut p.rotate[i], value.rem_euclid(360.)),
-                StageTool::View | StageTool::Pat => return false,
+                StageTool::View | StageTool::Pat | StageTool::Measure => return false,
             };
             if (*dest - next).abs() > 0.0001 {
                 *dest = next;

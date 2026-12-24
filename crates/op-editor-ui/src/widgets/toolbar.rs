@@ -56,6 +56,7 @@ pub enum ToolbarItem {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolbarAction {
     Create3d,
+    ToggleCad,
     Undo,
     Redo,
     ToggleVariablesPanel,
@@ -94,6 +95,7 @@ pub struct Toolbar {
     pub pressed: Option<op_editor_core::ToolbarHover>,
     /// Comment mode is armed — the comments button paints active.
     pub comment_mode: bool,
+    pub cad_mode: bool,
     /// The motion timeline is open — its button paints active.
     pub timeline_open: bool,
 }
@@ -120,6 +122,7 @@ impl Toolbar {
             ToolbarItem::Tool(Tool::Frame, Icon::Frame),
             ToolbarItem::Tool(Tool::Hand, Icon::Hand),
             ToolbarItem::Action(ToolbarAction::Create3d, Icon::Package),
+            ToolbarItem::Action(ToolbarAction::ToggleCad, Icon::Compass),
             ToolbarItem::Separator,
             ToolbarItem::Action(ToolbarAction::Undo, Icon::Undo),
             ToolbarItem::Action(ToolbarAction::Redo, Icon::Redo),
@@ -154,6 +157,7 @@ impl Toolbar {
             shape_tool: state.editor_ui.shape_tool,
             hover: state.editor_ui.toolbar_hover,
             comment_mode: state.editor_ui.comments.mode,
+            cad_mode: state.cad.is_some(),
             timeline_open: state.editor_ui.motion_timeline.open,
             pressed: match state.editor_ui.pressed_button {
                 Some(op_editor_core::ButtonPressTarget::Toolbar(button)) => Some(button),
@@ -409,7 +413,7 @@ impl Widget for Toolbar {
                     if prev_was_item {
                         y += BUTTON_GAP;
                     }
-                    let active = *tool == self.active;
+                    let active = *tool == self.active && !self.cad_mode;
                     let hovered = self.item_hovered(item);
                     let pressed = self.item_pressed(item);
                     paint_button(
@@ -432,6 +436,7 @@ impl Widget for Toolbar {
                     let active = match action {
                         ToolbarAction::ToggleComments => self.comment_mode,
                         ToolbarAction::ToggleMotionTimeline => self.timeline_open,
+                        ToolbarAction::ToggleCad => self.cad_mode,
                         _ => false,
                     };
                     let hovered = self.item_hovered(item);
@@ -509,7 +514,11 @@ fn paint_button(
         size: Point2D::new(BUTTON_SIZE, BUTTON_SIZE),
     };
     jian_widgets::components::icon_button::IconButton {
-        icon_paths: icon.paths(),
+        icon_paths: if matches!(icon, Icon::Compass) {
+            &[]
+        } else {
+            icon.paths()
+        },
         hovered,
         pressed,
         active,
@@ -522,6 +531,19 @@ fn paint_button(
         button_rect,
         &crate::widgets::button::tokens_from_theme(theme),
     );
+    if matches!(icon, Icon::Compass) {
+        super::cad_chrome::label(
+            cx,
+            button_rect.origin + button_rect.size * 0.5,
+            BUTTON_SIZE,
+            "CAD",
+            if active {
+                theme.primary_foreground
+            } else {
+                super::cad_chrome::accent(theme)
+            },
+        );
+    }
 }
 
 #[cfg(test)]
@@ -559,8 +581,8 @@ mod tests {
         assert_eq!(tool_count, 4);
         assert_eq!(widget_tool_count, 0);
         assert_eq!(shape_slot_count, 1);
-        // 3D / Undo / Redo / Variables / Design / Comments / Timeline.
-        assert_eq!(action_count, 7);
+        // 3D / CAD / Undo / Redo / Variables / Design / Comments / Timeline.
+        assert_eq!(action_count, 8);
         assert_eq!(toolbar.active, Tool::Select);
     }
 
@@ -602,9 +624,8 @@ mod tests {
     fn intrinsic_height_accommodates_all_items() {
         let toolbar = Toolbar::default_set();
         let h = toolbar.intrinsic_height();
-        // 4 direct tools + shape slot + 7 action buttons = 12 button
-        // slots; total is at least 12 * BUTTON_SIZE plus padding + gaps.
-        let buttons = 12.0;
+        // Four direct tools, one shape slot and eight actions.
+        let buttons = 13.0;
         assert!(
             h > buttons * BUTTON_SIZE,
             "toolbar shorter than its buttons"

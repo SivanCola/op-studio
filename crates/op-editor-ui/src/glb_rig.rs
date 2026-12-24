@@ -2,7 +2,7 @@
 //! a glTF skinned node's own TRS must not be applied a second time.
 use super::{json, Binary, Value};
 use jian_widgets::scene3d::{Mat3, Mat4, Object3d, Vec3};
-use op_editor_core::model3d::{Rig, Skin};
+use op_editor_core::model3d::{Rig, Skin, STAGE_UNITS_PER_METER};
 
 pub(super) fn geometry(
     bin: &mut Binary,
@@ -26,7 +26,12 @@ pub(super) fn geometry(
         .collect();
     let mesh = src
         .clone()
-        .with_positions(vertices.iter().map(|p| (*p / 100.).to_array()).collect())?
+        .with_positions(
+            vertices
+                .iter()
+                .map(|p| (*p / STAGE_UNITS_PER_METER).to_array())
+                .collect(),
+        )?
         .with_normals(normals)?;
     let mut primitive = bin.geometry(&mesh)?;
     let j = bin.append(weights.iter().flat_map(|w| w.ids), weights.len(), true);
@@ -72,7 +77,9 @@ pub(super) fn attach(doc: &mut Value, bin: &mut Binary, rig: &Rig) {
             .as_array_mut()
             .unwrap()
             .push(json!(start + i));
-        nodes.push(json!({"name":b.name,"translation":(rig.offset(i)/100.).to_array()}));
+        nodes.push(
+            json!({"name":b.name,"translation":(rig.offset(i)/STAGE_UNITS_PER_METER).to_array()}),
+        );
     }
     doc["scenes"][0]["nodes"]
         .as_array_mut()
@@ -81,9 +88,9 @@ pub(super) fn attach(doc: &mut Value, bin: &mut Binary, rig: &Rig) {
     if skinned {
         let n = rig.bones.len();
         let ibm = bin.samples(
-            rig.bones
-                .iter()
-                .flat_map(|b| Mat4::from_translation(-Vec3::from(b.pivot) / 100.).to_cols_array()),
+            rig.bones.iter().flat_map(|b| {
+                Mat4::from_translation(-Vec3::from(b.pivot) / STAGE_UNITS_PER_METER).to_cols_array()
+            }),
             n,
             "MAT4",
         );
@@ -111,8 +118,9 @@ pub(super) fn attach(doc: &mut Value, bin: &mut Binary, rig: &Rig) {
             bin.accessors[input]["max"] = json!([clip.duration]);
             let offset = rig.offset(track.bone);
             let translation = bin.samples(
-                keys.iter()
-                    .flat_map(|k| ((offset + Vec3::from(k.translation)) / 100.).to_array()),
+                keys.iter().flat_map(|k| {
+                    ((offset + Vec3::from(k.translation)) / STAGE_UNITS_PER_METER).to_array()
+                }),
                 len,
                 "VEC3",
             );

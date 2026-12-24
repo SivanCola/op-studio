@@ -149,6 +149,7 @@ pub struct CanvasViewport<'a> {
     /// interactive-degrade mode (blur layers + sub-pixel leaves
     /// skip; drop shadows keep painting); the host schedules a full-quality repaint on gesture end.
     pub fast_interaction: bool,
+    pub(super) dash_patterns: std::collections::HashMap<String, Vec<f32>>,
     /// Restrict node culling (and thus the painted content) to this
     /// rect instead of the widget rect. The host's pan cache uses it
     /// to repaint only the strip a scroll refresh exposed.
@@ -323,7 +324,7 @@ impl<'a> Widget for CanvasViewport<'a> {
                     self.fast_interaction,
                 )
             } else {
-                super::canvas_viewport_paint::paint_scene_nodes_with_options_hiding(
+                super::canvas_viewport_paint::paint_scene_nodes_with_options_hiding_mode(
                     cx,
                     roots,
                     viewport_origin,
@@ -342,6 +343,8 @@ impl<'a> Widget for CanvasViewport<'a> {
                         .map(|_| super::canvas_generation_scan::SKELETON_BLUE),
                     generation_sets.as_ref().map(|sets| &sets.queued),
                     self.fast_interaction,
+                    true,
+                    Some(&self.dash_patterns),
                 )
             };
             paint_hits.merge_missing(child_hits);

@@ -1,0 +1,289 @@
+{
+  "version": "0.10.1",
+  "children": [
+    {
+      "type": "frame",
+      "id": "n11",
+      "name": "CAD · mm",
+      "explain": "op:cad {\"version\":1,\"topLeftMm\":[-100.0,140.0],\"unitsPerMm\":4.0}",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 1200.0,
+      "height": 800.0,
+      "layout": "none",
+      "clipContent": false,
+      "fill": [
+        {
+          "type": "solid",
+          "color": "#FFFFFF"
+        }
+      ],
+      "children": [
+        {
+          "type": "group",
+          "id": "n12",
+          "name": "图层 1",
+          "explain": "op:cad-layer {\"color\":\"#1369C9\",\"width\":0.35,\"lineType\":\"dashed\"}",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 1200.0,
+          "height": 800.0,
+          "layout": "none",
+          "children": [
+            {
+              "type": "rectangle",
+              "id": "n13",
+              "name": "Rectangle",
+              "x": 100.0,
+              "y": 160.0,
+              "width": 820.0,
+              "height": 460.0,
+              "stroke": {
+                "thickness": 1.4,
+                "align": "center",
+                "dashPattern": [
+                  16.0,
+                  8.0
+                ],
+                "fill": [
+                  {
+                    "type": "solid",
+                    "color": "#1369C9"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "path",
+              "id": "n14",
+              "name": "Line",
+              "x": 480.0,
+              "y": 160.0,
+              "anchors": [
+                {
+                  "x": 0.0,
+                  "y": 460.0,
+                  "handleIn": null,
+                  "handleOut": null
+                },
+                {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "handleIn": null,
+                  "handleOut": null
+                }
+              ],
+              "closed": false,
+              "width": 0.0,
+              "height": 460.0,
+              "stroke": {
+                "thickness": 1.4,
+                "align": "center",
+                "dashPattern": [
+                  16.0,
+                  8.0
+                ],
+                "fill": [
+                  {
+                    "type": "solid",
+                    "color": "#1369C9"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "type": "group",
+          "id": "n15",
+          "name": "图层 2",
+          "explain": "op:cad-layer {\"color\":\"#BE4331\",\"width\":0.35,\"lineType\":\"continuous\"}",
+          "x": 0.0,
+          "y": 0.0,
+          "width": 1200.0,
+          "height": 800.0,
+          "layout": "none",
+          "children": [
+            {
+              "type": "group",
+              "id": "n18",
+              "name": "Block n18",
+              "explain": "op:cad-block 1",
+              "x": 160.0,
+              "y": 392.0,
+              "width": 192.0,
+              "height": 184.0,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "n16",
+                  "name": "Rectangle",
+                  "x": 0.0,
+                  "y": 0.0,
+                  "width": 192.0,
+                  "height": 120.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#BE4331",
+                      "opacity": 0.24
+                    }
+                  ],
+                  "stroke": {
+                    "thickness": 1.4,
+                    "align": "center",
+                    "fill": [
+                      {
+                        "type": "solid",
+                        "color": "#BE4331"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "ellipse",
+                  "id": "n17",
+                  "name": "Circle",
+                  "x": 72.0,
+                  "y": 136.0,
+                  "width": 47.999999999999986,
+                  "height": 47.99999999999998,
+                  "stroke": {
+                    "thickness": 1.4,
+                    "align": "center",
+                    "fill": [
+                      {
+                        "type": "solid",
+                        "color": "#BE4331"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "type": "group",
+              "id": "n19",
+              "name": "Block n18",
+              "explain": "op:cad-block 1",
+              "x": 520.0,
+              "y": 392.0,
+              "width": 192.0,
+              "height": 184.0,
+              "layout": "none",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "n20",
+                  "name": "Rectangle",
+                  "x": 0.0,
+                  "y": 0.0,
+                  "width": 192.0,
+                  "height": 120.0,
+                  "fill": [
+                    {
+                      "type": "solid",
+                      "color": "#BE4331",
+                      "opacity": 0.24
+                    }
+                  ],
+                  "stroke": {
+                    "thickness": 1.4,
+                    "align": "center",
+                    "fill": [
+                      {
+                        "type": "solid",
+                        "color": "#BE4331"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "ellipse",
+                  "id": "n21",
+                  "name": "Circle",
+                  "x": 72.0,
+                  "y": 136.0,
+                  "width": 47.999999999999986,
+                  "height": 47.99999999999998,
+                  "stroke": {
+                    "thickness": 1.4,
+                    "align": "center",
+                    "fill": [
+                      {
+                        "type": "solid",
+                        "color": "#BE4331"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "type": "rectangle",
+              "id": "n23",
+              "name": "Rectangle",
+              "x": 520.0,
+              "y": 192.0,
+              "width": 192.0,
+              "height": 120.0,
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#BE4331",
+                  "opacity": 0.24
+                }
+              ],
+              "stroke": {
+                "thickness": 1.4,
+                "align": "center",
+                "fill": [
+                  {
+                    "type": "solid",
+                    "color": "#BE4331"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "ellipse",
+              "id": "n24",
+              "name": "Circle",
+              "x": 592.0,
+              "y": 328.0,
+              "width": 47.999999999999986,
+              "height": 47.99999999999998,
+              "stroke": {
+                "thickness": 1.4,
+                "align": "center",
+                "fill": [
+                  {
+                    "type": "solid",
+                    "color": "#BE4331"
+                  }
+                ]
+              }
+            },
+            {
+              "type": "text",
+              "id": "n25",
+              "name": "Text",
+              "x": 160.0,
+              "y": 200.0,
+              "content": "平面布置图  01",
+              "fontSize": 24.0,
+              "textGrowth": "auto",
+              "fill": [
+                {
+                  "type": "solid",
+                  "color": "#BE4331"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -77,7 +77,7 @@ enum Button {
     Cancel,
     Commit,
 }
-fn panel(r: Rect) -> Rect {
+pub(super) fn panel(r: Rect) -> Rect {
     Rect::xywh(r.origin.x + 12., r.origin.y + 62., 238., 327.)
 }
 fn layout(r: Rect) -> Vec<(Button, Rect)> {

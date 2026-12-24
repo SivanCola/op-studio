@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 mod app_control_cli;
 mod brand_cli;
+mod cad_cli;
 mod cli_conversion;
 mod cli_error;
 mod codegen_cli;
@@ -80,6 +81,17 @@ fn run(args: &[String]) -> Result<String, CliError> {
     let out = match command {
         Command::Help => USAGE.to_string(),
         Command::Version => version_json(),
+        Command::CadDraw {
+            input,
+            output,
+            scale,
+        } => cad_cli::draw(&input, &output, &scale)?,
+        Command::CadFile {
+            action,
+            input,
+            output,
+            flags,
+        } => cad_cli::convert(&action, &input, &output, &flags)?,
         Command::Status => status_json(target_port),
         Command::StartMcp {
             document_path,
@@ -218,6 +230,17 @@ struct Parsed {
 enum Command {
     Help,
     Version,
+    CadFile {
+        action: String,
+        input: String,
+        output: String,
+        flags: Flags,
+    },
+    CadDraw {
+        input: String,
+        output: String,
+        scale: String,
+    },
     Status,
     StartMcp {
         document_path: Option<String>,
@@ -403,6 +426,7 @@ fn command_from_positionals(positionals: &[String], flags: &Flags) -> Result<Com
         "version" => Ok(Command::Version),
         "tools" => Ok(Command::ToolsList),
         "3d" => model3d_cli::map(&positionals[1..], flags),
+        "cad" => cad_cli::map(&positionals[1..], flags),
         "status" => Ok(Command::Status),
         "start" => {
             let headless = flags.contains_key("headless");

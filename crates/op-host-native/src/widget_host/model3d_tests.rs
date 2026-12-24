@@ -3,6 +3,40 @@ use op_editor_core::model3d::{Control3d, Model3d, Solid};
 use op_editor_ui::widgets::{PropertyPanelAction, ToolbarAction};
 
 #[test]
+fn model3d_measure_clicks_and_escape_preserve_selection_and_history() {
+    let mut host = WidgetHostNative::new();
+    let (w, h) = (1440., 900.);
+    host.last_viewport_w = w;
+    host.last_viewport_h = h;
+    assert!(host.dispatch_toolbar_action(ToolbarAction::Create3d));
+    host.editor_state_mut().editor_ui.stage.tool = op_editor_core::model3d::StageTool::Measure;
+    let before = host.editor_state().selection.clone();
+    let past = host.editor_state().history.past.len();
+    let revision = host.editor_state().document_revision();
+    let (x, y, width, height) = host.canvas_region(w, h);
+    assert_eq!(
+        host.cursor_hint(x + width * 0.5, y + height * 0.5, w, h),
+        super::CursorHint::Crosshair
+    );
+    for dx in [-35., 35.] {
+        assert!(host.apply_cursor_move(x + width * 0.5 + dx, y + height * 0.5));
+        assert!(host.editor_state().editor_ui.stage.ruler_pointer.is_some());
+        host.apply_press(x + width * 0.5 + dx, y + height * 0.5, w, h);
+        assert!(host.editor_state().editor_ui.stage.ruler_pointer.is_none());
+        host.apply_release_with_viewport(w, h);
+    }
+    assert!(host.editor_state().stage_ruler().unwrap().end.is_some());
+    host.apply_escape();
+    assert!(host.editor_state().stage_active());
+    assert!(host.editor_state().stage_ruler().is_none());
+    host.apply_escape();
+    assert!(!host.editor_state().stage_active());
+    assert_eq!(host.editor_state().selection, before);
+    assert_eq!(host.editor_state().history.past.len(), past);
+    assert_eq!(host.editor_state().document_revision(), revision);
+}
+
+#[test]
 fn model3d_toolbar_inspector_and_pointer_orbit() {
     let mut host = WidgetHostNative::new();
     let (w, h) = (1440., 900.);

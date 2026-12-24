@@ -129,6 +129,8 @@ mod image_panel_selection_tests;
 #[cfg(all(test, feature = "web"))]
 mod io_tests;
 mod keyboard;
+#[cfg(feature = "web")]
+pub(crate) use op_editor_ui::widgets::cad_2d::import_dxf;
 mod keyboard_edit_ops;
 mod keyboard_escape;
 mod keyboard_git;

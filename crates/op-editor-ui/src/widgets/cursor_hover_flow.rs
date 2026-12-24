@@ -271,6 +271,13 @@ pub fn canvas_hover_target(
     canvas_rect: Rect,
     point: Point2D,
 ) -> Option<NodeId> {
+    if state
+        .cad
+        .as_ref()
+        .is_some_and(|cad| cad.tool != op_editor_core::cad_2d::CadTool::Select)
+    {
+        return None;
+    }
     if let Some(root) =
         CanvasViewport::editor_frame_label_at_point(state, scene, canvas_rect, point)
     {

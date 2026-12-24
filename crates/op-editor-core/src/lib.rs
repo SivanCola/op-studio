@@ -26,6 +26,7 @@ pub mod blank_starter;
 pub mod brand_kit;
 pub mod bridge_protocol;
 pub mod button_press_state;
+pub mod cad_2d;
 mod catalog_toml;
 pub mod chat;
 pub mod chat_activity;

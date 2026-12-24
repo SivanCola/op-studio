@@ -42,6 +42,9 @@ const CHAT_TOOLS: &[(&str, &str)] = &[
     ("update_node", "modify"),
     ("move_node", "modify"),
     ("delete_node", "delete"),
+    ("cad_inspect", "read"),
+    ("cad_edit", "modify"),
+    ("cad_delete", "delete"),
     ("create_3d_scene", "create"),
     ("get_3d_scene", "read"),
     ("update_3d_scene", "modify"),
@@ -104,13 +107,13 @@ pub fn chat_tool_defs() -> Vec<ChatToolDef> {
         ),
     ];
     for raw in crate::tool_schemas::TOOL_SCHEMAS {
-        if !raw.contains("_3d_scene") {
+        if !raw.contains("_3d_scene") && !raw.contains("\"cad_") {
             continue;
         }
-        let tool: serde_json::Value = serde_json::from_str(raw).expect("built-in 3D schema");
+        let tool: serde_json::Value = serde_json::from_str(raw).expect("built-in design schema");
         if let Some(name) = tool["name"]
             .as_str()
-            .filter(|n| op_mcp::model3d::NAMES.contains(n))
+            .filter(|n| op_mcp::model3d::NAMES.contains(n) || op_mcp::cad::NAMES.contains(n))
         {
             defs.push(def(
                 name,
@@ -685,6 +688,9 @@ fn chat_tool_registry(state: &EditorState, requested: &str) -> ToolRegistry {
         "update_node" => r.register(Box::new(op_mcp::update_node_snapshot())),
         "move_node" => r.register(Box::new(op_mcp::move_node_snapshot())),
         "delete_node" => r.register(Box::new(op_mcp::delete_node_snapshot())),
+        name if op_mcp::cad::NAMES.contains(&name) => {
+            r.register(Box::new(op_mcp::cad::snapshot(state, name).unwrap()))
+        }
         _ => {
             if let Some(tool) = op_mcp::model3d::snapshot(state, requested) {
                 r.register(Box::new(tool));

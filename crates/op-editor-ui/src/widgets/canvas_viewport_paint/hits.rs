@@ -41,6 +41,7 @@ pub(super) struct PaintNodeOptions<'a, 'generation> {
     /// interactive frame stays cheap; the gesture-end repaint restores
     /// full quality (Figma-style interactive degrade).
     pub(super) fast_interaction: bool,
+    pub(super) dashes: Option<&'generation std::collections::HashMap<String, Vec<f32>>>,
 }
 
 #[derive(Default)]

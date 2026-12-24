@@ -48,7 +48,7 @@ fn tools_list_response_includes_all_registered_tools() {
     // TOOL_SCHEMAS without being added to the list below.
     assert_eq!(
         TOOL_SCHEMAS.len(),
-        175,
+        178,
         "tools/list catalog count must match the registered tools — add the new tool to this test"
     );
     // Production catalog excludes debug tools (we removed the
@@ -99,6 +99,9 @@ fn tools_list_response_includes_all_registered_tools() {
     }
     for name in [
         "get_document_info",
+        "cad_inspect",
+        "cad_edit",
+        "cad_delete",
         "create_3d_scene",
         "get_3d_scene",
         "update_3d_scene",

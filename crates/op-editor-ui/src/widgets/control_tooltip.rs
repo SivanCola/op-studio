@@ -48,6 +48,7 @@ fn tool_hint(button: ToolbarHover, rect: Rect, comments_hidden: bool) -> Option<
         ToolbarHover::Tool(_) => return None,
         ToolbarHover::ShapeSlot => ("shapes.shapeTools", None),
         ToolbarHover::Action(Create3d) => ("toolbar.create3d", None),
+        ToolbarHover::Action(ToggleCad) => ("cad.mode", None),
         ToolbarHover::Action(Undo) => ("toolbar.undo", desktop("⌘Z", "Ctrl+Z")),
         ToolbarHover::Action(Redo) => ("toolbar.redo", desktop("⇧⌘Z", "Ctrl+Shift+Z")),
         ToolbarHover::Action(ToggleVariablesPanel) => {
@@ -334,8 +335,13 @@ fn target(
         return None;
     }
     if state.stage_active() {
-        return super::stage3d::hint_at(canvas, point)
+        return super::stage3d::hint_at(canvas, point, ui.stage.tool)
             .map(|(key, r, shortcut)| hint(HintGroup::Selection, r, key, shortcut));
+    }
+    if let Some(cad) = &state.cad {
+        if let Some((key, rect, shortcut)) = super::cad_2d::hint_at(canvas, point, cad) {
+            return Some(hint(HintGroup::Tools, rect, key, shortcut));
+        }
     }
     if let Some((hit, rect)) = (point.y <= canvas.origin.y + 16.0 + super::ALIGN_TOOLBAR_HEIGHT)
         .then(|| AlignToolbar::for_canvas_region(canvas, state))
@@ -402,7 +408,16 @@ pub fn update(
     }
     let changed = page_changed || *current != next;
     *current = next;
-    changed
+    let pointer = (state.editor_ui.stage.tool == op_editor_core::model3d::StageTool::Measure
+        && !blocked(&state.editor_ui)
+        && state.editor_ui.model_orbit.is_none()
+        && super::stage3d::measure_cursor(state, point, viewport.x, viewport.y))
+    .then_some(point.to_array());
+    let moved = state.editor_ui.stage.ruler_pointer != pointer;
+    state.editor_ui.stage.ruler_pointer = pointer;
+    let cad_moved = state.cad.is_some()
+        && super::cad_2d::track(state, point, viewport, blocked(&state.editor_ui));
+    changed || moved || cad_moved
 }
 
 fn due(ui: &EditorUiState) -> Option<u64> {
@@ -533,8 +548,9 @@ mod tests {
             assert!(rect.origin.x + rect.size.x <= viewport.x);
         }
         assert!(keys.contains(&"toolbar.create3d"));
+        assert!(keys.contains(&"cad.mode"));
         assert!(keys.contains(&"motion.timeline.toggle"));
-        assert_eq!(keys.len(), 12);
+        assert_eq!(keys.len(), 13);
         state.editor_ui.touch = true;
         assert!(!visible(&state.editor_ui, 2000));
         state.editor_ui.touch = false;

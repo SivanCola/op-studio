@@ -70,6 +70,20 @@ impl WidgetHost {
         match split {
             Some(jian_core::CursorHint::ResizeNs) => "ns-resize",
             _ => match self.motion_timeline_cursor_css(x, y) {
+                "" if op_editor_ui::widgets::cad_2d::drawing_cursor(
+                    &self.editor_state,
+                    point,
+                    self.last_viewport_w,
+                    self.last_viewport_h,
+                ) || op_editor_ui::widgets::stage3d::measure_cursor(
+                    &self.editor_state,
+                    point,
+                    self.last_viewport_w,
+                    self.last_viewport_h,
+                ) =>
+                {
+                    "crosshair"
+                }
                 "" if !self.preview_slideshow_active()
                     && self
                         .preview

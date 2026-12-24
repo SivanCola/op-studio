@@ -125,6 +125,10 @@ pub fn paint_editor_canvas_with_pan_layer(
     canvas.pictures_key = pictures.unwrap_or_default();
     let mut cx = PaintCx { backend };
     canvas.paint(&mut cx, canvas_rect);
+    super::cad_2d::paint_annotations(state, &mut cx, canvas_rect);
+    if state.cad.is_some() {
+        super::cad_2d::paint(state, &mut cx, canvas_rect);
+    }
     if state.editor_ui.prototype_connections_visible()
         && !state.editor_ui.preview.mode
         && !state.editor_ui.workspace.visible

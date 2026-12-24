@@ -731,6 +731,7 @@ pub fn paste_clipboard_at_default_offset(state: &mut EditorState, next_node_id: 
 /// host routes that through its own `cancel_pen_on_tool_switch`
 /// helper, which the pen module owns.
 pub fn set_active_tool(state: &mut EditorState, tool: Tool) {
+    state.cad = None;
     // Leaving Select must drop the hover outline immediately — cursor
     // moves stop updating it for other tools.
     state.editor_ui.canvas_hover_node = None;

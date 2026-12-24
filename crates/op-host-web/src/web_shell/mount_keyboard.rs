@@ -60,6 +60,16 @@ pub(super) fn register_keyboard_listeners(
             };
             let prompt_center_open = b.host.editor_state().editor_ui.prompt_center.open;
             let preview_active = b.host.is_preview_active();
+            if !preview_active
+                && !evt.alt_key()
+                && !is_mod
+                && b.host.editor_state().cad.is_some()
+                && b.host.apply_cad_key(&key)
+            {
+                evt.prevent_default();
+                crate::repaint_coalescer::request();
+                return;
+            }
             if !preview_active && !evt.alt_key() && b.host.document_find_key(&key, is_mod, shift) {
                 evt.prevent_default();
                 crate::repaint_coalescer::request();

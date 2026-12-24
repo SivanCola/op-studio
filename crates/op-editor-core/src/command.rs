@@ -134,6 +134,9 @@ pub struct BatchInsertItem {
 /// touching the document so a bad arg never half-mutates it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorCommand {
+    /// Replay on the inspected page and board only. Never replace a board
+    /// with a newly allocated copy as that breaks associative references.
+    CadEdit(Box<crate::cad_2d::CadProgram>),
     /// Set a color variable's value by name. Routes through the active-
     /// theme discipline (`set_variable_color`).
     SetVariableColor {

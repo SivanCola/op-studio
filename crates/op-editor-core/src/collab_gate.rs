@@ -442,6 +442,7 @@ impl EditorCommand {
             // The transaction diff decides about the contents of these, for
             // example a batch that also sets a variable.
             C::ReplaceNode { .. }
+            | C::CadEdit(_)
             | C::ReplaceSubtree { .. }
             | C::BatchInsert { .. }
             | C::InsertSubtree { .. }

@@ -200,6 +200,8 @@ pub mod touch_overlay_geometry;
 
 // Step 3 — center canvas that renders document nodes as actual
 // visual primitives (frame fills, rect strokes, text strings).
+pub mod cad_2d;
+mod cad_chrome;
 mod canvas_agent_cursor;
 mod canvas_agent_cursor_motion;
 #[cfg(test)]

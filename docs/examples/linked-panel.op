@@ -1,0 +1,180 @@
+{
+  "version": "0.10.1",
+  "children": [
+    {
+      "type": "frame",
+      "id": "n11",
+      "name": "CAD · mm",
+      "explain": "op:cad {\"version\":1,\"topLeftMm\":[-100.0,140.0],\"unitsPerMm\":4.0,\"plate\":{\"version\":1,\"thickness\":3.0,\"outer\":\"n12\",\"cuts\":[{\"id\":\"n13\",\"axes\":[\"Low\",\"Low\"]},{\"id\":\"n14\",\"axes\":[\"High\",\"Low\"]},{\"id\":\"n15\",\"axes\":[\"Low\",\"High\"]},{\"id\":\"n16\",\"axes\":[\"High\",\"High\"]}]}}",
+      "x": 0.0,
+      "y": 0.0,
+      "width": 1200.0,
+      "height": 800.0,
+      "layout": "none",
+      "clipContent": false,
+      "fill": [
+        {
+          "type": "solid",
+          "color": "#FFFFFF"
+        }
+      ],
+      "children": [
+        {
+          "type": "rectangle",
+          "id": "n12",
+          "name": "Rectangle",
+          "x": 400.0,
+          "y": 360.0,
+          "width": 320.0,
+          "height": 200.0,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n13",
+          "name": "Circle",
+          "x": 417.6,
+          "y": 529.6,
+          "width": 12.799999999999997,
+          "height": 12.799999999999997,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n14",
+          "name": "Circle",
+          "x": 689.6,
+          "y": 529.6,
+          "width": 12.799999999999955,
+          "height": 12.799999999999955,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n15",
+          "name": "Circle",
+          "x": 417.6,
+          "y": 377.6,
+          "width": 12.799999999999997,
+          "height": 12.800000000000011,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "ellipse",
+          "id": "n16",
+          "name": "Circle",
+          "x": 689.6,
+          "y": 377.6,
+          "width": 12.799999999999955,
+          "height": 12.799999999999955,
+          "stroke": {
+            "thickness": 1.0,
+            "align": "center",
+            "fill": [
+              {
+                "type": "solid",
+                "color": "#172F49"
+              }
+            ]
+          }
+        },
+        {
+          "type": "group",
+          "id": "n17",
+          "name": "Dimension",
+          "explain": "op:cad-dim 1 {\"kind\":\"horizontal\",\"sources\":[{\"On\":[{\"id\":\"n12\",\"index\":2,\"kind\":1},1.0]},{\"On\":[{\"id\":\"n12\",\"index\":1,\"kind\":1},1.0]}],\"placement\":[40.0,-16.0],\"origin\":[0.0,0.0]}",
+          "x": 560.0,
+          "y": 624.0,
+          "width": 1.0,
+          "height": 1.0,
+          "layout": "none",
+          "children": []
+        },
+        {
+          "type": "group",
+          "id": "n18",
+          "name": "Dimension",
+          "explain": "op:cad-dim 1 {\"kind\":\"vertical\",\"sources\":[{\"On\":[{\"id\":\"n12\",\"index\":2,\"kind\":1},1.0]},{\"On\":[{\"id\":\"n12\",\"index\":0,\"kind\":1},0.0]}],\"placement\":[-16.0,25.0],\"origin\":[0.0,0.0]}",
+          "x": 336.0,
+          "y": 460.0,
+          "width": 1.0,
+          "height": 1.0,
+          "layout": "none",
+          "children": []
+        },
+        {
+          "type": "group",
+          "id": "n19",
+          "name": "Dimension",
+          "explain": "op:cad-dim 1 {\"kind\":\"horizontal\",\"sources\":[{\"Center\":{\"id\":\"n15\",\"index\":0,\"kind\":2}},{\"Center\":{\"id\":\"n16\",\"index\":0,\"kind\":2}}],\"placement\":[40.0,66.0],\"origin\":[6.0,44.0]}",
+          "x": 560.0,
+          "y": 296.0,
+          "width": 1.0,
+          "height": 1.0,
+          "layout": "none",
+          "children": []
+        },
+        {
+          "type": "group",
+          "id": "n20",
+          "name": "Dimension",
+          "explain": "op:cad-dim 1 {\"kind\":\"vertical\",\"sources\":[{\"Center\":{\"id\":\"n14\",\"index\":0,\"kind\":2}},{\"Center\":{\"id\":\"n16\",\"index\":0,\"kind\":2}}],\"placement\":[96.0,25.0],\"origin\":[74.0,6.0]}",
+          "x": 784.0,
+          "y": 460.0,
+          "width": 1.0,
+          "height": 1.0,
+          "layout": "none",
+          "children": []
+        },
+        {
+          "type": "group",
+          "id": "n21",
+          "name": "Dimension",
+          "explain": "op:cad-dim 1 {\"kind\":\"diameter\",\"sources\":[{\"On\":[{\"id\":\"n13\",\"index\":0,\"kind\":2},0.0]}],\"placement\":[-22.0,-8.0],\"origin\":[7.6,6.0]}",
+          "x": 312.0,
+          "y": 592.0,
+          "width": 1.0,
+          "height": 1.0,
+          "layout": "none",
+          "children": []
+        }
+      ]
+    }
+  ]
+}

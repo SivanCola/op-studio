@@ -78,6 +78,7 @@ mod batch_program_update_tests;
 pub mod bulk_vars;
 #[cfg(test)]
 mod bulk_vars_tests;
+pub mod cad;
 pub mod codegen_export_tool;
 #[cfg(test)]
 mod codegen_export_tool_tests;

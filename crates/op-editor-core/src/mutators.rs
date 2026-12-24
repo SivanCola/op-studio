@@ -165,6 +165,11 @@ impl EditorState {
         if self.editor_ui.effective_property_tab() == crate::PropertyTab::Code {
             return true;
         }
+        // The part inspector owns feature selection. Opening a second
+        // inspector on the first pick would move the 3D view mid-measure.
+        if self.cad_inspecting_part() {
+            return false;
+        }
         if self.selection.set.is_empty() {
             return false;
         }
@@ -216,6 +221,7 @@ impl EditorState {
             SelectionState::empty()
         };
         if self.selection != next {
+            self.editor_ui.stage.reset_ruler_view();
             self.editor_ui.image_panel.close_popovers();
             self.editor_ui.image_crop_editing = None;
             self.selection = next;
@@ -228,6 +234,7 @@ impl EditorState {
         if !id.is_real() {
             return;
         }
+        self.editor_ui.stage.reset_ruler_view();
         self.editor_ui.image_panel.close_popovers();
         self.editor_ui.image_crop_editing = None;
         if let Some(pos) = self.selection.set.iter().position(|n| *n == id) {
@@ -241,6 +248,7 @@ impl EditorState {
 
     /// Clear both anchor + set. Idempotent.
     pub fn clear_selection(&mut self) {
+        self.editor_ui.stage.reset_ruler_view();
         if !self.selection.is_empty() {
             self.editor_ui.image_panel.close_popovers();
         }

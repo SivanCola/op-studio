@@ -72,6 +72,8 @@ pub use figma_temp_writer::FigmaTempWriter;
 #[cfg(feature = "web")]
 mod bundled_fonts_web;
 #[cfg(feature = "web")]
+mod cad_files;
+#[cfg(feature = "web")]
 mod collab_avatar_fetch;
 #[cfg(feature = "web")]
 mod figma_temp_bridge;

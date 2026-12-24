@@ -71,6 +71,7 @@ impl PortableCanvas {
             op_pen_loader::apply_editor_meta_or_legacy_fallback(state, meta);
             state.editor_ui.home.visible = false;
             state.chat.minimize();
+            state.cad_open_part();
             b.host.force_rotate_layer_panel_owner();
             b.host.mark_editor_state_dirty();
             b.host.arm_missing_fonts_detection();

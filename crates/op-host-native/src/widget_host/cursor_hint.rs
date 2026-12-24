@@ -309,6 +309,19 @@ impl WidgetHostNative {
         {
             return CursorHint::Pointer;
         }
+        if op_editor_ui::widgets::cad_2d::drawing_cursor(
+            &self.editor_state,
+            Point2D::new(x, y),
+            viewport_w,
+            viewport_h,
+        ) || op_editor_ui::widgets::stage3d::measure_cursor(
+            &self.editor_state,
+            Point2D::new(x, y),
+            viewport_w,
+            viewport_h,
+        ) {
+            return CursorHint::Crosshair;
+        }
         let (cx0, cy0, cw, ch) = self.canvas_region(viewport_w, viewport_h);
         let canvas_local = Point2D::new(x - cx0, y - cy0);
         let doc_point = self.editor_state.viewport.to_document(canvas_local);

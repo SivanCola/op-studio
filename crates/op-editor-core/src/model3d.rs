@@ -17,6 +17,8 @@ pub use rig::{Bone, Clip, Influence, Key, Palette, Rig, Skin, Track, VertexWeigh
 
 pub use op_util::MODEL_3D_PREFIX as PREFIX;
 pub const MAX_PARTS: usize = 256;
+/// World-space scale used by both the stage ruler and GLB export.
+pub const STAGE_UNITS_PER_METER: f32 = 100.;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum StageTool {
     #[default]
@@ -25,11 +27,12 @@ pub enum StageTool {
     Scale,
     View,
     Pat,
+    Measure,
 }
 
 #[path = "stage_interaction.rs"]
 mod interaction;
-pub use interaction::{BindingDraft, RigPreview, StagePat, StageState};
+pub use interaction::{BindingDraft, RigPreview, StagePat, StageRuler, StageSnap, StageState};
 
 fn coat_roughness() -> f32 {
     0.15
@@ -571,23 +574,37 @@ impl EditorState {
         if !self.is_editable(id) {
             return false;
         }
-        let stored = walkers::find_node(self.active_children(), id);
-        if stored
-            .and_then(|node| self.with_model(node, |_| ()))
-            .is_none()
-        {
+        let Some(stored) = walkers::find_node(self.active_children(), id) else {
             return false;
-        }
+        };
+        // Camera changes can come from the compass, a drag or the inspector.
+        // Keep a current ruler only when the measured surfaces stay put.
+        let Some(keep_ruler) = self.with_model(stored, |old| {
+            self.stage_ruler().is_some()
+                && id == &self.selection.anchor
+                && !spec.spin
+                && old.parts == spec.parts
+                && old.rig == spec.rig
+        }) else {
+            return false;
+        };
         let Ok(encoded) = spec.encode() else {
             return false;
         };
+        if stored.base().explain.as_deref() == Some(&encoded) {
+            return false;
+        }
         let Some(node) = self.node_mut(id) else {
             return false;
         };
-        if node.base().explain.as_deref() == Some(&encoded) {
-            return false;
-        }
         node.base_mut().explain = Some(encoded);
+        if keep_ruler {
+            if let Some(ruler) = &mut self.editor_ui.stage.ruler {
+                ruler.epoch = self.doc.epoch();
+            }
+        } else {
+            self.editor_ui.stage.ruler = None;
+        }
         // A separate edit must not be overwritten by an older pointer draft.
         if self
             .editor_ui
@@ -718,8 +735,9 @@ impl EditorState {
         if self.stage_spec().is_none() || !delta.is_finite() {
             return false;
         }
-        self.editor_ui.stage.wheel_zoom =
-            (self.editor_ui.stage.wheel_zoom + delta * 0.0015).clamp(-1.5, 1.4);
+        let ui = &mut self.editor_ui.stage;
+        let zoom = ui.ruler_fit.as_mut().unwrap_or(&mut ui.wheel_zoom);
+        *zoom = (*zoom + delta * 0.0015).clamp(-1.5, 1.4);
         true
     }
     pub fn close_stage(&mut self) -> bool {
@@ -727,6 +745,7 @@ impl EditorState {
             return false;
         }
         self.finish_model_orbit();
+        self.editor_ui.stage.reset_ruler_view();
         self.editor_ui.stage.layout_for = self.selection.anchor.clone();
         true
     }

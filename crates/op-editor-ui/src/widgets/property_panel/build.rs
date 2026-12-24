@@ -112,6 +112,11 @@ impl PropertyPanel {
     /// millisecond clock through so the focused-input caret can
     /// blink off the same animation timer as the chat input.
     pub fn for_selection_at(state: &EditorState, now_ms: u64) -> Option<Self> {
+        if state.cad_inspecting_part()
+            && state.editor_ui.effective_property_tab() != op_editor_core::PropertyTab::Code
+        {
+            return None;
+        }
         if let Some(panel) = Self::for_selection_nodes(state, now_ms) {
             return Some(panel);
         }

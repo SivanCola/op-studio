@@ -61,6 +61,9 @@ pub fn status_bar_zoom(state: &mut EditorState, zoom_in: bool, viewport_w: f32, 
 /// region (the StatusBar's search action). No-op for an empty page.
 /// Callers refresh the scene first and `mark_dirty` after.
 pub fn zoom_to_fit(state: &mut EditorState, scene: &LayoutScene, viewport_w: f32, viewport_h: f32) {
+    if super::cad_2d::fit_active(state, viewport_w, viewport_h) {
+        return;
+    }
     if let Some(content) = scene.content_bounds() {
         let canvas = canvas_rect(state, viewport_w, viewport_h);
         let fit = super::missing_fonts_notice::fit_canvas_rect(state, viewport_w, viewport_h);

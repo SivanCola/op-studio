@@ -80,12 +80,12 @@ impl<'a> CanvasViewport<'a> {
             viewport,
             scene,
             focused_board,
-            selected: if reading {
+            selected: if reading || state.cad_inspecting_part() {
                 String::new()
             } else {
                 state.selection.anchor.as_str().to_string()
             },
-            selected_set: if reading {
+            selected_set: if reading || state.cad_inspecting_part() {
                 Default::default()
             } else {
                 state
@@ -95,7 +95,7 @@ impl<'a> CanvasViewport<'a> {
                     .map(|id| id.as_str().to_string())
                     .collect()
             },
-            selection_label: if reading {
+            selection_label: if reading || state.cad_inspecting_part() {
                 None
             } else {
                 selection_size_label(state, scene)
@@ -164,6 +164,7 @@ impl<'a> CanvasViewport<'a> {
             collab_presence: crate::widgets::canvas_collab_presence::snapshot(
                 &state.editor_ui.collab,
             ),
+            dash_patterns: op_editor_core::cad_2d::dash_patterns(state),
             fast_interaction: false,
             cull_override: None,
             pan_layer: None,
@@ -223,6 +224,7 @@ impl<'a> CanvasViewport<'a> {
             generator_badges: Default::default(),
             overlay_roots: Vec::new(),
             collab_presence: Vec::new(),
+            dash_patterns: Default::default(),
             fast_interaction: false,
             cull_override: None,
             pan_layer: None,

@@ -182,6 +182,7 @@ fn paint_node_with_options_hiding_mode<'a>(
         generating_descendant_ids,
         generation_accent,
         queued_shell_ids,
+        dashes: None,
         mask_source: false,
         show_video_badge,
         suppress_node_composite_id: None,
@@ -230,6 +231,7 @@ pub(crate) fn paint_scene_nodes_with_options_hiding<'a>(
         queued_shell_ids,
         fast_interaction,
         true,
+        None,
     )
 }
 
@@ -270,11 +272,12 @@ pub(crate) fn paint_scene_nodes_with_options_hiding_without_video_badge<'a>(
         queued_shell_ids,
         fast_interaction,
         false,
+        None,
     )
 }
 
 #[allow(clippy::too_many_arguments)]
-fn paint_scene_nodes_with_options_hiding_mode<'a>(
+pub(crate) fn paint_scene_nodes_with_options_hiding_mode<'a>(
     cx: &mut PaintCx<'_>,
     nodes: &'a [SceneNode],
     viewport_origin: Point2D,
@@ -292,6 +295,7 @@ fn paint_scene_nodes_with_options_hiding_mode<'a>(
     queued_shell_ids: Option<&HashSet<String>>,
     fast_interaction: bool,
     show_video_badge: bool,
+    dashes: Option<&std::collections::HashMap<String, Vec<f32>>>,
 ) -> PaintNodeHits<'a> {
     let options = PaintNodeOptions {
         viewport_origin,
@@ -307,6 +311,7 @@ fn paint_scene_nodes_with_options_hiding_mode<'a>(
         generating_descendant_ids,
         generation_accent,
         queued_shell_ids,
+        dashes,
         mask_source: false,
         show_video_badge,
         suppress_node_composite_id: None,

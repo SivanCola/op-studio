@@ -5,7 +5,10 @@
 mod glb_rig;
 use crate::widgets::model3d::bind_scene;
 use jian_widgets::scene3d::{EulerRot, Mesh3d, Quat, Vec3};
-use op_editor_core::{model3d::Model3d, EditorState};
+use op_editor_core::{
+    model3d::{Model3d, STAGE_UNITS_PER_METER},
+    EditorState,
+};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -298,7 +301,12 @@ pub fn encode(model: &Model3d) -> Result<Vec<u8>, String> {
         let [x, y, z] = p.rotate.map(f32::to_radians);
         let q = Quat::from_euler(EulerRot::XYZ, x, y, z).normalize();
         let node = nodes.len();
-        nodes.push(json!({"name":p.id,"mesh":meshes.len(),"translation":p.at.map(|v|v/100.0),"scale":p.size.map(|v|v/100.0),"rotation":q.to_array()}));
+        nodes.push(json!({
+            "name": p.id, "mesh": meshes.len(),
+            "translation": p.at.map(|v| v / STAGE_UNITS_PER_METER),
+            "scale": p.size.map(|v| v / STAGE_UNITS_PER_METER),
+            "rotation": q.to_array()
+        }));
         meshes.push(json!({"name":p.id,"primitives":[prim]}));
         if p.group.is_empty() {
             roots.push(node);

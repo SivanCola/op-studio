@@ -311,6 +311,9 @@ impl DesktopApp {
         // #20 theme presets — drain the preset dropdown's
         // pending `.optheme` import / export (blocking rfd
         // dialog, like `persistence::run_action` below).
+        if crate::cad_files::drain(&mut self.host) {
+            self.request_redraw(true);
+        }
         if crate::theme_preset_host::drain_preset_io(&mut self.host) {
             self.request_redraw(true);
         }

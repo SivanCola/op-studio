@@ -33,6 +33,9 @@ op-ai = { path = "../op-ai" }
 op-util = { path = "../op-util" }
 base64 = "0.22"
 miniz_oxide = "0.8"
+lyon_tessellation = "1.0"
+pdf-writer = "0.15"
+ttf-parser = "0.25"
 
 # render_backend.rs uses glam::Vec2 as Point2D (spec §5.2). Pinned to the
 # same version op-editor-ui uses so both crates resolve one glam.

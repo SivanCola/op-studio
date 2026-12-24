@@ -72,6 +72,9 @@ Focus on the specific operation the user requested."##;
 /// TS `buildChatSystemPrompt` port: core prompt + generation-phase
 /// skills resolved against the live document's design.md / variables.
 pub fn build_chat_system_prompt(state: &EditorState, user_message: &str) -> String {
+    if let Some(guide) = drafting_prompt(state, user_message) {
+        return guide.to_owned();
+    }
     if let Some(guide) = op_ai_skills::modeling_skill(user_message) {
         return format!("You are an OP Studio modeling assistant. Use connected 3D tools if available. Without tools, return the proposed create_3d_scene JSON arguments for the user to run, clearly marked as unapplied. Never claim a write or verification without a tool result.\n\n{guide}{}",canvas_context_string(state));
     }
@@ -115,7 +118,21 @@ pub fn build_agent_system_prompt(state: &EditorState) -> String {
     build_agent_system_prompt_for(state, "")
 }
 
+pub fn drafting_prompt(state: &EditorState, message: &str) -> Option<&'static str> {
+    op_ai_skills::cad_skill(
+        message,
+        state.cad.is_some()
+            || state
+                .active_children()
+                .iter()
+                .any(|n| op_editor_core::cad_2d::Board::read(n).is_some()),
+    )
+}
+
 pub fn build_agent_system_prompt_for(state: &EditorState, message: &str) -> String {
+    if let Some(guide) = drafting_prompt(state, message) {
+        return guide.to_owned();
+    }
     if let Some(guide) = op_ai_skills::modeling_skill(message) {
         return format!("Use batch_get before an edit and get_3d_scene to verify. This tool set supports authoring but has no file export or rendering tools.\n\n{guide}{}",canvas_context_string(state));
     }

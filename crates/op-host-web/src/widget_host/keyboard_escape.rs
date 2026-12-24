@@ -106,6 +106,7 @@ impl WidgetHost {
         }
         if self.editor_state.editor_ui.escape_chat_model_picker()
             || escape::escape_chat_focus(&mut self.editor_state, self.now_ms)
+            || self.editor_state.clear_stage_ruler()
             || self.editor_state.close_stage()
             || escape::escape_selection(&mut self.editor_state)
         {

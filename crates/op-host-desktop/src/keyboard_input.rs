@@ -24,6 +24,7 @@ impl DesktopApp {
         }
         if !self.alt_modifier
             && (self.host.editor_state().navigation_open()
+                || self.host.editor_state().cad.is_some()
                 || self.host.editor_state().page_nav.focused_group.is_some()
                 || self.host.editor_state().page_nav.drag.is_some()
                 || self.zoom_modifier)
@@ -31,6 +32,10 @@ impl DesktopApp {
             let key = match logical_key {
                 Key::Named(NamedKey::Tab) => "Tab",
                 Key::Named(NamedKey::F2) => "F2",
+                Key::Named(NamedKey::F3) => "F3",
+                Key::Named(NamedKey::F4) => "F4",
+                Key::Named(NamedKey::F6) => "F6",
+                Key::Named(NamedKey::F8) => "F8",
                 Key::Named(NamedKey::F10) => "F10",
                 Key::Named(NamedKey::ContextMenu) => "ContextMenu",
                 Key::Named(NamedKey::Space) => " ",
@@ -49,6 +54,10 @@ impl DesktopApp {
                 Key::Character(k) => k.as_str(),
                 _ => "",
             };
+            if !self.zoom_modifier && self.host.apply_cad_key(key) {
+                self.request_redraw(true);
+                return;
+            }
             if self
                 .host
                 .document_find_key(key, self.zoom_modifier, self.shift_modifier)

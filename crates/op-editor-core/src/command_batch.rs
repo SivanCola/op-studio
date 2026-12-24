@@ -64,6 +64,7 @@ fn batchable(cmd: &EditorCommand) -> bool {
         | C::UndoDiscardingRedo { .. }
         | C::SetActiveAxisValue { .. }
         | C::CycleActiveAxisValue { .. }
+        | C::CadEdit(_)
         | C::Batch { .. } => false,
         // Document / selection / page / component mutators — fully
         // covered by the pre-batch snapshot.

@@ -51,8 +51,9 @@ pub(super) fn scene(stage: &Stage, r: Rect, time: f32) -> Scene3d {
     let mut scene = model3d::bind_scene(spec, r.size.x / r.size.y, time);
     if let (Some(p), Some(rig)) = (&stage.transport, &stage.spec.rig) {
         use model3d::rig_skin::{self, Target};
-        // The pat tool displaces individual posed vertices after animation.
-        let target = if stage.pats.is_empty() {
+        // The pat tool and ruler both need posed CPU vertices for their
+        // geometry queries. Other views may skin in the vertex shader.
+        let target = if stage.pats.is_empty() && stage.mode != super::StageTool::Measure {
             Target::Viewport
         } else {
             Target::Geometry
@@ -129,6 +130,14 @@ fn controls(rect: Rect, rigged: bool, overlay: bool) -> Vec<(Action, Rect)> {
     }
     buttons
 }
+pub(super) fn on_controls(stage: &Stage, full: Rect, point: P) -> bool {
+    let preview = stage.transport.as_ref();
+    controls(full, preview.is_some(), preview.is_some_and(|p| p.overlay))
+        .iter()
+        .any(|(_, r)| r.contains(point))
+        || (preview.is_some_and(|p| p.binding.is_some()) && binding::panel(full).contains(point))
+}
+
 fn short(name: &str, max: usize) -> String {
     if name.chars().count() <= max {
         name.to_owned()
@@ -491,6 +500,34 @@ pub(super) fn press(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn model3d_ruler_picks_only_the_paused_pose_and_clears_on_resume() {
+        use super::super::{press as stage_press, scene_bounds, StageTool};
+        let mut state = EditorState::starter();
+        state.create_model_3d(Model3d::default(), (0., 0.)).unwrap();
+        make(&mut state);
+        state.editor_ui.stage.tool = StageTool::Measure;
+        let full = Rect::xywh(0., 0., 840., 720.);
+        let view = scene_bounds(full);
+        let point = view.origin + view.size * 0.5 + P::new(32., 0.);
+        let button = controls(full, true, true)
+            .into_iter()
+            .find(|(a, _)| *a == Action::Play)
+            .unwrap()
+            .1;
+        let play = button.origin + button.size * 0.5;
+        let before = state.document_revision();
+        assert!(stage_press(&mut state, full, play));
+        assert!(stage_press(&mut state, full, point));
+        assert!(state.stage_ruler().is_none());
+        assert!(stage_press(&mut state, full, play));
+        assert!(stage_press(&mut state, full, point));
+        assert!(state.stage_ruler().is_some());
+        assert!(stage_press(&mut state, full, play));
+        assert!(state.stage_ruler().is_none());
+        assert_eq!(state.document_revision(), before);
+    }
+
     #[test]
     fn model3d_rig_preview_no_history_and_key_undo() {
         let mut state = EditorState::starter();

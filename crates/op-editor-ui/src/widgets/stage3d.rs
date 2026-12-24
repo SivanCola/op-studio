@@ -14,13 +14,19 @@ use std::{f32::consts::TAU, sync::Arc};
 mod pat;
 #[path = "stage_rig.rs"]
 mod rig;
-const TOOLS: [StageTool; 5] = [
+#[path = "stage_ruler.rs"]
+mod ruler;
+#[path = "stage_snap.rs"]
+mod snap;
+const TOOLS: [StageTool; 6] = [
     StageTool::Move,
     StageTool::Rotate,
     StageTool::Scale,
     StageTool::View,
     StageTool::Pat,
+    StageTool::Measure,
 ];
+const BUTTONS: usize = TOOLS.len() + 1;
 const XYZ: [Vec3; 3] = [Vec3::X, Vec3::Y, Vec3::Z];
 const LABEL: [&str; 3] = ["X", "Y", "Z"];
 fn color(i: usize) -> Color {
@@ -66,13 +72,16 @@ fn scene_bounds(rect: Rect) -> Rect {
     )
 }
 
-const LABELS: [&str; 10] = [
+const LABELS: [&str; BUTTONS] = [
     "stage.move",
     "stage.rotate",
     "stage.scale",
     "stage.orbit",
     "stage.pat",
+    "stage.measure",
     "stage.exit",
+];
+const PART_LABELS: [&str; 4] = [
     "stage.previous",
     "stage.next",
     "stage.visible",
@@ -81,23 +90,27 @@ const LABELS: [&str; 10] = [
 pub(super) fn part_hint(c: op_editor_core::model3d::Control3d) -> Option<&'static str> {
     use op_editor_core::model3d::Control3d::*;
     Some(
-        LABELS[match c {
-            Previous => 6,
-            Next => 7,
-            Visibility => 8,
-            Lock => 9,
+        PART_LABELS[match c {
+            Previous => 0,
+            Next => 1,
+            Visibility => 2,
+            Lock => 3,
             _ => return None,
         }],
     )
 }
 pub(super) fn hint_label(key: &str, locale: Locale) -> Option<&'static str> {
-    let key = LABELS.iter().find(|label| **label == key)?;
+    let key = LABELS
+        .iter()
+        .chain(&PART_LABELS)
+        .chain(&snap::LABELS)
+        .find(|label| **label == key)?;
     Some(translate(locale, key))
 }
-fn bar(rect: Rect) -> [Rect; 6] {
-    let step = ((rect.size.x - 22.) / 6.).clamp(16., 40.);
+fn bar(rect: Rect) -> [Rect; BUTTONS] {
+    let step = ((rect.size.x - 22.) / BUTTONS as f32).clamp(16., 40.);
     let side = (step - 4.).min(34.);
-    let x = rect.origin.x + (rect.size.x - 6. * step - 8.) * 0.5;
+    let x = rect.origin.x + (rect.size.x - BUTTONS as f32 * step - 8.) * 0.5;
     std::array::from_fn(|i| {
         centered(
             P::new(
@@ -109,14 +122,23 @@ fn bar(rect: Rect) -> [Rect; 6] {
         )
     })
 }
-fn pill(buttons: &[Rect; 6]) -> Rect {
+fn pill(buttons: &[Rect; BUTTONS]) -> Rect {
     let a = buttons[0];
     Rect {
         origin: a.origin - P::splat(5.),
-        size: buttons[5].origin - a.origin + a.size + P::splat(10.),
+        size: buttons[TOOLS.len()].origin - a.origin + a.size + P::splat(10.),
     }
 }
-pub(super) fn hint_at(rect: Rect, p: P) -> Option<(&'static str, Rect, Option<&'static str>)> {
+pub(super) fn hint_at(
+    rect: Rect,
+    p: P,
+    mode: StageTool,
+) -> Option<(&'static str, Rect, Option<&'static str>)> {
+    if mode == StageTool::Measure {
+        if let Some((i, button)) = snap::button_at(rect, p) {
+            return Some((snap::LABELS[i], button, None));
+        }
+    }
     let buttons = bar(rect);
     let i = buttons.iter().position(|r| r.contains(p))?;
     Some((LABELS[i], buttons[i], (i == TOOLS.len()).then_some("Esc")))
@@ -146,18 +168,20 @@ fn palette(
     );
     cx.backend.fill_round_rect(outer, 13., theme.popover);
     cx.backend.stroke_round_rect(outer, 13., theme.border, 1.);
-    let mark = (buttons[4].origin.x + buttons[4].size.x + buttons[5].origin.x) * 0.5;
+    let last = buttons[TOOLS.len() - 1];
+    let mark = (last.origin.x + last.size.x + buttons[TOOLS.len()].origin.x) * 0.5;
     cx.backend.fill_rect(
         Rect::xywh(mark, center_y(outer) - 10., 1., 20.),
         theme.border,
     );
-    // Distinct silhouettes for translate, rotate, scale, orbit, pat and leave.
-    let paths = [
+    // Distinct silhouettes for translate, rotate, scale, orbit, pat, measure and leave.
+    let paths: [&str; BUTTONS] = [
         "M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3",
         "M3 4v6h6M3 10a9 9 0 1 1 2.3 8.2",
         "M3 13h8v8H3zM14 3h7v7M20 4l-9 9M4 10V4h6M14 20h6v-6",
         "M12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6M6 5a2 2 0 1 0 0 4a2 2 0 0 0 0-4M18 15a2 2 0 1 0 0 4a2 2 0 0 0 0-4M8 4A9 9 0 0 1 21 14M16 20A9 9 0 0 1 3 10",
         "M7 12V5.5a1.5 1.5 0 0 1 3 0V11V3.5a1.5 1.5 0 0 1 3 0V11V5a1.5 1.5 0 0 1 3 0v7V8a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3 0-4.5-1.5-6-4l-3-5a1.6 1.6 0 0 1 2.5-2L7 13Z",
+        "M2 15L15 2l7 7L9 22zM6 11l3 3M9 8l2 2M12 5l3 3",
         "M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M10 12h11M16 7l5 5-5 5",
     ];
     for (i, b) in buttons.iter().enumerate() {
@@ -236,19 +260,39 @@ pub struct Stage {
     spec: Model3d,
     mode: StageTool,
     pats: Vec<op_editor_core::model3d::StagePat>,
+    ruler: Option<op_editor_core::model3d::StageRuler>,
+    pointer: Option<P>,
+    snap_disabled: [bool; 3],
+    fitted: bool,
     locale: Locale,
     hover: Option<&'static str>,
 }
 impl Stage {
     pub fn new(state: &EditorState) -> Option<Self> {
         let mut spec = state.stage_spec()?;
-        spec.zoom = (spec.zoom * 0.86 * state.editor_ui.stage.wheel_zoom.exp()).clamp(0.05, 4.);
+        let ui = &state.editor_ui.stage;
+        spec.zoom = if let Some(offset) = ui.ruler_fit {
+            // A physical 80 mm panel is just eight stage units wide. Fit its
+            // bounding sphere locally, independent of the serialized zoom cap.
+            let radius = model3d::radius(&spec).max(1.);
+            432. * 18_f32.to_radians().tan()
+                * (spec.fov.to_radians() * 0.5).cos()
+                * 0.85
+                * offset.exp()
+                / radius
+        } else {
+            (spec.zoom * 0.86 * ui.wheel_zoom.exp()).clamp(0.05, 4.)
+        };
         let transport = rig::transport(state, &spec);
         Some(Self {
             transport,
             spec,
             mode: state.editor_ui.stage.tool,
             pats: pat::active(state),
+            ruler: state.stage_ruler().cloned(),
+            pointer: state.editor_ui.stage.ruler_pointer.map(P::from),
+            snap_disabled: state.editor_ui.stage.snap_disabled,
+            fitted: ui.ruler_fit.is_some(),
             hover: state.editor_ui.control_hint.map(|h| h.key),
             locale: state.editor_ui.effective_locale(),
         })
@@ -258,8 +302,10 @@ impl Stage {
     }
     fn handles(&self, c: &Camera3d, r: Rect) -> Vec<Handle> {
         let part = &self.spec.parts[self.spec.active];
-        if matches!(self.mode, StageTool::View | StageTool::Pat)
-            || part.locked
+        if matches!(
+            self.mode,
+            StageTool::View | StageTool::Pat | StageTool::Measure
+        ) || part.locked
             || part.hidden
             || self.spec.spin
             || self
@@ -378,7 +424,8 @@ impl Stage {
         };
         cx.backend.fill_rect(full, background);
         self.grid(cx, r, &c, t);
-        cx.backend.draw_scene_3d(r, Arc::new(scene));
+        let scene = Arc::new(scene);
+        cx.backend.draw_scene_3d(r, scene.clone());
         let handles = self.handles(&c, r);
         for handle in &handles {
             let col = color(handle.axis);
@@ -408,6 +455,9 @@ impl Stage {
                 dot(cx, center, 3., t.primary);
             }
         }
+        if self.mode == StageTool::Measure {
+            ruler::paint(self, cx, full, r, &scene, t);
+        }
         rig::paint(self, cx, full, r, &c, t, time);
         palette(cx, full, t, self.mode, self.hover);
         let (origin, ends) = compass(&c, full);
@@ -419,6 +469,15 @@ impl Stage {
     }
 }
 
+/// Use the same stage area on desktop and web, excluding the tool palette.
+pub fn measure_cursor(state: &EditorState, p: P, width: f32, height: f32) -> bool {
+    if state.editor_ui.stage.tool != StageTool::Measure || !state.stage_active() {
+        return false;
+    }
+    let full = super::host_canvas_geometry::canvas_rect(state, width, height);
+    scene_bounds(full).contains(p) && !pill(&bar(full)).contains(p) && !snap::in_panel(full, p)
+}
+
 #[cfg(test)]
 pub fn press(state: &mut EditorState, r: Rect, p: P) -> bool {
     press_at(state, r, p, 0)
@@ -428,11 +487,13 @@ pub fn press_at(state: &mut EditorState, r: Rect, p: P, now_ms: u64) -> bool {
     let Some(stage) = Stage::new(state) else {
         return false;
     };
+    state.editor_ui.stage.ruler_pointer = None;
     let buttons = bar(r);
     if pill(&buttons).contains(p) {
         if let Some(i) = buttons.iter().position(|b| b.contains(p)) {
             if let Some(tool) = TOOLS.get(i) {
                 state.editor_ui.stage.pats.clear();
+                state.editor_ui.stage.reset_ruler_view();
                 state.editor_ui.stage.tool = *tool;
             } else {
                 state.close_stage();
@@ -442,13 +503,42 @@ pub fn press_at(state: &mut EditorState, r: Rect, p: P, now_ms: u64) -> bool {
     }
     let full = r;
     let r = scene_bounds(full);
+    if stage.mode == StageTool::Measure && snap::in_panel(full, p) {
+        if let Some((i, _)) = snap::button_at(full, p) {
+            let ui = &mut state.editor_ui.stage;
+            if let Some(off) = ui.snap_disabled.get_mut(i) {
+                *off = !*off;
+            } else {
+                ui.ruler_fit = ui.ruler_fit.is_none().then_some(0.);
+            }
+        }
+        return true;
+    }
     let time = crate::shader_clock::last_time_seconds();
     if rig::press(&stage, state, full, r, p, time) {
+        state.editor_ui.stage.ruler = None;
         return true;
     }
     let scene = rig::scene(&stage, r, time);
     let c = scene.camera;
     let root = state.selection.anchor.clone();
+    let (_, ends) = compass(&c, full);
+    let axis = ends.iter().position(|&q| (q - p).length() <= 11.);
+    // Picking is local even in a read-only session. Camera edits keep their
+    // normal collaboration gate below.
+    if stage.mode == StageTool::Measure && axis.is_none() {
+        if !ruler::available(&stage) {
+            return true;
+        }
+        if let Some(hit) = snap::target(&stage, &scene, r, p) {
+            state.measure_stage_point(hit.world.into(), Some(hit.kind));
+        } else if let Some(hit) = scene.pick(r, p) {
+            state.measure_stage_point(hit.position.into(), None);
+        } else if state.model_editable(&root) {
+            state.begin_model_orbit(root, p.to_array(), None, time);
+        }
+        return true;
+    }
     if let Err(reason) = state.model_3d_gate() {
         let kind = reason.notice_kind();
         state.editor_ui.collab.set_notice(kind, now_ms);
@@ -457,8 +547,7 @@ pub fn press_at(state: &mut EditorState, r: Rect, p: P, now_ms: u64) -> bool {
     if !state.model_editable(&root) {
         return true;
     }
-    let (_, ends) = compass(&c, full);
-    if let Some(i) = ends.iter().position(|&q| (q - p).length() <= 11.) {
+    if let Some(i) = axis {
         let Some(mut spec) = state.stage_spec() else {
             return false;
         };
@@ -489,7 +578,7 @@ pub fn press_at(state: &mut EditorState, r: Rect, p: P, now_ms: u64) -> bool {
             StageTool::Move => part.at,
             StageTool::Rotate => part.rotate,
             StageTool::Scale => part.size,
-            StageTool::View | StageTool::Pat => unreachable!(),
+            StageTool::View | StageTool::Pat | StageTool::Measure => unreachable!(),
         }[h.axis];
         state.begin_axis(
             p.to_array(),

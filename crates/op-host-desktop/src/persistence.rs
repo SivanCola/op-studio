@@ -229,6 +229,7 @@ fn load_into_host(
     )?;
     set_file_name_display(&mut state, Some(&bound_path));
     state.clear_selection();
+    state.cad_open_part();
     eprintln!(
         "[open] {} active-page top-level nodes",
         state.active_children().len()
@@ -236,7 +237,7 @@ fn load_into_host(
     if !host.replace_editor_state(state) {
         return Ok(None);
     }
-    if open_in_normal_mode {
+    if open_in_normal_mode && host.editor_state().cad.is_none() {
         open_loaded_normal_workspace(host);
     }
     host.editor_state_mut().mark_saved_revision();

@@ -19,6 +19,7 @@
 use include_dir::{include_dir, Dir};
 
 pub mod budget;
+mod cad;
 #[cfg(test)]
 mod card_corpus_tests;
 pub mod color;
@@ -28,6 +29,7 @@ mod deck_corpus_tests;
 pub mod design_systems;
 pub mod frontmatter;
 mod image_to_3d;
+pub use cad::cad_skill;
 pub use image_to_3d::{modeling_skill, IMAGE_TO_3D};
 pub mod loader;
 #[cfg(test)]
@@ -348,6 +350,9 @@ pub fn design_agent_system_prompt_with_skills_for(
     user_message: &str,
     verify: DesignVerifyProtocol,
 ) -> String {
+    if let Some(guide) = cad_skill(user_message, false) {
+        return guide.to_owned();
+    }
     if let Some(guide) = modeling_skill(user_message) {
         return image_to_3d::modeling_prompt(guide, verify);
     }

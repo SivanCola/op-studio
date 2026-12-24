@@ -61,16 +61,12 @@ pub(crate) struct CommittedPose {
     pub model: Box<crate::model3d::Model3d>,
 }
 
-/// The editor's runtime state — the canonical document plus the
-/// editor-only state layered on top of it.
+/// The canonical document and local editor state.
 #[derive(Debug, Clone)]
 pub struct EditorState {
-    /// The canonical `.op` document — node tree + pages + variables +
-    /// themes. The single source of truth for everything that
-    /// serializes to a file.
+    /// Single source of truth for the serialized `.op` file.
     pub doc: crate::tracked_doc::TrackedDoc,
-    /// Selected node id(s) + anchor. Page-scoped (the active page
-    /// index lives on `ui`).
+    /// Selection and anchor for the active page in `ui`.
     pub selection: SelectionState,
     /// The active canvas tool.
     pub tool: Tool,
@@ -80,6 +76,8 @@ pub struct EditorState {
     pub preserved_page_groups: Option<serde_json::Value>,
     pub page_nav: crate::page_navigation::PageNavigation,
     pub find: Option<crate::document_find::DocumentFind>,
+    /// Active drawing gesture and board binding. Never serialized or shared.
+    pub cad: Option<crate::cad_2d::CadSession>,
     /// Undo / redo stacks.
     pub history: History,
     /// Monotonic document-content revision; editor-only state never bumps it.
@@ -173,6 +171,7 @@ impl EditorState {
             preserved_page_groups: None,
             page_nav: Default::default(),
             find: None,
+            cad: None,
             history: History::new(),
             revision: 0,
             saved_revision: 0,
@@ -258,6 +257,7 @@ impl EditorState {
         self.selection = SelectionState::empty();
         self.document_generation = self.document_generation.saturating_add(1);
         self.find = None;
+        self.cad = None;
         self.page_groups.clear();
         self.preserved_page_groups = None;
         self.page_nav = Default::default();
@@ -386,7 +386,7 @@ impl Default for EditorState {
 }
 
 /// An empty canonical document — `version` set, no nodes, no pages.
-fn empty_document() -> jian_ops_schema::PenDocument {
+pub(crate) fn empty_document() -> jian_ops_schema::PenDocument {
     jian_ops_schema::PenDocument {
         version: env!("CARGO_PKG_VERSION").to_owned(),
         name: None,
@@ -633,18 +633,8 @@ mod tests {
         let mut pre_sync = empty_document();
         pre_sync.name = Some("PRE-SYNC".to_string());
         s.ui.pending_pen_history = Some(crate::history::EditorSnapshot {
-            page_groups: Vec::new(),
-            preserved_page_groups: None,
             doc: crate::history_snapshot::SharedDoc::capture(&pre_sync, None),
-            selection: SelectionState::empty(),
-            active_page_index: 0,
-            components: crate::history_snapshot::SharedComponents::default(),
-            app_state_owner: std::collections::BTreeMap::new(),
-            fill_refs: std::collections::HashMap::new(),
-            stroke_refs: std::collections::HashMap::new(),
-            preserve_authored_geometry: false,
-            workspace_directions: None,
-            revision: s.revision,
+            ..s.snapshot_for_history()
         });
         s.ui.pen_in_progress = Some(crate::NodeId::new("n7"));
         s.ui.property_input.set_text("stale");

@@ -37,6 +37,7 @@ pub struct ControlHint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToolbarAction {
     Create3d,
+    ToggleCad,
     Undo,
     Redo,
     ToggleVariablesPanel,

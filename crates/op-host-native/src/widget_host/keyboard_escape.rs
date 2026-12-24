@@ -286,6 +286,7 @@ impl WidgetHostNative {
             return true;
         }
         if escape::escape_chat_focus(&mut self.editor_state, self.now_ms)
+            || self.editor_state.clear_stage_ruler()
             || self.editor_state.close_stage()
         {
             self.mark_dirty();

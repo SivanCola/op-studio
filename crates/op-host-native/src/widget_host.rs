@@ -773,4 +773,6 @@ impl WidgetHostNative {
 }
 
 #[cfg(test)]
+mod cad_tests;
+#[cfg(test)]
 mod model3d_tests;

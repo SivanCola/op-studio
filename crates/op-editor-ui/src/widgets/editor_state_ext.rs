@@ -100,6 +100,7 @@ pub fn toolbar_action(a: crate::widgets::toolbar::ToolbarAction) -> op_editor_co
     use op_editor_core::ToolbarAction as O;
     match a {
         W::Create3d => O::Create3d,
+        W::ToggleCad => O::ToggleCad,
         W::Undo => O::Undo,
         W::Redo => O::Redo,
         W::ToggleVariablesPanel => O::ToggleVariablesPanel,
