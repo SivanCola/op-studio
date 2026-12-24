@@ -162,3 +162,51 @@ fn explicit_finalize_design_marks_the_current_revision_finalized() {
     );
     let _ = std::fs::remove_file(&path);
 }
+
+#[test]
+fn invalid_secondary_files_do_not_end_the_stdio_session() {
+    let root = std::env::temp_dir().join(format!("secondary-read-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("main.op");
+    std::fs::write(&path, r#"{"version":"1.0","children":[]}"#).unwrap();
+    std::fs::write(root.join("truncated.op"), "{").unwrap();
+    let mut state = load_editor_state(&path).unwrap();
+    let mut input = Vec::new();
+    for (id, file) in [
+        ("missing", "missing.op"),
+        ("invalid", "truncated.op"),
+        ("primary", "main.op"),
+    ] {
+        serde_json::to_writer(
+            &mut input,
+            &serde_json::json!({
+                "jsonrpc":"2.0","id":id,"method":"tools/call",
+                "params":{"name":"list_pages","arguments":{"filePath":root.join(file)}}
+            }),
+        )
+        .unwrap();
+        input.push(b'\n');
+    }
+    let mut output = Vec::new();
+    auto_finalize::run_stdio_session(
+        &mut input.as_slice(),
+        &mut output,
+        &mut state,
+        &path,
+        &mut auto_finalize::AutoFinalize::for_test(std::time::Duration::ZERO),
+        &std::sync::atomic::AtomicBool::new(false),
+        tool_profile::McpAccessProfile::UNRESTRICTED,
+    )
+    .unwrap();
+    let replies: Vec<serde_json::Value> = serde_json::Deserializer::from_slice(&output)
+        .into_iter()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(replies.len(), 3);
+    for (reply, id) in replies.iter().zip(["missing", "invalid", "primary"]) {
+        assert_eq!(reply["id"], id);
+        assert_eq!(reply["result"]["isError"] == true, id != "primary");
+    }
+    assert!(replies[2]["result"]["content"].is_array());
+    std::fs::remove_dir_all(root).unwrap();
+}

@@ -12,6 +12,7 @@ use super::McpServeError;
 const LIVE_CANVAS_SENTINELS: &[&str] = &["live://canvas", "live://canvas/current"];
 
 struct TargetFileCall {
+    id: op_mcp::RequestId,
     tool: String,
     path: PathBuf,
 }
@@ -26,6 +27,24 @@ pub fn process_message_for_file_path_arg(
     let Some(target) = target_file_call(line, current_path)? else {
         return Ok(None);
     };
+    // A secondary document belongs to this request, not to the transport.
+    match dispatch_target(&target, line, profile) {
+        Ok(response) => Ok(response),
+        Err(error) => Ok(Some(op_mcp::tool_response_to_json(
+            &op_mcp::ToolResponse::Err {
+                id: target.id,
+                code: op_mcp::ToolErrorCode::ToolFailed,
+                message: error.to_string(),
+            },
+        ))),
+    }
+}
+
+fn dispatch_target(
+    target: &TargetFileCall,
+    line: &str,
+    profile: super::tool_profile::McpAccessProfile,
+) -> Result<Option<String>, McpServeError> {
     if target.tool == "open_document" && !target.path.exists() {
         create_empty_document(&target.path)?;
     }
@@ -82,6 +101,7 @@ fn target_file_call(
         return Ok(None);
     }
     Ok(Some(TargetFileCall {
+        id: call.id,
         tool: call.tool,
         path: target,
     }))
