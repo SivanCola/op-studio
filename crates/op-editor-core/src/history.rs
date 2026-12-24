@@ -253,6 +253,7 @@ impl EditorState {
         self.editor_ui.preserve_authored_geometry = snapshot.preserve_authored_geometry;
         self.restore_workspace_directions(snapshot.workspace_directions);
         self.revision = snapshot.revision;
+        self.last_apply_pushed_history = false;
         self.sync_dirty_flag();
     }
 
@@ -463,5 +464,28 @@ mod tests {
 
         assert!(state.undo_discarding_redo(Some(committed)));
         assert!(state.undo_history_token().is_undo_pop_of(committed));
+    }
+
+    #[test]
+    fn history_restore_paths_clear_last_apply_pushed_history() {
+        let mut state = EditorState::new();
+        assert!(insert_frame(&mut state, "first"));
+        assert!(state.last_apply_pushed_history());
+
+        // Direct restore (used by undo / redo / batch rollback).
+        let snapshot = state.snapshot_for_history();
+        state.restore(snapshot);
+        assert!(!state.last_apply_pushed_history());
+
+        assert!(insert_frame(&mut state, "second"));
+        assert!(state.last_apply_pushed_history());
+        assert!(state.undo());
+        assert!(!state.last_apply_pushed_history());
+
+        assert!(state.redo());
+        assert!(!state.last_apply_pushed_history());
+
+        assert!(state.undo_discarding_redo(None));
+        assert!(!state.last_apply_pushed_history());
     }
 }

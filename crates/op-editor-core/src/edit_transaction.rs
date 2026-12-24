@@ -146,6 +146,7 @@ impl EditorState {
         if unchanged || before == self.doc {
             self.history = capture.rollback.history;
             self.revision = capture.rollback.snapshot.revision;
+            self.last_apply_pushed_history = false;
             self.sync_dirty_flag();
             return Ok(LocalEditOutcome::NoChange);
         }

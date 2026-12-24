@@ -133,3 +133,34 @@ fn remote_install_does_not_participate_in_local_capture() {
     assert_eq!(state.doc.name.as_deref(), Some("remote"));
     assert!(!state.history.can_undo());
 }
+
+#[test]
+fn local_edit_noop_and_rollback_clear_last_apply_pushed_history() {
+    use crate::EditorCommand;
+
+    let mut state = state_with(vec![rect("n1", "A", 0.0, 0.0, 10.0, 10.0)]);
+    // Prior dirty apply leaves the flag true; a no-op gesture then restores history.
+    assert!(state.apply(EditorCommand::InsertSubtree {
+        nodes: vec![rect("n2", "B", 0.0, 0.0, 10.0, 10.0)],
+        parent_id: NodeId::NONE,
+        page_id: None,
+    }));
+    assert!(state.last_apply_pushed_history());
+
+    let capture = state.begin_local_edit();
+    assert!(matches!(
+        state.end_local_edit(capture).unwrap(),
+        LocalEditOutcome::NoChange
+    ));
+    assert!(!state.last_apply_pushed_history());
+
+    // Rollback of a changed local edit restores history too.
+    let capture = state.begin_local_edit();
+    state.doc.name = Some("changed".into());
+    let LocalEditOutcome::Changed(completed) = state.end_local_edit(capture).unwrap() else {
+        panic!("document name change must produce a completed edit");
+    };
+    state.last_apply_pushed_history = true;
+    state.rollback_local_edit(completed).unwrap();
+    assert!(!state.last_apply_pushed_history());
+}
