@@ -37,6 +37,7 @@ pub(super) fn arms_auto_finalize(tool: &str) -> bool {
 /// Tracks the last file-backed MCP write and prevents repeated finalization
 /// of the same document revision.
 pub struct AutoFinalize {
+    pub(super) version: file_version::FileVersion,
     last_write_at: Option<Instant>,
     finalized_at_revision: Option<u64>,
     idle_after: Duration,
@@ -46,6 +47,7 @@ impl AutoFinalize {
     #[cfg(test)]
     pub(crate) fn for_test(idle_after: Duration) -> Self {
         Self {
+            version: Default::default(),
             last_write_at: None,
             finalized_at_revision: None,
             idle_after,
@@ -69,6 +71,7 @@ impl AutoFinalize {
                 .unwrap_or(DEFAULT_IDLE_AFTER)
         };
         Self {
+            version: Default::default(),
             last_write_at: None,
             finalized_at_revision: None,
             idle_after,
@@ -164,9 +167,9 @@ mod finalize_barrier_tests {
 }
 
 pub(super) fn run(path: PathBuf, profile: McpAccessProfile) -> Result<(), McpServeError> {
-    let mut state = super::load_editor_state(&path)?;
-    let signals = install_shutdown_signals()?;
     let mut auto_finalize = AutoFinalize::from_env();
+    let mut state = auto_finalize.version.load(&path)?;
+    let signals = install_shutdown_signals()?;
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut reader = BufReader::new(stdin.lock());
@@ -235,9 +238,9 @@ pub(super) fn run_http(
     profile: McpAccessProfile,
 ) -> Result<(), McpServeError> {
     const HTTP_IO_TIMEOUT: Duration = Duration::from_secs(30);
-    let mut state = super::load_editor_state(&path)?;
-    let signals = install_shutdown_signals()?;
     let mut auto_finalize = AutoFinalize::from_env();
+    let mut state = auto_finalize.version.load(&path)?;
+    let signals = install_shutdown_signals()?;
     let listener = std::net::TcpListener::bind(("127.0.0.1", port))
         .map_err(|e| McpServeError::Config(format!("bind 127.0.0.1:{port}: {e}")))?;
     // The port actually bound (differs from `port` when it was 0): the
@@ -360,8 +363,20 @@ fn run_auto_finalize_and_save(
     path: &Path,
     reason: &'static str,
 ) -> Result<(), McpServeError> {
+    if !auto_finalize.enabled() || auto_finalize.last_write_at.is_none() {
+        return Ok(());
+    }
+    let _lock = match auto_finalize.version.lock_current(path) {
+        Ok(lock) => lock,
+        Err(error) => {
+            eprintln!("skipping auto-finalize ({reason}): {error}");
+            auto_finalize.last_write_at = None;
+            return Ok(());
+        }
+    };
     if auto_finalize.run(state, reason).is_some() {
         super::save_editor_state(state, path)?;
+        auto_finalize.version.committed(path)?;
     }
     Ok(())
 }

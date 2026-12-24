@@ -93,6 +93,7 @@ impl Drop for EnvGuard {
 fn due_requires_a_write_idle_time_and_new_revision() {
     let now = Instant::now();
     let mut auto = AutoFinalize {
+        version: Default::default(),
         last_write_at: None,
         finalized_at_revision: None,
         idle_after: Duration::from_secs(10),
@@ -232,4 +233,44 @@ fn plain_node_edits_do_not_finalize_on_session_end() {
         None,
         "finalize must not run"
     );
+}
+
+#[test]
+fn stale_session_cannot_overwrite_a_successful_edit_or_finalize_over_it() {
+    let path = std::env::temp_dir().join(format!("file-version-{}.op", std::process::id()));
+    std::fs::write(
+        &path,
+        r#"{"version":"1.0","children":[
+        {"type":"rectangle","id":"a","name":"original"},
+        {"type":"rectangle","id":"b","name":"other"}]}"#,
+    )
+    .unwrap();
+    let mut first = AutoFinalize::for_test(Duration::ZERO);
+    let mut second = AutoFinalize::for_test(Duration::ZERO);
+    let mut a = first.version.load(&path).unwrap();
+    let mut b = second.version.load(&path).unwrap();
+    let edit = |s: &mut EditorState, session: &mut AutoFinalize, id: &str| {
+        let line = serde_json::json!({"jsonrpc":"2.0","id":7,"method":"tools/call",
+          "params":{"name":"update_node","arguments":{"nodeId":id,"name":"changed"}}});
+        process_message_with_auto_finalize(
+            s,
+            &path,
+            &line.to_string(),
+            Some(session),
+            McpAccessProfile::UNRESTRICTED,
+        )
+        .unwrap()
+        .unwrap()
+    };
+    assert!(mcp_response_succeeded(&edit(&mut a, &mut first, "a")));
+    let committed = std::fs::read(&path).unwrap();
+    let conflict = edit(&mut b, &mut second, "b");
+    assert!(!mcp_response_succeeded(&conflict));
+    assert!(conflict.contains("changed on disk"));
+    assert_eq!(b.active_children()[1].base().name.as_deref(), Some("other"));
+    second.note_write(Instant::now());
+    run_auto_finalize_and_save(&mut second, &mut b, &path, "idle").unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), committed);
+    assert!(mcp_response_succeeded(&edit(&mut a, &mut first, "b")));
+    std::fs::remove_file(path).unwrap();
 }
