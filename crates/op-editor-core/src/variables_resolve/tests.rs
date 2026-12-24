@@ -354,3 +354,21 @@ fn string_variable_font_family_resolves_for_canvas() {
         .collect();
     assert_eq!(families, vec![Some("Noto Sans SC".to_string()), None]);
 }
+
+#[test]
+fn weight_binding_follows_rename_and_freezes_on_delete() {
+    let mut state = crate::EditorState::from_document(doc_from(
+        r#"{
+        "version":"1.0","variables":{"heavy":{"type":"number","value":900}},
+        "children":[{"id":"label","type":"text","content":"Title","fontWeight":"$heavy"},
+                    {"id":"other","type":"text","content":"Body","fontWeight":"bold"}]
+    }"#,
+    ));
+    assert!(state.rename_variable("heavy", "strong"));
+    let encoded = serde_json::to_value(&state.doc).unwrap();
+    assert_eq!(encoded["children"][0]["fontWeight"], "$strong");
+    assert!(state.delete_variable("strong"));
+    let saved = serde_json::to_value(&state.doc).unwrap();
+    assert_eq!(saved["children"][0]["fontWeight"], 900);
+    assert_eq!(saved["children"][1]["fontWeight"], "bold");
+}

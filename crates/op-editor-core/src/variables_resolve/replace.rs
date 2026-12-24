@@ -109,6 +109,13 @@ fn replace_in_node(
         if let Some(size) = text.font_size.as_mut() {
             replace_expr(size);
         }
+        if matches!(&text.font_weight, Some(FontWeight::Keyword(value)) if value == token) {
+            if let Some(name) = new {
+                text.font_weight = Some(FontWeight::Keyword(format!("${name}")));
+            } else if let Some(weight) = resolve_numeric_ref(token, vars, theme) {
+                text.font_weight = Some(FontWeight::Number(weight.round().max(1.0) as u32));
+            }
+        }
         if text.font_family.as_deref() == Some(token) {
             text.font_family = match new {
                 Some(new) => Some(format!("${new}")),
