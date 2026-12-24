@@ -130,8 +130,17 @@ mod spawn_worker_tests {
                 Ok(req) => {
                     let applied = match req.op {
                         DesignCmdOp::Apply(cmd) => {
-                            if matches!(cmd, EditorCommand::InsertSubtree { .. }) {
-                                insert_subtree_count += 1;
+                            match &cmd {
+                                EditorCommand::InsertSubtree { .. } => insert_subtree_count += 1,
+                                EditorCommand::Batch { commands } => {
+                                    insert_subtree_count += commands
+                                        .iter()
+                                        .filter(|sub| {
+                                            matches!(sub, EditorCommand::InsertSubtree { .. })
+                                        })
+                                        .count();
+                                }
+                                _ => {}
                             }
                             state.apply(cmd)
                         }
