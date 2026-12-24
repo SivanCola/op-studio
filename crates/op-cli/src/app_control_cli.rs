@@ -342,7 +342,11 @@ fn run_start_headless(port: u16, document_path: Option<&str>) -> Result<String, 
     )))
 }
 
-pub(crate) fn run_stop() -> Result<String, CliError> {
+fn stop_matches(requested: Option<u16>, published: u16) -> bool {
+    requested.is_none_or(|p| p == published)
+}
+
+pub(crate) fn run_stop(requested: Option<u16>) -> Result<String, CliError> {
     // `op stop` asks the server to quit ITSELF via a token-authed
     // `openpencil/shutdown`. This NEVER signals a pid, so there is no
     // recycled-pid / wrong-process race anywhere — and the live editor
@@ -352,7 +356,9 @@ pub(crate) fn run_stop() -> Result<String, CliError> {
     // is a no-op (we never touch it). A `.token` is always present for a
     // server we started; an empty token can't authenticate, so it is left
     // alone.
-    if let Some((live_port, live_pid, live_token)) = read_live_port_file() {
+    if let Some((live_port, live_pid, live_token)) =
+        read_live_port_file().filter(|(port, _, _)| stop_matches(requested, *port))
+    {
         if !live_token.is_empty() && crate::mcp_http_cli::request_shutdown(live_port, &live_token) {
             wait_until(|| crate::mcp_http_cli::mcp_ping_live(live_port, &live_token));
             remove_live_port_file();
@@ -367,6 +373,11 @@ pub(crate) fn run_stop() -> Result<String, CliError> {
     }
 
     if let Some(info) = running_mcp_from_pid_file() {
+        if !stop_matches(requested, info.port) {
+            return Ok(stop_message(
+                "No running MCP server found on the requested port",
+            ));
+        }
         if !info.token.is_empty() && crate::mcp_http_cli::request_shutdown(info.port, &info.token) {
             wait_until(|| crate::mcp_http_cli::mcp_ping_headless(info.port, &info.token));
             remove_manager_files();
@@ -381,7 +392,10 @@ pub(crate) fn run_stop() -> Result<String, CliError> {
         return Ok(stop_message("No running MCP server found"));
     }
 
-    remove_manager_files();
+    // A pinned stop must never clear discovery for a different session.
+    if requested.is_none() {
+        remove_manager_files();
+    }
     Ok(stop_message("No running MCP server found"))
 }
 

@@ -1,7 +1,7 @@
 //! In-memory, file-free 3D creation shared by chat and the full MCP catalog.
 use crate::{McpTool, ToolErrorCode, ToolOutcome};
 use op_editor_core::{
-    model3d::{Model3d, Part, Solid, MAX_PARTS},
+    model3d::{Model3d, Part, Solid, MAX_PARTS, MAX_SCENE_BYTES},
     walkers, EditorCommand, EditorState, NodeId,
 };
 use serde_json::{json, Value};
@@ -64,8 +64,8 @@ fn authored(raw: &str) -> Result<Model3d, String> {
     if !raw.contains("\"finish\"") {
         return Model3d::parse(raw);
     }
-    if raw.len() > 24 * 1024 * 1024 {
-        return Err("3D scene exceeds 24 MiB".into());
+    if raw.len() > MAX_SCENE_BYTES {
+        return Err("3D scene exceeds 32 MiB".into());
     }
     let mut input: Value = serde_json::from_str(raw).map_err(|e| e.to_string())?;
     if let Some(parts) = input.get_mut("parts").and_then(Value::as_array_mut) {
@@ -109,6 +109,8 @@ fn patch(spec: &mut Model3d, args: &Args) -> Result<(), String> {
                     | "shadows"
                     | "softbox"
                     | "fov"
+                    | "orthographic_height"
+                    | "camera_target"
                     | "fill_light"
             ) {
                 return Err(format!("unknown camera property {key}"));

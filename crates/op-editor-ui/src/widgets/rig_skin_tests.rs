@@ -58,6 +58,7 @@ fn sharing_the_work_changes_no_vertex() {
     let jobs = || {
         (0..7)
             .map(|object| Job {
+                bind_frame: None,
                 object,
                 source: source.clone(),
                 weights: vec![VertexWeights::single(0); source.positions().len()].into(),
@@ -74,4 +75,27 @@ fn sharing_the_work_changes_no_vertex() {
         assert_eq!(left.positions(), right.positions());
         assert_eq!(left.normals(), right.normals());
     }
+}
+
+#[test]
+fn volume_blending_is_opt_in_and_part_of_the_pose_cache_key() {
+    let mut spec = limb(false);
+    spec.parts[0].size = [16., 22., 9.];
+    spec.parts[0].at = [6., 15., 0.];
+    let rig = spec.rig.as_mut().unwrap();
+    assert!(!rig.preserve_volume);
+    rig.time = 1.;
+    rig.clips[0].tracks[0].keys[1].rotation[2] = 120.;
+    let from = scene(&spec, 1., 0.).objects.remove(0).mesh;
+    spec.rig.as_mut().unwrap().preserve_volume = true;
+    let copy: Model3d = serde_json::from_str(&serde_json::to_string(&spec).unwrap()).unwrap();
+    let raised = scene(&copy, 1., 0.).objects.remove(0).mesh;
+    assert_ne!(from.positions(), raised.positions());
+    let again = scene(&copy, 1., 0.).objects.remove(0).mesh;
+    assert_eq!(raised.positions().as_ptr(), again.positions().as_ptr());
+    spec.rig.as_mut().unwrap().preserve_volume = false;
+    assert_eq!(
+        scene(&spec, 1., 0.).objects[0].mesh.positions(),
+        from.positions()
+    );
 }

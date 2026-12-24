@@ -42,7 +42,7 @@ pub(super) fn strike(
         return;
     }
     let forward = (camera.target - camera.eye).normalize_or_zero();
-    let span = 2.0 * (camera.fov_y * 0.5).tan() * (hit.position - camera.eye).dot(forward);
+    let span = camera.vertical_span_at(hit.position);
     let width = span * (r.size.x / r.size.y).min(1.0);
     let radius = (0.225 * width).min(Vec3::from(part.size).max_element() * 0.56);
     if !radius.is_finite() || radius <= 0.0 {

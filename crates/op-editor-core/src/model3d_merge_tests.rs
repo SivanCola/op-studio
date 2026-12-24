@@ -17,6 +17,7 @@ fn rigged() -> Model3d {
     };
     let mut model = base();
     model.rig = Some(Rig {
+        preserve_volume: false,
         bones: vec![bone("root", None), bone("arm", Some(0))],
         clips: vec![clip("Idle", 0)],
         active: 0,

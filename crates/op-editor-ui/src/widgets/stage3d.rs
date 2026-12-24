@@ -242,7 +242,12 @@ pub struct Stage {
 impl Stage {
     pub fn new(state: &EditorState) -> Option<Self> {
         let mut spec = state.stage_spec()?;
-        spec.zoom = (spec.zoom * 0.86 * state.editor_ui.stage.wheel_zoom.exp()).clamp(0.05, 4.);
+        let inset = if spec.orthographic_height.is_some() {
+            1.
+        } else {
+            0.86
+        };
+        spec.zoom = (spec.zoom * inset * state.editor_ui.stage.wheel_zoom.exp()).clamp(0.05, 4.);
         let transport = rig::transport(state, &spec);
         Some(Self {
             transport,
@@ -285,9 +290,7 @@ impl Stage {
                     let rot = [Quat::IDENTITY, rx, rxy][axis];
                     let a = rot * XYZ[(axis + 1) % 3];
                     let b = rot * XYZ[(axis + 2) % 3];
-                    let span = 2.
-                        * (c.fov_y * 0.5).tan()
-                        * (center - c.eye).dot((c.target - c.eye).normalize());
+                    let span = c.vertical_span_at(center);
                     let length = radius * span / r.size.y;
                     let points = (0..=72)
                         .map(|i| {

@@ -151,9 +151,48 @@ pub fn render_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
 
 fn posed_scene(spec: &Model3d, aspect: f32, seconds: f32, target: rig_skin::Target) -> Scene3d {
     let mut stage = bind_scene(spec, aspect, seconds);
+    if spec.rig.as_ref().is_none_or(|r| capture_pose(r, r.active)) {
+        apply_capture(spec, &mut stage, seconds);
+    }
     rig_skin::apply(spec, &mut stage.objects, seconds, target);
     stage
 }
+// Measured views refer to the bind pose. A constant, identity clip is
+// equivalent to that pose. Never freeze the lighting on a moving joint.
+pub(super) fn capture_pose(rig: &op_editor_core::model3d::Rig, clip: usize) -> bool {
+    rig.clips.get(clip).is_some_and(|c| {
+        c.tracks.iter().all(|track| {
+            track.keys.iter().all(|key| {
+                key.translation == [0.; 3] && key.rotation == [0.; 3] && key.scale == [1.; 3]
+            })
+        })
+    })
+}
+
+// Only apply view-dependent data in the viewport. A GLB export of the
+// bind pose must keep relightable materials, independent of the camera.
+pub(super) fn apply_capture(spec: &Model3d, stage: &mut Scene3d, seconds: f32) {
+    if spec.orthographic_height.is_none() || !spec.softbox || spec.shadows {
+        return;
+    }
+    let yaw = spec.yaw + if spec.spin { seconds * 30. } else { 0. };
+    for object in &mut stage.objects {
+        let p = &spec.parts[object.id as usize];
+        let Some(surface) = &p.surface else { continue };
+        let [x, y, z] = p.rotate;
+        if x != 0. || z != 0. || p.emission != 0. {
+            continue;
+        }
+        if let Some(samples) =
+            surface.sampled_radiance(yaw - y, spec.pitch, spec.light, spec.fill_light)
+        {
+            if let Ok(mesh) = object.mesh.clone().with_radiance(samples) {
+                object.mesh = mesh;
+            }
+        }
+    }
+}
+
 pub(crate) fn bind_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
     let angle = spec.yaw + if spec.spin { seconds * 30. } else { 0. };
     let (s, c) = angle.to_radians().sin_cos();
@@ -166,17 +205,25 @@ pub(crate) fn bind_scene(spec: &Model3d, aspect: f32, seconds: f32) -> Scene3d {
     // near plane conservatively so a long-lens camera can distinguish layers
     // of fabric and trim without depth-buffer flicker. Retain clearance for
     // the transient pat deformation and the hand in front of the surface.
+    let target = Vec3::from(spec.camera_target.unwrap_or_default());
     let radius = spec
         .parts
         .iter()
         .filter(|p| !p.hidden)
-        .map(|p| Vec3::from(p.at).length() + 0.501 * Vec3::from(p.size).length())
+        .map(|p| (Vec3::from(p.at) - target).length() + 0.501 * Vec3::from(p.size).length())
         .fold(0.0_f32, f32::max);
+    let orthographic_height = spec.orthographic_height.map(|height| height / spec.zoom);
+    let distance = if orthographic_height.is_some() {
+        2. * radius + 256.
+    } else {
+        distance
+    };
     let camera = Camera3d {
-        eye: Vec3::new(s * h, v, c * h) * distance,
-        target: Vec3::ZERO,
+        orthographic_height,
+        eye: target + Vec3::new(s * h, v, c * h) * distance,
+        target,
         near: ((distance - radius) * 0.25).max(0.5),
-        far: distance + 5000.,
+        far: distance + 5000_f32.max(radius + 1.),
         fov_y,
         ..Default::default()
     };
@@ -349,6 +396,75 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn model3d_capture_accepts_rest_but_not_motion_or_unknown_clips() {
+        let mut r: op_editor_core::model3d::Rig = serde_json::from_str(
+            r#"{"bones":[{"name":"root","pivot":[0,0,0]}],"clips":[{"name":"rest","duration":2,"tracks":[{"bone":0,"keys":[{"time":0},{"time":2}]}]}]}"#,
+        ).unwrap();
+        assert!(capture_pose(&r, 0));
+        assert!(!capture_pose(&r, 1));
+        r.clips[0].tracks[0].keys[1].rotation[0] = 1.;
+        assert!(!capture_pose(&r, 0));
+    }
+
+    #[test]
+    fn model3d_parallel_turntable_keeps_native_pixels() {
+        let mut model = Model3d {
+            orthographic_height: Some(362.),
+            pitch: 0.,
+            ..Default::default()
+        };
+        let bounds = Rect::xywh(0., 0., 362., 362.);
+        for angle in (0..360).step_by(30) {
+            model.yaw = angle as f32;
+            let (s, c) = model.yaw.to_radians().sin_cos();
+            let cam = scene(&model, 1., 0.).camera;
+            for z in [-100., 100.] {
+                let world = Vec3::new(c * 62. + s * z, 48., -s * 62. + c * z);
+                let pixel = cam.project(bounds, world).unwrap();
+                assert!((pixel.x - 243.).abs() < 0.001 && (pixel.y - 133.).abs() < 0.001);
+            }
+        }
+        model.zoom = 2.;
+        assert_eq!(scene(&model, 1., 0.).camera.orthographic_height, Some(181.));
+        let encoded = serde_json::to_string(&model).unwrap();
+        assert_eq!(
+            Model3d::parse(&encoded).unwrap().orthographic_height,
+            Some(362.)
+        );
+        model.orthographic_height = Some(0.);
+        assert!(model.validate().is_err());
+        assert!(!Model3d::default()
+            .encode()
+            .unwrap()
+            .contains("orthographic_height"));
+    }
+
+    #[test]
+    fn model3d_orbit_target_frames_detail_without_moving_parts() {
+        let mut spec = Model3d::default();
+        assert!(!spec.encode().unwrap().contains("camera_target"));
+        let centre = Vec3::new(-9., 77.2, 4.);
+        spec.camera_target = Some(centre.to_array());
+        let decoded = Model3d::parse(&serde_json::to_string(&spec).unwrap()).unwrap();
+        assert_eq!(decoded.camera_target, spec.camera_target);
+        let rect = Rect::xywh(0., 0., 362., 362.);
+        for height in [None, Some(31.)] {
+            spec.orthographic_height = height;
+            for yaw in (0..360).step_by(30) {
+                spec.yaw = yaw as f32;
+                let frame = scene(&spec, 1., 0.);
+                let px = frame.camera.project(rect, centre).unwrap();
+                assert!((px.x - 181.).abs() < 0.01 && (px.y - 181.).abs() < 0.01);
+                assert_eq!(spec.parts, decoded.parts);
+            }
+        }
+        for x in [f32::NAN, f32::INFINITY, -100_001.] {
+            spec.camera_target = Some([0., x, 0.]);
+            assert!(spec.validate().is_err());
+        }
+    }
+
     #[test]
     fn model3d_long_lens_resolves_layered_surfaces() {
         let mut m = Model3d {

@@ -201,3 +201,28 @@ fn cached_pose_is_bound_to_one_page_revision_and_selection() {
     state.mark_document_changed();
     assert!(state.stage_pose().is_none());
 }
+
+#[test]
+fn model3d_full_detail_budget_counts_instances_and_hidden_surfaces() {
+    let faces = vec![[0u32, 1, 2]; 64_000];
+    let mesh: crate::model_surface::Surface = serde_json::from_value(serde_json::json!({
+        "vertices": [[0,0,0], [0,0.5,0], [0.5,0,0]],
+        "colors": [[30,30,30], [20,20,20], [40,40,40]],
+        "faces": faces
+    }))
+    .unwrap();
+    let mut spec = Model3d::default();
+    spec.parts.clear();
+    for i in 0..25 {
+        let mut part = Part::new(format!("Layer {i}"), Solid::Box);
+        part.surface = Some(mesh.clone());
+        spec.parts.push(part);
+    }
+    assert_eq!(spec.parts.len() * 64_000, MAX_CUSTOM_TRIANGLES);
+    spec.validate().unwrap();
+    let mut extra = Part::new("Hidden".into(), Solid::Box);
+    extra.hidden = true;
+    extra.surface = Some(serde_json::from_str("[[[0,0,0],[0,0.5,0],[0.5,0,0]]]").unwrap());
+    spec.parts.push(extra);
+    assert!(spec.validate().unwrap_err().contains("custom triangles"));
+}

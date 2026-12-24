@@ -49,6 +49,13 @@ pub(super) fn scene(stage: &Stage, r: Rect, time: f32) -> Scene3d {
         spec = &preview;
     }
     let mut scene = model3d::bind_scene(spec, r.size.x / r.size.y, time);
+    let show_capture = spec.rig.as_ref().is_none_or(|r| {
+        let clip = stage.transport.as_ref().map_or(r.active, |p| p.clip);
+        model3d::capture_pose(r, clip)
+    });
+    if show_capture {
+        model3d::apply_capture(spec, &mut scene, time);
+    }
     if let (Some(p), Some(rig)) = (&stage.transport, &stage.spec.rig) {
         use model3d::rig_skin::{self, Target};
         // The pat tool displaces individual posed vertices after animation.
@@ -303,6 +310,7 @@ fn make(state: &mut EditorState) {
         });
     }
     spec.rig = Some(Rig {
+        preserve_volume: false,
         bones,
         active: 0,
         playing: false,
