@@ -55,6 +55,29 @@ jobs:
       - name: Enable Nix cache
         uses: DeterminateSystems/magic-nix-cache-action@908b263ff629f4cc17666315b7fd3ec127c6244d # v14
 
+      # Codeberg's Git transport can return 504s even when commit archives
+      # are healthy. Populate the normal source paths with the exact NARs
+      # from the lock file. A missing archive still gets the normal Git fetch.
+      - name: Prefetch locked Codeberg inputs over HTTPS
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -r '
+            [.nodes[].locked | select(.type == "git")
+              | select(.url | test("^https://codeberg[.]org/caniko/[a-z0-9-]+[.]git$"))
+              | select(.rev | test("^[a-f0-9]{40}$"))
+              | [(.url | rtrimstr(".git")) + "/archive/" + .rev + ".tar.gz", .narHash]]
+            | unique[] | @tsv
+          ' flake.lock > "$RUNNER_TEMP/codeberg-inputs"
+          while IFS=$'\t' read -r url hash; do
+            archive="$RUNNER_TEMP/${url##*/}"
+            if curl -fsSL --proto '=https' --retry 3 --retry-all-errors --max-time 90 -o "$archive" "$url"; then
+              nix store prefetch-file --unpack --name source --expected-hash "$hash" "file://$archive"
+            else
+              echo "::warning::Could not prefetch $url, falling back to the locked Git input"
+            fi
+          done < "$RUNNER_TEMP/codeberg-inputs"
+
       # The flake pins its vendor inputs as github revs while the repository
       # pins the same code as submodules; the two drift the moment a submodule
       # bump forgets the flake (this broke the whole workflow when jian gained
