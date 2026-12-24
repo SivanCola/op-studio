@@ -1,6 +1,6 @@
 {
   "name": "openpencil",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "displayName": "OP Studio",
   "description": "Editable Rust OP Studio UI design canvas, native .op design tools, and uploadable Doubao Desktop skills for Doubao Work (豆包办公 / 豆包电脑版).",
   "author": {
