@@ -530,3 +530,48 @@ fn motion_tools_render_native_mcp_images_and_export_the_same_clip() {
         .unwrap();
     assert!(gif.starts_with(b"GIF89a"));
 }
+
+#[test]
+fn failed_persistence_cannot_leak_into_an_unrelated_write() {
+    let root = std::env::temp_dir().join(format!("mcp-save-rollback-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("main.op");
+    std::fs::write(
+        &path,
+        r#"{"version":"1.0","children":[
+        {"type":"rectangle","id":"a","name":"Blue"},
+        {"type":"rectangle","id":"b","name":"Label"}]}"#,
+    )
+    .unwrap();
+    let mut state = load_editor_state(&path).unwrap();
+    let before = state.doc.clone();
+    let token = state.undo_history_token();
+    let update = |node: &str, name: &str| {
+        serde_json::json!({
+            "jsonrpc":"2.0","id":4,"method":"tools/call",
+            "params":{"name":"update_node","arguments":{"nodeId":node,"name":name}}
+        })
+        .to_string()
+    };
+    // A directory as destination reliably rejects replacement, even as root.
+    let response = process_message(&mut state, &root, &update("a", "rejected"))
+        .unwrap()
+        .unwrap();
+    assert!(!mcp_response_succeeded(&response));
+    assert_eq!(state.doc, before);
+    assert_eq!(state.undo_history_token(), token);
+    let ok = process_message(&mut state, &path, &update("b", "new"))
+        .unwrap()
+        .unwrap();
+    assert!(mcp_response_succeeded(&ok));
+    let saved = load_editor_state(&path).unwrap();
+    assert_eq!(
+        saved.active_children()[0].base().name.as_deref(),
+        Some("Blue")
+    );
+    assert_eq!(
+        saved.active_children()[1].base().name.as_deref(),
+        Some("new")
+    );
+    std::fs::remove_dir_all(root).unwrap();
+}

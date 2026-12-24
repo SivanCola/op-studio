@@ -146,6 +146,9 @@ fn process_message_with_auto_finalize(
     // and deliberately ignored here.
     let response =
         process_message_with_applier_profiled(state, line, profile, |tool, state, cmd| {
+            // File-backed sessions retain this state for the next request.
+            // Roll back history and metadata as well as the document on I/O failure.
+            let checkpoint = state.clone();
             // `EditorState::apply` runs the pre-validate-then-mutate
             // discipline; `false` means the command rejected and the
             // document was NOT changed.
@@ -158,6 +161,7 @@ fn process_message_with_auto_finalize(
                 run_write_repairs_after_apply(state, &repair_scope);
             }
             if let Err(e) = save_editor_state(state, path) {
+                *state = checkpoint;
                 applier_failed = Some(format!("save failed: {e}"));
                 return false;
             }
