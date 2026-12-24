@@ -41,6 +41,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true, optional = true }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile = "3"
+
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
