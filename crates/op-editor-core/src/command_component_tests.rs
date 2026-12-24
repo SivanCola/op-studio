@@ -282,3 +282,33 @@ fn set_instance_component_updates_only_the_existing_ref_target_and_is_undoable()
     };
     assert_eq!(reference.target, "card");
 }
+
+#[test]
+fn copied_and_deleted_masters_match_the_reloaded_component_index() {
+    let mut state = sample();
+    assert!(state.create_component_from_node_name(&id("n10")));
+    assert_eq!(state.components.sorted_options().len(), 1);
+    assert!(state.apply(EditorCommand::CopyNode {
+        node_id: id("n10"),
+        target_parent: NodeId::NONE,
+        overrides_json: None,
+        page_id: None
+    }));
+    assert_eq!(state.components.sorted_options().len(), 2);
+    assert_eq!(
+        state.components,
+        ComponentLibrary::from_document(&state.doc)
+    );
+    assert_eq!(state.duplicate_page(0), Some(1));
+    assert_eq!(state.components.len(), 4);
+    assert_eq!(
+        state.components,
+        ComponentLibrary::from_document(&state.doc)
+    );
+    assert!(state.remove_page(0));
+    assert!(state.components.find_by_id(&id("n10")).is_none());
+    assert_eq!(
+        state.components,
+        ComponentLibrary::from_document(&state.doc)
+    );
+}

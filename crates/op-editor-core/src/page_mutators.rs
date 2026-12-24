@@ -223,6 +223,7 @@ impl EditorState {
             let new_index = pages.len() - 1;
             self.ui.active_page_index = new_index;
             self.clear_selection();
+            self.refresh_document_components();
             Ok(Some(new_index))
         })();
         if !matches!(&result, Ok(Some(_))) {
@@ -403,6 +404,7 @@ impl EditorState {
             self.doc.pages.as_mut().unwrap().insert(new_index, clone);
             self.ui.active_page_index = new_index;
             self.clear_selection();
+            self.refresh_document_components();
             Ok(Some(new_index))
         })();
         if !matches!(&result, Ok(Some(_))) {
@@ -499,6 +501,7 @@ impl EditorState {
         if !self.page_groups.is_empty() {
             self.forget_group_member(idx);
             self.clear_selection();
+            self.refresh_document_components();
             return true;
         }
         pages.remove(idx);
@@ -509,6 +512,7 @@ impl EditorState {
             self.ui.active_page_index -= 1;
         }
         self.clear_selection();
+        self.refresh_document_components();
         true
     }
 

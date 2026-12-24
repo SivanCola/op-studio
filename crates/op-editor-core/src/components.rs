@@ -407,6 +407,34 @@ fn clear_reusable_in_document(doc: &mut jian_ops_schema::PenDocument, id: &NodeI
 }
 
 impl EditorState {
+    /// Re-index persisted masters after a structural edit. Keep runtime-only
+    /// components and explicit registry labels for surviving source nodes.
+    pub(crate) fn refresh_document_components(&mut self) {
+        let mut next = ComponentLibrary::from_document(&self.doc);
+        let positions: HashMap<_, _> = next
+            .components
+            .iter()
+            .enumerate()
+            .map(|(index, c)| (c.id.clone(), index))
+            .collect();
+        for component in &self.components.components {
+            if !self.components.is_document_backed(&component.id) {
+                next.insert(component.clone());
+            } else if let Some(&index) = positions.get(&component.id) {
+                if component.root.base().name.as_ref() != Some(&component.name) {
+                    next.components[index].name.clone_from(&component.name);
+                }
+            } else if !matches!(component.root, PenNode::Frame(_)) {
+                next.register_document_component(
+                    &self.doc,
+                    component.id.clone(),
+                    component.name.clone(),
+                );
+            }
+        }
+        self.components = next;
+    }
+
     /// Promote an active-page Frame / Group / Rectangle into the
     /// runtime component registry. Frames also carry the canonical
     /// persisted `reusable` flag so reloads can rebuild the registry.

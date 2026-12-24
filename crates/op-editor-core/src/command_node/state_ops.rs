@@ -141,6 +141,9 @@ impl EditorState {
         if let Some(hex) = fill_hex {
             set_primary_fill_hex(node, hex);
         }
+        if name.is_some() && self.components.is_document_backed(node_id) {
+            self.refresh_document_components();
+        }
         true
     }
 
@@ -188,8 +191,15 @@ impl EditorState {
         {
             return false;
         }
+        let refresh = self.components.is_document_backed(node_id)
+            || children_patch.is_some()
+            || matches!(&replacement, PenNode::Frame(frame) if frame.reusable == Some(true));
         let mut slot = Some(replacement);
-        replace_node_in_children(self.active_children_mut(), node_id, &mut slot)
+        let replaced = replace_node_in_children(self.active_children_mut(), node_id, &mut slot);
+        if replaced && refresh {
+            self.refresh_document_components();
+        }
+        replaced
     }
 
     /// Validate a `PatchNodeData` replacement subtree before it replaces
@@ -246,7 +256,11 @@ impl EditorState {
         if !node_id.is_real() {
             return false;
         }
-        walkers::remove_from_children(self.active_children_mut(), node_id)
+        let removed = walkers::remove_from_children(self.active_children_mut(), node_id);
+        if removed && !self.components.is_empty() {
+            self.refresh_document_components();
+        }
+        removed
     }
 
     /// `MoveNode` — reparent a node. A `NONE` target reparents to the
@@ -331,7 +345,11 @@ impl EditorState {
             return Ok(false);
         }
         let children = self.active_children_mut();
-        Ok(insert_into_parent_or_root(children, target_parent, clone, None).is_ok())
+        let inserted = insert_into_parent_or_root(children, target_parent, clone, None).is_ok();
+        if inserted {
+            self.refresh_document_components();
+        }
+        Ok(inserted)
     }
 
     /// `ReplaceNode` — swap an existing node for a freshly-built leaf at
