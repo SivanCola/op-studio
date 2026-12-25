@@ -132,10 +132,6 @@ fn process_message_with_auto_finalize(
     mut auto_finalize: Option<&mut auto_finalize::AutoFinalize>,
     profile: tool_profile::McpAccessProfile,
 ) -> Result<Option<String>, McpServeError> {
-    if let Some(response) = file_path::process_message_for_file_path_arg(Some(path), line, profile)?
-    {
-        return Ok(Some(response));
-    }
     let call = op_mcp::parse_tool_call(line.trim());
     let lock = if let (Some(session), Some(call)) = (auto_finalize.as_ref(), call.as_ref()) {
         match session.version.for_request(path, call) {
@@ -153,6 +149,18 @@ fn process_message_with_auto_finalize(
     } else {
         None
     };
+    if let Some(response) = file_path::process_message_for_file_path_arg(Some(path), line, profile)?
+    {
+        // A secondary source can still publish to the primary destination.
+        // Keep the destination locked while adopting its newly written contents.
+        if lock.is_some() && mcp_response_succeeded(&response) {
+            if let Some(session) = auto_finalize {
+                *state = session.version.load(path)?;
+                session.note_finalize(state.document_revision());
+            }
+        }
+        return Ok(Some(response));
+    }
     let tool = call.as_ref().map(|call| call.tool.as_str());
     let explicit_finalize = tool == Some("finalize_design");
     let annotation_only = tool == Some("annotate_image");

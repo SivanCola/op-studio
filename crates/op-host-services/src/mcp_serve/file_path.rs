@@ -66,25 +66,26 @@ fn target_file_call(
     } else {
         "filePath"
     };
-    let Some(raw) = call
-        .arguments
-        .get(source_arg)
-        .map(|value| value.trim())
-        .filter(|value| !value.is_empty())
-    else {
+    let Some(target) = secondary_path(&call, source_arg, current_path) else {
         return Ok(None);
     };
-    if LIVE_CANVAS_SENTINELS.contains(&raw) {
-        return Ok(None);
-    }
-    let target = PathBuf::from(raw);
-    if current_path.is_some_and(|current| same_path(&target, current)) {
-        return Ok(None);
-    }
     Ok(Some(TargetFileCall {
         tool: call.tool,
         path: target,
     }))
+}
+
+pub(super) fn secondary_path(
+    call: &op_mcp::ToolCall,
+    argument: &str,
+    current_path: Option<&Path>,
+) -> Option<PathBuf> {
+    let raw = call.arguments.get(argument)?.trim();
+    if raw.is_empty() || LIVE_CANVAS_SENTINELS.contains(&raw) {
+        return None;
+    }
+    let target = PathBuf::from(raw);
+    (!current_path.is_some_and(|current| same_path(&target, current))).then_some(target)
 }
 
 fn create_empty_document(path: &Path) -> Result<(), McpServeError> {

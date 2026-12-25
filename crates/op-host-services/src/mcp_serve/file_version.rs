@@ -35,7 +35,11 @@ impl FileVersion {
                 dest == path
                     || matches!((dest.canonicalize(),path.canonicalize()),(Ok(a),Ok(b)) if a==b)
             });
-        if write || same_file_save {
+        // Ordinary writes to another document do not depend on the primary
+        // session's version. For save_document only the destination matters.
+        let primary_write =
+            write && super::file_path::secondary_path(call, "filePath", Some(path)).is_none();
+        if primary_write || same_file_save {
             self.lock_current(path)
         } else {
             Ok(None)
