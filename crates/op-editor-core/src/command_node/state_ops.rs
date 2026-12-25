@@ -380,7 +380,7 @@ impl EditorState {
         }
         // Resolve target + check the destructive-swap guard BEFORE
         // minting an id. A target WITH children needs explicit consent.
-        {
+        let removed_master = {
             let children = self.active_children();
             let Some(target) = walkers::find_node(children, node_id) else {
                 return Ok(false);
@@ -389,7 +389,8 @@ impl EditorState {
             if has_children && !drop_children {
                 return Ok(false);
             }
-        }
+            self.subtree_has_master(target)
+        };
         let mut taken = self.collect_node_ids();
         let new_id = allocator.allocate(&mut taken)?;
         let Some(mut replacement) =
@@ -400,12 +401,7 @@ impl EditorState {
         if let Some(hex) = fill_hex {
             set_primary_fill_hex(&mut replacement, hex);
         }
-        let mut slot = Some(replacement);
-        Ok(replace_node_in_children(
-            self.active_children_mut(),
-            node_id,
-            &mut slot,
-        ))
+        Ok(self.replace_and_refresh_masters(node_id, replacement, removed_master))
     }
 
     /// `ReplaceSubtree` — swap an existing node for a fully-authored
@@ -422,7 +418,7 @@ impl EditorState {
         if !node_id.is_real() {
             return Ok(false);
         }
-        {
+        let removed_master = {
             let children = self.active_children();
             let Some(target) = walkers::find_node(children, node_id) else {
                 return Ok(false);
@@ -431,16 +427,41 @@ impl EditorState {
             if has_children && !drop_children {
                 return Ok(false);
             }
-        }
+            self.subtree_has_master(target)
+        };
         let mut taken = self.collect_node_ids();
-        let mut nodes = vec![node];
-        remap_subtree_ids_with_allocator(&mut nodes, allocator, &mut taken)?;
-        let mut slot = nodes.pop();
-        Ok(replace_node_in_children(
-            self.active_children_mut(),
-            node_id,
-            &mut slot,
-        ))
+        let mut replacement = node;
+        remap_subtree_ids_with_allocator(
+            std::slice::from_mut(&mut replacement),
+            allocator,
+            &mut taken,
+        )?;
+        Ok(self.replace_and_refresh_masters(node_id, replacement, removed_master))
+    }
+
+    fn subtree_has_master(&self, node: &PenNode) -> bool {
+        matches!(node, PenNode::Frame(frame) if frame.reusable == Some(true))
+            || (!self.components.is_empty()
+                && NodeId::new_opt(node.id_str())
+                    .is_some_and(|id| self.components.is_document_backed(&id)))
+            || node
+                .children()
+                .is_some_and(|children| children.iter().any(|child| self.subtree_has_master(child)))
+    }
+
+    fn replace_and_refresh_masters(
+        &mut self,
+        node_id: &NodeId,
+        replacement: PenNode,
+        removed_master: bool,
+    ) -> bool {
+        let refresh = removed_master || self.subtree_has_master(&replacement);
+        let replaced =
+            replace_node_in_children(self.active_children_mut(), node_id, &mut Some(replacement));
+        if replaced && refresh {
+            self.refresh_document_components();
+        }
+        replaced
     }
 
     /// `BatchInsert` — insert N leaf nodes on the active page in one

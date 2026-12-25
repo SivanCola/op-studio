@@ -312,3 +312,61 @@ fn copied_and_deleted_masters_match_the_reloaded_component_index() {
         ComponentLibrary::from_document(&state.doc)
     );
 }
+
+fn assert_component_index_matches_reload(state: &crate::EditorState) {
+    let fresh = ComponentLibrary::from_document(&state.doc);
+    let ids = |library: &ComponentLibrary| {
+        library
+            .components
+            .iter()
+            .map(|c| c.id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&state.components), ids(&fresh));
+    assert_eq!(state.components.sorted_options(), fresh.sorted_options());
+}
+
+#[test]
+fn replace_node_removes_a_reusable_frame_from_the_index_and_picker() {
+    let mut state = sample();
+    assert!(state.create_component_from_node_name(&id("n10")));
+    assert_eq!(state.components.sorted_options().len(), 1);
+    assert!(state.apply(EditorCommand::ReplaceNode {
+        node_id: id("n10"),
+        kind: "rect".into(),
+        name: "plain".into(),
+        x: 0,
+        y: 0,
+        width: 50,
+        height: 80,
+        fill_hex: None,
+        drop_children: true,
+        page_id: None
+    }));
+    assert_component_index_matches_reload(&state);
+    assert!(state.components.is_empty());
+}
+
+#[test]
+fn replace_subtree_reindexes_incoming_and_outgoing_nested_masters() {
+    let mut state = sample();
+    assert!(state.components.sorted_options().is_empty());
+    let replace = |node_id, json: &str| EditorCommand::ReplaceSubtree {
+        node_id,
+        node: Box::new(serde_json::from_str(json).unwrap()),
+        drop_children: true,
+        page_id: None,
+    };
+    assert!(state.apply(replace(
+        id("n10"),
+        r#"{"type":"frame","id":"wrapper","children":[
+        {"type":"frame","id":"card","name":"Card","reusable":true}
+    ]}"#
+    )));
+    assert_component_index_matches_reload(&state);
+    assert_eq!(state.components.sorted_options()[0].name, "Card");
+    let wrapper = id(state.active_children()[0].id_str());
+    assert!(state.apply(replace(wrapper, r#"{"type":"rectangle","id":"plain"}"#)));
+    assert_component_index_matches_reload(&state);
+    assert!(state.components.is_empty());
+}
